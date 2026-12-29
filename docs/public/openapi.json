@@ -1981,6 +1981,42 @@
                           "additionalProperties": {
                             "type": "object",
                             "properties": {
+                              "private": {
+                                "anyOf": [
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "only": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "format": "connectedAccountId"
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "only"
+                                    ],
+                                    "additionalProperties": false
+                                  },
+                                  {
+                                    "type": "object",
+                                    "properties": {
+                                      "except": {
+                                        "type": "array",
+                                        "items": {
+                                          "type": "string",
+                                          "format": "connectedAccountId"
+                                        }
+                                      }
+                                    },
+                                    "required": [
+                                      "except"
+                                    ],
+                                    "additionalProperties": false
+                                  }
+                                ]
+                              },
                               "shared": {
                                 "type": "object",
                                 "properties": {
@@ -1998,15 +2034,12 @@
                                 "additionalProperties": false
                               }
                             },
-                            "required": [
-                              "shared"
-                            ],
                             "additionalProperties": false
                           },
                           "x-experimental": true
                         }
                       ],
-                      "description": "All toolkits use the same format, either pinned ID arrays or account config objects with shared.only."
+                      "description": "All toolkits use the same format, either pinned ID arrays or account config objects with private or shared selections."
                     },
                     "search": {
                       "type": "object",
@@ -11560,6 +11593,42 @@
                         "additionalProperties": {
                           "type": "object",
                           "properties": {
+                            "private": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "only": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "format": "connectedAccountId"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "only"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "except": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "format": "connectedAccountId"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "except"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
                             "shared": {
                               "type": "object",
                               "properties": {
@@ -11577,15 +11646,12 @@
                               "additionalProperties": false
                             }
                           },
-                          "required": [
-                            "shared"
-                          ],
                           "additionalProperties": false
                         },
                         "x-experimental": true
                       }
                     ],
-                    "description": "Use one format for the entire session. Arrays pin exact account IDs. In multi-account mode, shared.only adds shared accounts alongside eligible private accounts. Each shared.only list has a project limit (default 10). max_accounts_per_toolkit limits exact pins and private account additions."
+                    "description": "Use one format for the entire session. Arrays pin exact account IDs. In multi-account mode, private.only pins private IDs across auth configs, private.except excludes IDs from normal discovery, and shared.only adds shared accounts. Use private.only: [] to disable private accounts. Each shared.only list has a project limit (default 10). max_accounts_per_toolkit limits exact pins and private account additions."
                   },
                   "instant": {
                     "anyOf": [
@@ -13723,6 +13789,42 @@
                               "additionalProperties": {
                                 "type": "object",
                                 "properties": {
+                                  "private": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "only": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "only"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "except": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "except"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
                                   "shared": {
                                     "type": "object",
                                     "properties": {
@@ -13740,15 +13842,12 @@
                                     "additionalProperties": false
                                   }
                                 },
-                                "required": [
-                                  "shared"
-                                ],
                                 "additionalProperties": false
                               },
                               "x-experimental": true
                             }
                           ],
-                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with shared.only."
+                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with private or shared selections."
                         },
                         "search": {
                           "type": "object",
@@ -14929,6 +15028,42 @@
                               "additionalProperties": {
                                 "type": "object",
                                 "properties": {
+                                  "private": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "only": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "only"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "except": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "except"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
                                   "shared": {
                                     "type": "object",
                                     "properties": {
@@ -14946,15 +15081,12 @@
                                     "additionalProperties": false
                                   }
                                 },
-                                "required": [
-                                  "shared"
-                                ],
                                 "additionalProperties": false
                               },
                               "x-experimental": true
                             }
                           ],
-                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with shared.only."
+                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with private or shared selections."
                         },
                         "search": {
                           "type": "object",
@@ -15401,6 +15533,42 @@
                         "additionalProperties": {
                           "type": "object",
                           "properties": {
+                            "private": {
+                              "anyOf": [
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "only": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "format": "connectedAccountId"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "only"
+                                  ],
+                                  "additionalProperties": false
+                                },
+                                {
+                                  "type": "object",
+                                  "properties": {
+                                    "except": {
+                                      "type": "array",
+                                      "items": {
+                                        "type": "string",
+                                        "format": "connectedAccountId"
+                                      }
+                                    }
+                                  },
+                                  "required": [
+                                    "except"
+                                  ],
+                                  "additionalProperties": false
+                                }
+                              ]
+                            },
                             "shared": {
                               "type": "object",
                               "properties": {
@@ -15418,9 +15586,6 @@
                               "additionalProperties": false
                             }
                           },
-                          "required": [
-                            "shared"
-                          ],
                           "additionalProperties": false
                         },
                         "x-experimental": true
@@ -15430,7 +15595,7 @@
                         "type": "object"
                       }
                     ],
-                    "description": "Replace the entire map using one format for all toolkits. Arrays pin IDs. shared.only adds shares alongside private accounts. Each shared.only list has a project limit (default 10) independent of max_accounts_per_toolkit. Send null to clear all selections."
+                    "description": "Replace the entire map using one format for all toolkits. Arrays pin IDs. private.only pins private IDs across auth configs. private.except excludes IDs from normal discovery. shared.only adds shared accounts. Each shared.only list has a project limit (default 10) independent of max_accounts_per_toolkit. Send null to clear all selections."
                   },
                   "instant": {
                     "anyOf": [
@@ -17197,6 +17362,42 @@
                               "additionalProperties": {
                                 "type": "object",
                                 "properties": {
+                                  "private": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "only": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "only"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "except": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "except"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
                                   "shared": {
                                     "type": "object",
                                     "properties": {
@@ -17214,15 +17415,12 @@
                                     "additionalProperties": false
                                   }
                                 },
-                                "required": [
-                                  "shared"
-                                ],
                                 "additionalProperties": false
                               },
                               "x-experimental": true
                             }
                           ],
-                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with shared.only."
+                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with private or shared selections."
                         },
                         "search": {
                           "type": "object",
@@ -18701,6 +18899,42 @@
                               "additionalProperties": {
                                 "type": "object",
                                 "properties": {
+                                  "private": {
+                                    "anyOf": [
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "only": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "only"
+                                        ],
+                                        "additionalProperties": false
+                                      },
+                                      {
+                                        "type": "object",
+                                        "properties": {
+                                          "except": {
+                                            "type": "array",
+                                            "items": {
+                                              "type": "string",
+                                              "format": "connectedAccountId"
+                                            }
+                                          }
+                                        },
+                                        "required": [
+                                          "except"
+                                        ],
+                                        "additionalProperties": false
+                                      }
+                                    ]
+                                  },
                                   "shared": {
                                     "type": "object",
                                     "properties": {
@@ -18718,15 +18952,12 @@
                                     "additionalProperties": false
                                   }
                                 },
-                                "required": [
-                                  "shared"
-                                ],
                                 "additionalProperties": false
                               },
                               "x-experimental": true
                             }
                           ],
-                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with shared.only."
+                          "description": "All toolkits use the same format, either pinned ID arrays or account config objects with private or shared selections."
                         },
                         "search": {
                           "type": "object",
