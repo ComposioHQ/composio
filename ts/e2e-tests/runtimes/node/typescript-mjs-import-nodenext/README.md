@@ -16,42 +16,18 @@ This causes `TS2307: Cannot find module './foo.mjs'` errors.
 
 ## What It Tests
 
+The compiled CLI, against the fake backend in `ts/e2e-tests/cli/fake-backend`:
+
 | Test                   | Description                                                  |
 | ---------------------- | ------------------------------------------------------------ |
-| composio generate ts   | Runs CLI to generate TypeScript files for hackernews toolkit |
-| File existence         | Verifies generated .ts files exist                           |
-| TypeScript compilation | Runs `tsc --noEmit` to check import resolution               |
+| composio generate ts   | All toolkits, then one toolkit with `--type-tools`           |
+| composio generate py   | All toolkits                                                 |
+| TypeScript compilation | Runs `tsc --noEmit` on the output to check import resolution |
 
 ## Fixture
 
-```
-fixtures/
-├── index.mjs       # Test runner script that generates and compiles TypeScript
-└── tsconfig.json   # TypeScript config with moduleResolution: "nodenext"
-```
-
-The fixture script:
-
-1. Cleans up any previous generated files
-2. Runs `composio generate ts --toolkits hackernews --output-dir ./generated`
-3. Verifies generated `.ts` files exist
-4. Runs `npx tsc --noEmit` to check TypeScript compilation
-5. Fails if TS2307 errors occur (indicating `.mjs` import bug)
-
-**tsconfig.json:**
-
-```json
-{
-  "compilerOptions": {
-    "target": "ES2022",
-    "module": "NodeNext",
-    "moduleResolution": "nodenext",
-    "strict": true,
-    "noEmit": true
-  },
-  "include": ["generated/**/*.ts"]
-}
-```
+- `fixtures/index.mjs` logs in, generates into `/tmp/generate` and compiles the result.
+- `fixtures/tsconfig.json` sets `moduleResolution: "nodenext"`.
 
 ## Isolation Tool
 
