@@ -9,14 +9,21 @@ export const RUN_SCRIPT_WORKER_FLAG = '--run-script-worker';
 /** `eval` runs inline source; `file` runs the script at a path. */
 export type RunScriptMode = 'eval' | 'file';
 
-// A virtual module in the working directory, so relative imports in inline code resolve there.
-const loadInlineSource = async (source: string) => {
-  const moduleId = `${process.cwd()}${process.platform === 'win32' ? '\\' : '/'}[eval]`;
+// `bun --eval` reads TSX, where the generic arrow `<T>(x: T) => x` is a syntax error. TypeScript
+// goes first so that it works, and only code that is not valid TypeScript, such as JSX, is TSX.
+const inlineLoader = (source: string) =>
+  new Bun.Transpiler({ loader: 'ts' }).transform(source).then(
+    () => 'ts' as const,
+    () => 'tsx' as const
+  );
+
+const loadInlineSource = async (moduleId: string, source: string) => {
+  const loader = await inlineLoader(source);
 
   Bun.plugin({
     name: 'composio-run-inline',
     setup: build => {
-      build.module(moduleId, () => ({ contents: source, loader: 'ts' }));
+      build.module(moduleId, () => ({ contents: source, loader }));
     },
   });
   await import(moduleId);
@@ -36,6 +43,14 @@ export const runScriptFromArgv = async (argv: ReadonlyArray<string>) => {
   process.argv.splice(0, process.argv.length, ...visibleArgv);
   Bun.argv.splice(0, Bun.argv.length, ...visibleArgv);
 
+  // Inline code is a virtual module in the working directory, so its relative imports resolve there.
+  const entrypoint =
+    mode === 'file' ? target : `${process.cwd()}${process.platform === 'win32' ? '\\' : '/'}[eval]`;
+
+  // The worker imports the script, so the runtime would still take the CLI for the entry point.
+  // `import.meta.main` and `require.main` follow `Bun.main`.
+  Reflect.set(Bun, 'main', entrypoint);
+
   await import(preloadPath);
-  await (mode === 'file' ? import(target) : loadInlineSource(target));
+  await (mode === 'file' ? import(entrypoint) : loadInlineSource(entrypoint, target));
 };
