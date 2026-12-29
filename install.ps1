@@ -481,9 +481,13 @@
                 Where-Object { -not $_.PSIsContainer -and $_.Name -cmatch '^composio\.exe\.old(-[0-9]+-[0-9a-f]{8})?$' } |
                 Remove-Item -Force -ErrorAction SilentlyContinue
             # A full install replaces every file, so records of earlier updates that stopped partway
-            # are obsolete; removing them lets the CLI update again.
+            # are obsolete; removing them lets the CLI update again. A folder without a record may hold
+            # another update's download, staged before it takes the lock; the CLI removes those later.
             Get-ChildItem -LiteralPath $installDir -Force -Directory -Filter '.composio-upgrade-*' |
-                Where-Object { $_.Name -cmatch '^\.composio-upgrade-[A-Za-z0-9]{6}$' } |
+                Where-Object {
+                    $_.Name -cmatch '^\.composio-upgrade-[A-Za-z0-9]{6}$' -and
+                    (Test-Path -LiteralPath (Join-Path $_.FullName '.composio-swap-journal.json') -PathType Leaf)
+                } |
                 Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
         } finally {
             Exit-InstallLock $lock

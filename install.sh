@@ -816,10 +816,11 @@ install_bundle() {
             warn "Could not remove $resolved_install_dir/update-skip.txt"
     fi
     # A full install replaces every file, so records of earlier updates that stopped partway
-    # are obsolete; removing them lets the CLI update again.
+    # are obsolete; removing them lets the CLI update again. A folder without a record may hold
+    # another update's download, staged before it takes the lock; the CLI removes those later.
     install_lock_fence
     for leftover_swap in "$resolved_install_dir"/.composio-upgrade-??????; do
-        [ -d "$leftover_swap" ] || continue
+        [ -f "$leftover_swap/.composio-swap-journal.json" ] || continue
         rm -rf "$leftover_swap" || warn "Could not remove $leftover_swap"
     done
     rmdir "$stage" || warn "Published CLI; retained recovery staging directory at $stage"

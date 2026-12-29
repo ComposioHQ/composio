@@ -527,12 +527,21 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
         $lockedBackup.Dispose()
     }
 
-    # Once nothing runs from them, the installer removes every set-aside executable, and no
-    # staging folder is left behind.
+    # Once nothing runs from them, the installer removes every set-aside executable and the record
+    # of a swap that stopped partway. It keeps a download another update staged before taking the
+    # lock, and no staging folder of its own is left behind.
+    $leftoverSwap = Join-Path $installDir '.composio-upgrade-AbC123'
+    $stagedDownload = Join-Path $installDir '.composio-upgrade-XyZ789'
+    New-Item -ItemType Directory -Path $leftoverSwap, $stagedDownload | Out-Null
+    [IO.File]::WriteAllText((Join-Path $leftoverSwap '.composio-swap-journal.json'), 'not a journal')
+    [IO.File]::WriteAllText((Join-Path $stagedDownload 'composio.exe'), 'downloaded')
     $env:COMPOSIO_GITHUB_API_BASE_URL = $baseUrl
     Invoke-Installer | Out-Host
     $env:COMPOSIO_GITHUB_API_BASE_URL = $unusedApi
     Assert ($LASTEXITCODE -eq 0) 'Reinstalling after the upgrades failed.'
+    Assert (-not (Test-Path -LiteralPath $leftoverSwap)) 'The reinstall kept the record of a swap that stopped partway.'
+    Assert ([IO.File]::ReadAllText((Join-Path $stagedDownload 'composio.exe')) -eq 'downloaded') "The reinstall removed another update's download."
+    Remove-Item -LiteralPath $stagedDownload -Recurse -Force
     $leftovers = @(Get-ChildItem -LiteralPath $installDir -Force | Where-Object { $_.Name -like 'composio.exe.old*' -or $_.Name -like '.composio-upgrade-*' -or $_.Name -like '.composio-atomic-replace-*' })
     Assert ($leftovers.Count -eq 0) "Leftovers remain after the upgrades: $($leftovers.Name -join ', ')"
 
