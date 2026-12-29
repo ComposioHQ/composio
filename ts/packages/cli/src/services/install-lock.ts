@@ -13,9 +13,10 @@ import {
 } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
 import { ChildProcess, ChildProcessSpawner } from 'effect/process';
-import { readSha256, sha256Hex } from 'src/utils/checksums';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
+import { atomicWriteFileString } from 'src/utils/atomic-write';
+import { readSha256, sha256Hex } from 'src/utils/checksums';
 import { localHostname, NodeOs } from './node-os';
 
 /**
@@ -70,6 +71,7 @@ interface LockOwner {
   readonly pid: number;
   readonly host: string;
   readonly machine: string | undefined;
+  readonly boot: string | undefined;
   readonly birth: string | undefined;
 }
 
@@ -94,6 +96,7 @@ const parseOwner = (text: string): LockOwner => {
   return {
     token: fields.get('token'),
     machine: fields.get('machine'),
+    boot: readSha256(fields.get('boot')),
     birth: readSha256(fields.get('birth')),
     host,
     pid: Number(pid),
@@ -128,6 +131,7 @@ const writerIdentity = (pid: number, token: string) =>
     };
 
     let id: string | undefined;
+    let boot: string | undefined;
     let birth: string | undefined;
 
     if (process.platform === 'win32') {
@@ -144,6 +148,7 @@ const writerIdentity = (pid: number, token: string) =>
       const device = yield* run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']);
 
       id = /"IOPlatformUUID"\s*=\s*"([a-f0-9-]+)"/iu.exec(device)?.[1];
+      boot = yield* run('/usr/sbin/sysctl', ['-n', 'kern.bootsessionuuid']);
       birth = yield* run('/bin/ps', ['-p', String(pid), '-o', 'lstart=']);
     } else {
       const stat = yield* read(`/proc/${pid}/stat`);
@@ -152,7 +157,8 @@ const writerIdentity = (pid: number, token: string) =>
         .slice(stat.lastIndexOf(')') + 1)
         .trim()
         .split(/\s+/u)[19];
-      const boot = yield* read('/proc/sys/kernel/random/boot_id');
+
+      boot = yield* read('/proc/sys/kernel/random/boot_id');
       const machineId = (yield* read('/etc/machine-id')) || boot;
       // A shared mount can span containers whose PIDs refer to different processes.
       const namespace = yield* fs
@@ -169,12 +175,16 @@ const writerIdentity = (pid: number, token: string) =>
         ? Effect.promise(() => sha256Hex(new TextEncoder().encode(token + ':' + value)))
         : Effect.succeed(undefined);
 
-    return { machine: yield* fingerprint(id), birth: yield* fingerprint(birth) };
+    return {
+      machine: yield* fingerprint(id),
+      boot: yield* fingerprint(boot),
+      birth: yield* fingerprint(birth),
+    };
   });
 
 const ownerText = (token: string, host: string, startedAt: Date) =>
   Effect.gen(function* () {
-    const { machine, birth } = yield* writerIdentity(process.pid, token);
+    const { machine, boot, birth } = yield* writerIdentity(process.pid, token);
 
     return (
       [
@@ -183,6 +193,7 @@ const ownerText = (token: string, host: string, startedAt: Date) =>
         `host ${host}`,
         `started_at ${startedAt.toISOString()}`,
         `machine ${machine ?? ''}`,
+        `boot ${boot ?? ''}`,
         `birth ${birth ?? ''}`,
       ].join('\n') + '\n'
     );
@@ -199,8 +210,13 @@ const processExited = (owner: LockOwner, host: string) =>
 
     const current = yield* writerIdentity(pid, token);
 
-    if (owner.machine ? owner.machine !== current.machine : !host || owner.host !== host)
-      return false;
+    // Cloned images can share a machine ID. Only a matching boot session can
+    // corroborate a hostname change before we look up a PID on this machine.
+    if (owner.machine && owner.machine !== current.machine) return false;
+
+    const sameBoot = owner.machine && owner.boot && owner.boot === current.boot;
+
+    if ((!host || owner.host !== host) && !sameBoot) return false;
 
     const probe = Result.try(() => process.kill(pid, 0));
 
@@ -416,13 +432,19 @@ export const restoreSwap = (installDir: string, folder: string, fence: InstallLo
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const journal = yield* decodeSwapJournal(
-      yield* fs.readFileString(path.join(folder, SWAP_JOURNAL_FILENAME))
-    );
+    const record = path.join(folder, SWAP_JOURNAL_FILENAME);
+    const journal = yield* decodeSwapJournal(yield* fs.readFileString(record));
     const executable = insideOf(path, installDir, journal.executable);
     const now = yield* Option.match(executable, {
       onNone: () => Effect.succeedNone,
-      onSome: file => fileIdentity(fs, file).pipe(Effect.option),
+      onSome: file =>
+        fileIdentity(fs, file).pipe(
+          Effect.asSome,
+          Effect.catchIf(
+            error => Predicate.isTagged(error.reason, 'NotFound'),
+            () => Effect.succeedNone
+          )
+        ),
     });
     const before = journal.executableBefore;
     const finished = journal.executableMovedFirst
@@ -481,17 +503,33 @@ export const restoreSwap = (installDir: string, folder: string, fence: InstallLo
           )) && restored;
       }
 
-      // Restore the Windows executable last. Its presence tells the next writer that
-      // PowerShell finished publishing or rolling back the whole bundle.
+      // A busy support file must not strand the Windows executable in its backup.
       const aside =
         journal.executableAside === undefined
           ? Option.none<string>()
           : insideOf(path, installDir, journal.executableAside);
 
-      if (restored && Option.isSome(executable) && Option.isNone(now) && Option.isSome(aside)) {
+      if (Option.isSome(executable) && Option.isNone(now) && Option.isSome(aside)) {
+        if (!restored && journal.executableMovedFirst) {
+          // Switch to the CLI's identity check so putting back the old executable
+          // won't make the next writer mistake this partial rollback for a commit.
+          const executableBefore = yield* fileIdentity(fs, aside.value);
+
+          yield* fence;
+          yield* atomicWriteFileString({
+            fs,
+            target: record,
+            contents: JSON.stringify({
+              ...journal,
+              executableMovedFirst: undefined,
+              executableBefore,
+            }),
+          });
+        }
+
         yield* fence;
         restored = yield* fs.rename(aside.value, executable.value).pipe(
-          Effect.as(true),
+          Effect.as(restored),
           Effect.catch(cause =>
             Effect.as(
               Effect.logDebug(`Could not restore ${executable.value}: ${String(cause)}`),

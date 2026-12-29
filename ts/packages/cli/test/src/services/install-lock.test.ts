@@ -135,8 +135,10 @@ layer(TestServices)('acquireInstallLock', it => {
       const reused = claim.replace(/^birth .+$/mu, 'birth ' + '0'.repeat(64));
       const remote = reused.replace(/^machine .+$/mu, 'machine ' + '0'.repeat(64));
       const invalid = claim.replace(/^birth .+$/mu, 'birth corrupt');
+      const clone = reused.replace(/^boot .*$/mu, 'boot ' + '0'.repeat(64));
+      const deadHere = clone.replace(/^pid .+$/mu, 'pid 2147483647');
 
-      yield* Effect.forEach([claim, remote, invalid], live =>
+      yield* Effect.forEach([claim, remote, invalid, clone, deadHere], live =>
         Effect.gen(function* () {
           yield* fs.writeFileString(file, live);
           yield* age(3 * 60_000);
@@ -147,7 +149,10 @@ layer(TestServices)('acquireInstallLock', it => {
         })
       );
 
-      yield* fs.writeFileString(file, reused);
+      const local =
+        process.platform === 'win32' ? reused.replace('host old-name', 'host test-host') : reused;
+
+      yield* fs.writeFileString(file, local);
       yield* age(3 * 60_000);
       const next = yield* acquireInstallLock(installDir);
 
@@ -410,6 +415,13 @@ layer(TestServices)('a swap journal left in the install', it => {
       });
 
       yield* prepare;
+      // A temporarily unreadable backup must not strand the executable or lose the retry.
+      const backup = path.join(folder, '0');
+
+      yield* fs.rename(backup, backup + '.busy');
+      expect(yield* Effect.flip(acquireInstallLock(installDir))).toBeInstanceOf(InstallLockError);
+      expect(yield* fs.readFileString(binary)).toBe('previous executable');
+      yield* fs.rename(backup + '.busy', backup);
       yield* Effect.scoped(acquireInstallLock(installDir));
       expect(yield* fs.readFileString(binary)).toBe('previous executable');
       expect(yield* fs.readFileString(tag)).toBe('previous');

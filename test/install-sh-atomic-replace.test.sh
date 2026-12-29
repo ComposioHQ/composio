@@ -417,12 +417,18 @@ EOF
     fail "$interpreter_name lock owner token does not name the installer: $(<"$owner_capture")"
   assert_no_residue "$install_dir"
 
-  # Reuse the captured claim with this live PID but a different start time and hostname.
+  # Clones can share a machine ID. Only a matching boot identifies a renamed host.
   captured_token=$(sed -n 's/^token //p' "$owner_capture")
   mkdir "$lock_dir"
-  sed "s/^pid .*/pid $$/" "$owner_capture" |
-    sed "s/^host .*/host prior-name/;s/^birth .*/birth $(printf '%064d' 0)/" >"$lock_dir/owner-$captured_token"
-  touch -t 200001010000 "$lock_dir/owner-$captured_token"
+  claim="$lock_dir/owner-$captured_token"
+  zeros=$(printf '%064d' 0)
+  sed "s/^pid .*/pid 2147483647/;s/^host .*/host clone/;s/^boot .*/boot $zeros/" "$owner_capture" >"$claim"
+  touch -t 200001010000 "$claim"
+  if run_installer complete >/dev/null 2>&1 || [[ ! -f $claim ]]; then
+    fail "$interpreter_name broke a cloned host's lock"
+  fi
+  sed "s/^pid .*/pid $$/;s/^host .*/host prior-name/;s/^birth .*/birth $zeros/" "$owner_capture" >"$claim"
+  touch -t 200001010000 "$claim"
   run_installer complete >/dev/null 2>&1 || fail "$interpreter_name did not reclaim a reused PID after rename"
   assert_no_residue "$install_dir"
 

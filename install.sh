@@ -617,9 +617,9 @@ install_lock_birth() {
         darwin-*) LC_ALL=C TZ=UTC0 /bin/ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//' ;;
         linux-*)
             # Field 22 follows the parenthesized process name, which can contain spaces.
-            boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || return 0
+            [ -n "$install_boot_id" ] || return 0
             ticks=$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '{ print $20 }')
-            [ -z "$ticks" ] || printf '%s/%s' "$boot" "$ticks"
+            [ -z "$ticks" ] || printf '%s/%s' "$install_boot_id" "$ticks"
             ;;
     esac
 }
@@ -636,8 +636,12 @@ install_lock_owner_exited() {
     owner_machine=$(sed -n 's/^machine //p' "$1" 2>/dev/null) || return 1
     if [ -n "$owner_machine" ]; then
         [ "$owner_machine" = "$(install_lock_fingerprint "${owner_token#token }" "$install_machine_id")" ] || return 1
-    else
-        [ -n "$install_lock_host" ] && [ "$owner_host" = "host $install_lock_host" ] || return 1
+    fi
+    if [ -z "$install_lock_host" ] || [ "$owner_host" != "host $install_lock_host" ]; then
+        # A clone can share the machine ID. Only trust a rename during the same boot.
+        [ -n "$owner_machine" ] && [ -n "$install_boot_id" ] || return 1
+        owner_boot=$(sed -n 's/^boot //p' "$1" 2>/dev/null) || return 1
+        [ -n "$owner_boot" ] && [ "$owner_boot" = "$(install_lock_fingerprint "${owner_token#token }" "$install_boot_id")" ] || return 1
     fi
     case $owner_pid in
         'pid '*) owner_pid=${owner_pid#pid } ;;
@@ -677,11 +681,16 @@ acquire_install_lock() {
     install_lock_dir=$resolved_install_dir/.composio-update.lock
     install_lock_host=$(uname -n 2>/dev/null || :)
     install_machine_id=
+    install_boot_id=
     case $target in
-        darwin-*) install_machine_id=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F '"' '/"IOPlatformUUID"/ {print $4}') ;;
+        darwin-*)
+            install_boot_id=$(/usr/sbin/sysctl -n kern.bootsessionuuid 2>/dev/null || :)
+            install_machine_id=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F '"' '/"IOPlatformUUID"/ {print $4}')
+            ;;
         linux-*)
+            install_boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || :)
             install_machine_id=$(cat /etc/machine-id 2>/dev/null || :)
-            [ -n "$install_machine_id" ] || install_machine_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || :)
+            [ -n "$install_machine_id" ] || install_machine_id=$install_boot_id
             if [ -n "$install_machine_id" ]; then
                 install_machine_id="$install_machine_id:$(readlink /proc/self/ns/pid 2>/dev/null || :)"
             fi
@@ -693,9 +702,10 @@ acquire_install_lock() {
     # empty, so neither this rename nor a delayed rmdir can displace it.
     staged_lock=$stage/.composio-update.lock
     mkdir "$staged_lock" || error "Failed to stage the update lock."
-    printf 'token %s\npid %s\nhost %s\nstarted_at %s\nmachine %s\nbirth %s\n' \
+    printf 'token %s\npid %s\nhost %s\nstarted_at %s\nmachine %s\nboot %s\nbirth %s\n' \
         "$install_lock_value" "$$" "$install_lock_host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
         "$(install_lock_fingerprint "$install_lock_value" "$install_machine_id")" \
+        "$(install_lock_fingerprint "$install_lock_value" "$install_boot_id")" \
         "$(install_lock_fingerprint "$install_lock_value" "$(install_lock_birth "$$")")" \
         >"$staged_lock/owner-$install_lock_value" || error "Failed to write the update lock."
     while :; do

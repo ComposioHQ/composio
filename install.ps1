@@ -214,9 +214,9 @@
 
     function Test-OwnerExited($Owner) {
         if ($Owner.pid -notmatch '^[1-9][0-9]*$') { return $false }
-        if ($Owner.machine) {
-            if ($Owner.machine -cne (Get-LockMachine $Owner.token)) { return $false }
-        } elseif (-not $Owner.host -or $Owner.host -ne [Net.Dns]::GetHostName()) { return $false }
+        # Cloned Windows images can have identical MachineGuids.
+        if (-not $Owner.host -or $Owner.host -ne [Net.Dns]::GetHostName()) { return $false }
+        if ($Owner.machine -and $Owner.machine -cne (Get-LockMachine $Owner.token)) { return $false }
 
         try {
             $writer = [Diagnostics.Process]::GetProcessById([int]$Owner.pid)
