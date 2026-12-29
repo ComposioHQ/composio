@@ -493,6 +493,21 @@ class TestNonAgenticProviderHelperMethods:
         provider.handle_tool_calls(user_id="test-user", response=response)
         assert [c.kwargs["slug"] for c in execute.call_args_list] == ["TOOL_0"]
 
+    def test_openai_rejects_a_custom_call_that_carries_a_function(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock()
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function", "custom"])
+        response.choices[0].message.tool_calls[1].function = {
+            "name": "EXTRA",
+            "arguments": "{}",
+        }
+        with pytest.raises(ValueError, match="custom"):
+            provider.handle_tool_calls(user_id="test-user", response=response)
+        execute.assert_not_called()
+
     def test_openai_preserves_order_and_ignores_custom_calls_in_other_choices(self):
         from composio.core.provider._openai import OpenAIProvider
 
