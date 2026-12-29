@@ -1,8 +1,8 @@
 import { Effect, Result, Option } from 'effect';
 import type { SessionProxyExecuteParams } from '@composio/client/resources/tool-router/session';
 import { resolveExplicitTextInput } from 'src/effects/resolve-optional-text-input';
-import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
-import { gateToolExecution } from 'src/services/tool-permissions';
+import { createToolRouterSessionFromContext } from 'src/effects/create-tool-router-session';
+import { resolveGatedProxyContext } from 'src/effects/resolve-gated-proxy-context';
 import {
   getFreshConsumerConnectedToolkitsFromCache,
   refreshConsumerConnectedToolkitsCache,
@@ -18,7 +18,6 @@ import {
 } from 'src/services/composio-error-overrides';
 import { parseJsonRecord } from 'src/utils/parse-json';
 import { toolInputRequiredError } from 'src/utils/tool-input-required';
-import { resolveConnectedAccountForToolkit } from 'src/services/connected-account-selection';
 import { printBillingRecovery, resolveBillingRecovery } from 'src/services/billing-recovery';
 import type { BillingRefusalContext } from 'src/services/billing-workspace';
 import { findBillingRefusal, billingRecoveryText } from 'src/services/billing-refusal';
@@ -248,37 +247,19 @@ export const runProxy = (params: ProxyParams) =>
           orgId: resolvedProject.orgId,
           projectId: resolvedProject.projectId,
         });
-        // Always resolve through here, even with no --account: this is what
-        // makes the "multiple accounts, none aliased default" case fail
-        // loudly instead of resolveToolRouterSession silently picking one
-        // via resolveDefaultConnectedAccountsByToolkit.
-        const selectedConnectedAccountId = yield* resolveConnectedAccountForToolkit({
+        const context = yield* resolveGatedProxyContext({
           client,
-          toolkitSlug: normalizedToolkit,
-          userId: consumerUserId,
-          selector: account,
+          toolkit: normalizedToolkit,
+          account,
+          orgId: resolvedProject.orgId,
+          projectId: resolvedProject.projectId,
+          consumerUserId,
         });
-        const { sessionId, permissionSnapshot, connectedAccounts, connectedAccountWordIds } =
-          yield* resolveToolRouterSession(client, consumerUserId, {
-            toolkits: [normalizedToolkit],
-            connectedAccounts: selectedConnectedAccountId
-              ? { [normalizedToolkit]: selectedConnectedAccountId }
-              : undefined,
-            cacheScope: {
-              orgId: resolvedProject.orgId,
-              projectId: resolvedProject.projectId,
-              consumerUserId,
-            },
-          });
-
-        // Same consumer permission gate as `composio execute`, checked against
-        // the account the session will use (explicit `--account` or default).
-        yield* gateToolExecution({
-          toolSlug: normalizedToolkit,
-          connectedAccountId: connectedAccounts?.[normalizedToolkit],
-          connectedAccountWordId: connectedAccountWordIds?.[normalizedToolkit],
-          snapshot: permissionSnapshot,
-        });
+        const { sessionId } = yield* createToolRouterSessionFromContext(
+          client,
+          consumerUserId,
+          context
+        );
 
         const failed = (cause: unknown) =>
           new ProxyRequestError({

@@ -429,6 +429,10 @@ export const executableBuildArgs = (
   // Leaves the Bun command line out of the executable, which is about half of the runtime's
   // size. Nothing can re-execute the CLI as `bun` (`BUN_BE_BUN`).
   '--trim',
+  // Bun would otherwise run the preloads of a `bunfig.toml` and apply the `.env` files of
+  // whatever directory the CLI starts in, before any CLI code. That directory is not trusted.
+  '--no-compile-autoload-bunfig',
+  '--no-compile-autoload-dotenv',
   '--production',
   // Bun 1.4.5 supports ESM bytecode for compiled binaries. Limit eager
   // bytecode to module scope to keep the download cost of faster startup low.

@@ -2,6 +2,7 @@ import { request as httpRequest, type IncomingMessage } from 'node:http';
 import * as https from 'node:https';
 import { withHttpServer } from 'test/__utils__/http-server';
 import assert from 'node:assert/strict';
+import { allowingProxyGateCli, proxyGateCli } from 'test/__utils__/proxy-gate-cli';
 import { restoreGlobalsAfterTest, stubEnv, stubGlobal } from 'test/__utils__/test-state';
 import * as path from 'node:path';
 import * as fs from 'node:fs';
@@ -109,7 +110,7 @@ describe('run-helpers-runtime', () => {
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
-      cliPrefix: ['composio'],
+      cliPrefix: allowingProxyGateCli,
       helperContext: {
         apiKey: 'test-key',
         orgId: 'test-org',
@@ -126,8 +127,99 @@ describe('run-helpers-runtime', () => {
       'installRunHelpers() did not install proxy().'
     );
 
-    await expect(installedGlobals.proxy('github')).rejects.toThrow(/session_id/);
+    const proxyFetch = await installedGlobals.proxy('github');
+
+    await expect(proxyFetch('https://api.github.com/user')).rejects.toThrow(/session_id/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  describe('proxy() permissions', () => {
+    const helperContext = {
+      apiKey: 'test-key',
+      orgId: 'test-org',
+      consumerProjectId: 'test-project',
+      consumerUserId: 'test-user',
+    };
+    const jsonResponse = (body: unknown) =>
+      new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
+
+    const proxyFor = async (cliPrefix: ReadonlyArray<string>) => {
+      await installRunHelpers({ cliPrefix, helperContext });
+      const proxyFetch = await readInstalledFunction('proxy')('GitHub');
+
+      assert(typeof proxyFetch === 'function', 'proxy() did not return a fetch function.');
+      return proxyFetch;
+    };
+
+    it('[Given] the CLI refuses the call [Then] it rejects with the reason and sends nothing', async () => {
+      const fetchMock = vi.fn();
+
+      stubGlobal('fetch', fetchMock);
+      const proxyFetch = await proxyFor(
+        proxyGateCli({ successful: false, error: 'Tool execution denied by permissions: github' })
+      );
+
+      await expect(proxyFetch('https://api.github.com/user')).rejects.toThrow(
+        'Tool execution denied by permissions: github'
+      );
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('[Given] an account option [Then] it asks the CLI about that account', async () => {
+      stubGlobal('fetch', vi.fn());
+      const echoArguments =
+        'console.log(JSON.stringify({ successful: false, error: process.argv.slice(1).join(" ") }));';
+
+      await installRunHelpers({
+        cliPrefix: [process.execPath, '-e', echoArguments, '--'],
+        helperContext,
+      });
+      const proxyFetch = await readInstalledFunction('proxy')('github', { account: 'work' });
+
+      assert(typeof proxyFetch === 'function', 'proxy() did not return a fetch function.');
+      await expect(proxyFetch('https://api.github.com/user')).rejects.toThrow(
+        /internal proxy-gate github --account work$/
+      );
+    });
+
+    it('[Given] the CLI fails without an answer [Then] it sends nothing', async () => {
+      const fetchMock = vi.fn();
+
+      stubGlobal('fetch', fetchMock);
+      const proxyFetch = await proxyFor([process.execPath, '-e', 'process.exit(1)']);
+
+      await expect(proxyFetch('https://api.github.com/user')).rejects.toThrow(/exit code 1/);
+      expect(fetchMock).not.toHaveBeenCalled();
+    });
+
+    it('[Given] the CLI allows an account [Then] concurrent calls share one session pinned to it', async () => {
+      const sessions: unknown[] = [];
+
+      stubGlobal('fetch', async (input: string | URL, init: { body: string }) => {
+        if (!input.toString().endsWith('/api/v3/tool_router/session')) {
+          return jsonResponse({ status: 200, data: { ok: true } });
+        }
+
+        sessions.push(JSON.parse(init.body));
+        return jsonResponse({ session_id: 'session-1' });
+      });
+      const proxyFetch = await proxyFor(
+        proxyGateCli({ successful: true, connected_account_id: 'con_work' })
+      );
+
+      await Promise.all([
+        proxyFetch('https://api.github.com/user'),
+        proxyFetch('https://api.github.com/user/repos'),
+      ]);
+      expect(sessions).toEqual([
+        {
+          user_id: 'test-user',
+          manage_connections: { enable: false },
+          toolkits: { enable: ['github'] },
+          connected_accounts: { github: 'con_work' },
+        },
+      ]);
+    });
   });
 
   it('[Given] a proxy call that needs user input [Then] it rejects instead of returning an empty 200', async () => {
@@ -163,7 +255,7 @@ describe('run-helpers-runtime', () => {
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
-      cliPrefix: ['composio'],
+      cliPrefix: allowingProxyGateCli,
       helperContext: {
         apiKey: 'test-key',
         orgId: 'test-org',
@@ -222,7 +314,7 @@ describe('run-helpers-runtime', () => {
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
-      cliPrefix: ['composio'],
+      cliPrefix: allowingProxyGateCli,
       helperContext: {
         apiKey: 'test-key',
         orgId: 'test-org',
@@ -286,7 +378,7 @@ describe('run-helpers-runtime', () => {
       );
 
       stubGlobal('fetch', fetchMock);
-      await installRunHelpers({ cliPrefix: ['composio'], helperContext });
+      await installRunHelpers({ cliPrefix: allowingProxyGateCli, helperContext });
 
       const proxyFetch = await readInstalledFunction('proxy')('github');
 
@@ -439,7 +531,7 @@ describe('run-helpers-runtime', () => {
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
-      cliPrefix: ['composio'],
+      cliPrefix: allowingProxyGateCli,
       helperContext: {
         apiKey: 'test-key',
         orgId: 'test-org',
@@ -494,7 +586,7 @@ describe('run-helpers-runtime', () => {
     stubGlobal('fetch', fetchMock);
 
     await installRunHelpers({
-      cliPrefix: ['composio'],
+      cliPrefix: allowingProxyGateCli,
       helperContext: {
         apiKey: 'test-key',
         orgId: 'test-org',

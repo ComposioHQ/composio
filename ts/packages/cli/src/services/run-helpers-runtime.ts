@@ -75,6 +75,14 @@ type RunCliResult = unknown;
 type HelperDebugLog = (step: string, details?: Record<string, unknown>) => void;
 
 const ProxySessionResponse = Schema.Struct({ session_id: Schema.NonEmptyString });
+/** What `composio internal proxy-gate` answers: the account to call with, or why not to call. */
+const ProxyGateResult = Schema.Union([
+  Schema.Struct({
+    successful: Schema.Literal(true),
+    connected_account_id: Schema.NullOr(Schema.NonEmptyString),
+  }),
+  Schema.Struct({ successful: Schema.Literal(false), error: Schema.String }),
+]);
 const ProxyExecuteCompletedResponse = Schema.Struct({
   // Absent when an older server answers; any other value fails the decode
   // instead of being read as a completed call.
@@ -166,6 +174,15 @@ const proxySchema = {
       toolkit: {
         type: 'string',
         description: 'Toolkit slug whose connected account should be used',
+      },
+      options: {
+        type: 'object',
+        properties: {
+          account: {
+            type: 'string',
+            description: 'Connected account alias, word_id, or id, when the toolkit has several',
+          },
+        },
       },
     },
   },
@@ -373,7 +390,8 @@ const normalizeProxyToolkit = (toolkit: string) => {
     throw new Error('proxy() requires a non-empty toolkit string.');
   }
 
-  return toolkit.trim();
+  // Tool permissions and session account pins are keyed on the lowercase slug.
+  return toolkit.trim().toLowerCase();
 };
 
 const normalizeFetchHeaders = (headers: HeadersInit | undefined) => {
@@ -910,10 +928,11 @@ const createSearchAndExecuteHelpers = (params: {
 const createProxyHelper = (params: {
   readonly helperContext: RunHelperContext;
   readonly composioBaseURL: string;
+  readonly runCliJson: RunCliJson;
   readonly helperDebugLog: HelperDebugLog;
 }) => {
-  const { helperContext, composioBaseURL, helperDebugLog } = params;
-  const proxySessionCache = new Map<string, string>();
+  const { helperContext, composioBaseURL, runCliJson, helperDebugLog } = params;
+  const proxySessionCache = new Map<string, Promise<string>>();
 
   const requireConsumerProxyContext = () => {
     if (!helperContext.apiKey) {
@@ -979,33 +998,62 @@ const createProxyHelper = (params: {
     return parsed;
   };
 
-  const getProxySessionId = async (toolkit: string) => {
-    const cached = proxySessionCache.get(toolkit);
+  /**
+   * Asks the CLI whether the user's permissions allow a call through `toolkit`, as `execute()`
+   * does by running `composio execute`. Returns the connected account the answer is about.
+   */
+  const gateProxyRequest = async (toolkit: string, account: string) => {
+    const result = await Schema.decodeUnknownPromise(ProxyGateResult)(
+      await runCliJson([
+        'internal',
+        'proxy-gate',
+        toolkit,
+        ...(account.length > 0 ? ['--account', account] : []),
+      ])
+    );
 
-    if (cached) return cached;
+    if (!result.successful) throw new Error(result.error);
 
+    return result.connected_account_id;
+  };
+
+  const createProxySession = async (toolkit: string, connectedAccountId: string | null) => {
     const auth = requireConsumerProxyContext();
     const created = await Schema.decodeUnknownPromise(ProxySessionResponse)(
       await fetchComposioJson('/api/v3/tool_router/session', {
         user_id: auth.userId,
         manage_connections: { enable: false },
         toolkits: { enable: [toolkit] },
+        ...(connectedAccountId === null
+          ? {}
+          : { connected_accounts: { [toolkit]: connectedAccountId } }),
       })
     );
-    const sessionId = created.session_id;
 
-    proxySessionCache.set(toolkit, sessionId);
-    return sessionId;
+    return created.session_id;
   };
 
-  const proxy = async (toolkit: string) => {
-    const normalizedToolkit = normalizeProxyToolkit(toolkit);
+  /** One session per account, shared by concurrent requests; a failed one is tried again. */
+  const getProxySessionId = (toolkit: string, connectedAccountId: string | null) => {
+    const cacheKey = JSON.stringify([toolkit, connectedAccountId]);
+    const cached = proxySessionCache.get(cacheKey);
 
-    helperDebugLog('proxy.session', {
-      toolkit: normalizedToolkit,
-      cached: proxySessionCache.has(normalizedToolkit),
+    if (cached) return cached;
+
+    const created = createProxySession(toolkit, connectedAccountId).catch((error: unknown) => {
+      proxySessionCache.delete(cacheKey);
+      throw error;
     });
-    const sessionId = await getProxySessionId(normalizedToolkit);
+
+    proxySessionCache.set(cacheKey, created);
+    return created;
+  };
+
+  const proxy = async (toolkit: string, options: { account?: string } = {}) => {
+    const normalizedToolkit = normalizeProxyToolkit(toolkit);
+    const account = typeof options.account === 'string' ? options.account.trim() : '';
+
+    requireConsumerProxyContext();
 
     const proxyFetch = async (input: string | URL, init: RequestInit = {}) => {
       const request = await normalizeFetchInput(input, init);
@@ -1015,6 +1063,8 @@ const createProxyHelper = (params: {
         method: request.method,
         endpoint: request.endpoint,
       });
+      const connectedAccountId = await gateProxyRequest(normalizedToolkit, account);
+      const sessionId = await getProxySessionId(normalizedToolkit, connectedAccountId);
       const result = await Schema.decodeUnknownPromise(ProxyExecuteResponse)(
         await fetchComposioJson(`/api/v3/tool_router/session/${sessionId}/proxy_execute`, {
           toolkit_slug: normalizedToolkit,
@@ -1115,7 +1165,12 @@ export const installRunHelpers = async ({
   Reflect.set(globalThis, 'experimental_subAgent', removedSubAgent);
   Reflect.set(globalThis, 'invokeAgent', removedSubAgent);
 
-  const proxy = createProxyHelper({ helperContext, composioBaseURL, helperDebugLog });
+  const proxy = createProxyHelper({
+    helperContext,
+    composioBaseURL,
+    runCliJson,
+    helperDebugLog,
+  });
 
   Reflect.set(globalThis, 'search', search);
   Reflect.set(globalThis, 'execute', execute);

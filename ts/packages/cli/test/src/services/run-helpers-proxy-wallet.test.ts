@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { allowingProxyGateCli } from 'test/__utils__/proxy-gate-cli';
 import { restoreGlobalsAfterTest, stubGlobal } from 'test/__utils__/test-state';
 import { beforeEach, describe, expect, it } from 'bun:test';
 import { installRunHelpers } from 'src/services/run-helpers-runtime';
@@ -72,7 +73,7 @@ const stubBackend = (params: {
 /** What the script gets from one `proxy()` call. */
 const callProxy = async (dashboardURL = 'https://dashboard.example.test') => {
   await installRunHelpers({
-    cliPrefix: ['composio'],
+    cliPrefix: allowingProxyGateCli,
     helperContext: {
       apiKey: 'uak_test',
       baseURL: BASE_URL,
