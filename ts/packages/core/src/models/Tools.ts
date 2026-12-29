@@ -817,6 +817,7 @@ export class Tools<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolList> {
     const tools: ToolList = [];
+    const seenCursors = new Set<string>();
 
     let cursor: string | null | undefined;
 
@@ -836,6 +837,17 @@ export class Tools<
           .filter((tool): tool is Tool => tool !== undefined)
       );
       cursor = response.next_cursor;
+
+      if (cursor) {
+        if (seenCursors.has(cursor)) {
+          throw new ComposioToolFetchError(
+            'Could not list session tools: the API repeated a pagination cursor',
+            { meta: { sessionId }, possibleFixes: ['Retry the request'] }
+          );
+        }
+
+        seenCursors.add(cursor);
+      }
     } while (cursor);
 
     let modifiedTools = tools;

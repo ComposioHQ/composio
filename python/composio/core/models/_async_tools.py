@@ -47,6 +47,7 @@ from composio.core.provider.base import AsyncExecuteToolFn, BaseProvider
 from composio.core.provider.none_agentic import NonAgenticProvider
 from composio.core.types import ToolkitVersionParam
 from composio.exceptions import (
+    ErrorFetchingResource,
     InvalidParams,
     ToolNotFoundError,
     ToolVersionRequiredError,
@@ -202,6 +203,7 @@ class AsyncTools(AsyncResource, t.Generic[TTool, TToolCollection]):
         """Fetches the tools exposed by a tool router session."""
         tools_list: t.List[Tool] = []
         cursor: t.Optional[str] = None
+        seen_cursors: t.Set[str] = set()
         while True:
             tools_response = await self._client.tool_router.session.tools(
                 session_id=session_id,
@@ -212,6 +214,11 @@ class AsyncTools(AsyncResource, t.Generic[TTool, TToolCollection]):
             cursor = getattr(tools_response, "next_cursor", None)
             if not cursor:
                 break
+            if cursor in seen_cursors:
+                raise ErrorFetchingResource(
+                    "Could not list session tools: the API repeated a pagination cursor"
+                )
+            seen_cursors.add(cursor)
         return _prepare_tool_schemas(tools_list, self._tool_schemas, modifiers)
 
     async def _get(
