@@ -1,0 +1,23 @@
+composio-cli stable index v1
+sequence 1
+signed_at 2026-12-29T18:29:28Z
+release 0.6.10
+release 0.6.9
+release 0.6.8
+release 0.6.7
+release 0.6.6
+release 0.6.5
+release 0.6.4
+release 0.6.3
+release 0.6.2
+release 0.6.1
+release 0.6.0
+release 0.5.0
+release 0.4.5
+release 0.4.4
+release 0.4.3
+release 0.4.2
+release 0.4.1
+release 0.4.0
+release 0.3.3
+release 0.3.2
