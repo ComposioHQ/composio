@@ -1024,9 +1024,9 @@ const createProxyHelper = (params: {
         user_id: auth.userId,
         manage_connections: { enable: false },
         toolkits: { enable: [toolkit] },
-        ...(connectedAccountId === null
-          ? {}
-          : { connected_accounts: { [toolkit]: connectedAccountId } }),
+        // Left out of the JSON body when undefined.
+        connected_accounts:
+          connectedAccountId === null ? undefined : { [toolkit]: connectedAccountId },
       })
     );
 

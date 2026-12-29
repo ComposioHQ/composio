@@ -48,8 +48,9 @@ const gate = (params: {
       Effect.result
     );
     const lines = yield* MockConsole.getLines({ stripAnsi: true });
+    const answer: unknown = JSON.parse(lines.join('\n'));
 
-    return { result, answer: JSON.parse(lines.join('\n')) as unknown };
+    return { result, answer };
   }).pipe(
     Effect.provide(
       TestLive({

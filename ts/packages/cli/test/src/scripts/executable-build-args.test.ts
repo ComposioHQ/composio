@@ -53,6 +53,7 @@ describe('executableBuildArgs', () => {
         fs.writeFileSync(target, contents);
         return target;
       };
+
       const entrypoint = inDirectory(
         'src/probe.ts',
         'console.log(process.env.FROM_DOTENV ?? "clean");'

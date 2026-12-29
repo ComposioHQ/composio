@@ -140,6 +140,7 @@ describe('run-helpers-runtime', () => {
       consumerProjectId: 'test-project',
       consumerUserId: 'test-user',
     };
+
     const jsonResponse = (body: unknown) =>
       new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
