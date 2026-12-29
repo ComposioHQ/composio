@@ -82,6 +82,7 @@
       "workflow": "agent-substrate.yml",
       "paths": [
         "ts/packages/cli/**",
+        "!ts/packages/cli/CHANGELOG.md",
         "ts/packages/cli-keyring/**",
         "ts/packages/json-schema-to-effect-schema/**",
         "ts/scripts/check-cli-skills.ts",
@@ -105,7 +106,9 @@
       "paths": [
         "test/fixtures/json-schema/**",
         ".changeset/**",
+        "!.changeset/cli-*.md",
         "ts/**",
+        "!ts/packages/cli/CHANGELOG.md",
         "scripts/lib/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.test.yml",
@@ -132,6 +135,7 @@
       "workflow": "ts.typecheck.yml",
       "paths": [
         "ts/**",
+        "!ts/packages/cli/CHANGELOG.md",
         "scripts/lib/**",
         ".github/actions/setup-node-pnpm-bun/action.yml",
         ".github/workflows/ts.typecheck.yml",
@@ -146,6 +150,7 @@
       "workflow": "ts.build.yml",
       "paths": [
         "ts/**",
+        "!ts/packages/cli/CHANGELOG.md",
         "scripts/lib/**",
         "harness/**",
         ".oxlintrc.json",
@@ -182,6 +187,7 @@
       "comment": "The CLI tests build every workspace package the CLI depends on and read the install scripts and their fixtures. cli.test-installation.yml runs the same install script tests before a release.",
       "paths": [
         "ts/**",
+        "!ts/packages/cli/CHANGELOG.md",
         "scripts/lib/**",
         "install.sh",
         "install.ps1",
@@ -204,6 +210,7 @@
       "workflow": "cli.windows.yml",
       "paths": [
         "ts/packages/cli/**",
+        "!ts/packages/cli/CHANGELOG.md",
         "ts/packages/cli-keyring/**",
         "ts/packages/core/**",
         "ts/packages/ts-builders/**",
