@@ -508,6 +508,15 @@ class TestNonAgenticProviderHelperMethods:
             provider.handle_tool_calls(user_id="test-user", response=response)
         execute.assert_not_called()
 
+    def test_openai_error_omits_untrusted_call_type(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        response = _openai_completion(["custom"])
+        response.choices[0].message.tool_calls[0].type = "other\nforged\x1b[31m"
+        with pytest.raises(ValueError, match="function") as exc:
+            OpenAIProvider().handle_tool_calls(user_id="test-user", response=response)
+        assert "forged" not in str(exc.value)
+
     def test_openai_preserves_order_and_ignores_custom_calls_in_other_choices(self):
         from composio.core.provider._openai import OpenAIProvider
 
@@ -525,24 +534,27 @@ class TestNonAgenticProviderHelperMethods:
     @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
     @pytest.mark.parametrize("use_session", [False, True], ids=["direct", "session"])
     @pytest.mark.parametrize(
-        "types",
+        "types, override_type",
         [
-            ("custom",),
-            ("function", "custom"),
-            ("custom", "function"),
-            ("custom", "custom"),
-            ("function", "custom", "function"),
+            pytest.param(("custom",), None, id="custom"),
+            pytest.param(("function", "custom"), None, id="last"),
+            pytest.param(("custom", "function"), None, id="first"),
+            pytest.param(("custom", "custom"), None, id="multiple"),
+            pytest.param(("function", "custom", "function"), None, id="middle"),
+            pytest.param(("function", "custom"), "function", id="missing-payload"),
+            pytest.param(("function", "function"), "other", id="unknown"),
         ],
-        ids=["custom", "last", "first", "multiple", "middle"],
     )
-    def test_openai_rejects_custom_calls_before_execution(
-        self, types, use_session, asynchronous
+    def test_openai_rejects_unsupported_calls_before_execution(
+        self, types, override_type, use_session, asynchronous
     ):
         import asyncio
 
         from composio.core.provider._openai import OpenAIProvider
 
         response = _openai_completion(types)
+        if override_type is not None:
+            response.choices[0].message.tool_calls[1].type = override_type
         provider = OpenAIProvider()
         execute = AsyncMock() if asynchronous else Mock()
         provider.set_execute_tool_fn(execute)
@@ -550,7 +562,7 @@ class TestNonAgenticProviderHelperMethods:
         session = Mock(execute=execute)
 
         for _ in range(2):
-            with pytest.raises(ValueError, match="custom"):
+            with pytest.raises(ValueError, match="function"):
                 if asynchronous:
                     asyncio.run(
                         provider.ahandle_tool_calls(response=response, session=session)

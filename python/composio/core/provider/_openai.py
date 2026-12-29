@@ -31,17 +31,19 @@ def _function_calls(response: ChatCompletion) -> list[ChatCompletionMessageToolC
 
     # Validate the entire batch before dispatch. Skipping calls would break the
     # positional mapping between results and tool call IDs.
-    calls: list[ChatCompletionMessageToolCall] = []
-    for call in response.choices[0].message.tool_calls or []:
+    calls = list(response.choices[0].message.tool_calls or ())
+    for call in calls:
         # OpenAI-compatible backends can omit `type` on a function call.
         call_type = getattr(call, "type", None)
-        if call_type == "custom" or getattr(call, "function", None) is None:
+        if (
+            call_type not in ("function", None, "")
+            or getattr(call, "function", None) is None
+        ):
             raise ValueError(
                 "OpenAIProvider only supports function tool calls. "
-                f"Handle {call_type} tool calls separately. No tools were executed."
+                "Handle custom tools separately. No tools were executed."
             )
-        calls.append(t.cast(ChatCompletionMessageToolCall, call))
-    return calls
+    return t.cast(list[ChatCompletionMessageToolCall], calls)
 
 
 class OpenAIProvider(
