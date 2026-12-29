@@ -121,7 +121,7 @@ class ConnectionRequest(Resource):
         :return: Connected account object.
         """
         timeout = self.DEFAULT_WAIT_TIMEOUT if timeout is None else timeout
-        deadline = time.time() + timeout
+        deadline = time.monotonic() + timeout
         poll_delay = _INITIAL_POLL_DELAY_SECONDS
         while True:
             delay = poll_delay
@@ -143,13 +143,13 @@ class ConnectionRequest(Resource):
                         ),
                     )
 
-            remaining = deadline - time.time()
+            remaining = deadline - time.monotonic()
             # Written so a NaN timeout times out rather than polling forever.
             if not remaining > 0:
                 break
             time.sleep(min(delay, remaining))
             # Don't start a fresh client retry cycle after a rate-limited wait expires.
-            if rate_limited and time.time() >= deadline:
+            if rate_limited and time.monotonic() >= deadline:
                 break
             poll_delay = min(poll_delay * _POLL_DELAY_GROWTH, _MAX_POLL_DELAY_SECONDS)
 
