@@ -49,9 +49,32 @@ describe('composio run script worker', () => {
     expect(runWorker('eval', 'throw new Error("boom")').exitCode).toBe(1);
   });
 
-  it('keeps import.meta.main true in the script that was asked for', () => {
-    const script = write('main.ts', wrapFileSourceForRun('console.log(import.meta.main)'));
+  it('makes the script file the entry point, and no module it imports', () => {
+    write('dependency.ts', 'export const dependencyIsMain = import.meta.main;');
+    const script = write(
+      'main.ts',
+      wrapFileSourceForRun(`import { dependencyIsMain } from './dependency.ts';
+        const { main } = import.meta;
+        console.log(import.meta.main, main, import.meta['main'], dependencyIsMain, Bun.main);`)
+    );
 
-    expect(runWorker('file', script).stdout).toBe('true');
+    expect(runWorker('file', script).stdout).toBe(`true true true false ${script}`);
+  });
+
+  it('makes inline code the entry point', () => {
+    expect(runWorker('eval', 'console.log(import.meta.main, Bun.main)').stdout).toBe(
+      `true ${path.join(packageRoot, '[eval]')}`
+    );
+  });
+
+  it.each([
+    ['a generic arrow function', 'const same = <T>(x: T) => x; console.log(same("ok"))', 'ok'],
+    [
+      'JSX',
+      '/** @jsxRuntime classic @jsx h */ const h = (tag: string) => tag; console.log(<b />)',
+      'b',
+    ],
+  ])('runs inline code with %s', (_name, source, stdout) => {
+    expect(runWorker('eval', source)).toEqual({ exitCode: 0, stdout });
   });
 });

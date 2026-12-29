@@ -27,7 +27,8 @@ const run = (command, args, cwd = __dirname) => {
   try {
     return execFileSync(command, args, { cwd, stdio: 'pipe', encoding: 'utf-8' });
   } catch (error) {
-    console.error(`${command} ${args.join(' ')} failed\n${error.stdout}\n${error.stderr}`);
+    // Without the arguments: `composio login` takes an API key as one.
+    console.error(`${command} failed\n${error.stdout}\n${error.stderr}`);
     process.exit(1);
   }
 };
