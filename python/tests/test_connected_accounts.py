@@ -344,7 +344,7 @@ class TestConnectionRequest:
         )
 
         # Control time to avoid real sleep. Use a monotonic counter instead of a
-        # finite list, because other code (e.g. tracing) may also call time.time().
+        # finite list, because other code (e.g. tracing) may also call time.monotonic().
         current_time = {"value": 0.0}
 
         def fake_time():
@@ -352,7 +352,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         result = req.wait_for_connection(timeout=1.0)
@@ -376,7 +376,7 @@ class TestConnectionRequest:
         )
 
         # Simulate time moving forward until the timeout is exceeded. Again, use
-        # a monotonic counter so extra calls to time.time() do not exhaust test
+        # a monotonic counter so extra calls to time.monotonic() do not exhaust test
         # data.
         current_time = {"value": 0.0}
 
@@ -385,7 +385,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.6
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         with pytest.raises(exceptions.ComposioSDKTimeoutError) as excinfo:
@@ -409,7 +409,7 @@ class TestConnectionRequest:
             client=mock_client,
         )
 
-        # Patch `time.time` defensively — matches sibling tests.
+        # Patch `time.monotonic` defensively — matches sibling tests.
         current_time = {"value": 0.0}
 
         def fake_time():
@@ -417,7 +417,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         with pytest.raises(exceptions.SDKError) as excinfo:
@@ -450,7 +450,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         result = req.wait_for_connection(timeout=1.0)
