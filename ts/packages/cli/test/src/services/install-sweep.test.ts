@@ -1,5 +1,5 @@
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { expect, layer } from '@voila.dev/effect-bun-test';
 import { Clock, Effect, FileSystem, Layer, Path, PlatformError } from 'effect';
 import {
   acquireInstallLock,
@@ -67,99 +67,40 @@ const setUp = (fixtures: ReadonlyArray<Fixture>) =>
     return { ...dirs, remaining, sweep: sweepAfter(() => Effect.void), sweepAfter };
   });
 
-describe('sweepInstall', () => {
+layer(BunServices.layer)('sweepInstall', it => {
+  const aside = 'composio.exe.old-1767225600000-abcd1234';
+  const atomic = '.composio-atomic-replace-x1Ab9Z';
+  const upgrade = '.composio-upgrade-x1Ab9Z';
+  const tmp = 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5';
+  const expiring: ReadonlyArray<Omit<Fixture, 'ageMinutes'>> = [
+    { name: atomic, where: 'install', kind: 'directory' },
+    { name: upgrade, where: 'install', kind: 'directory' },
+    { name: tmp, where: 'home' },
+  ];
+  const lookalikes: ReadonlyArray<Omit<Fixture, 'ageMinutes'>> = [
+    { name: '.composio-upgrade-notes', where: 'install', kind: 'directory' },
+    { name: upgrade, where: 'install' },
+    { name: '.composio-atomic-replace-mine.txt', where: 'install' },
+    { name: atomic, where: 'install' },
+    { name: 'composio.exe.old-backup', where: 'install' },
+    { name: aside, where: 'install', kind: 'directory' },
+    { name: 'my.composio-tmp.data', where: 'home' },
+    { name: tmp, where: 'home', kind: 'directory' },
+    { name: 'notes.txt', where: 'install' },
+    { name: 'user-config.json', where: 'home' },
+    { name: 'composio.old', where: 'install' },
+    { name: '.composio-install.ABC', where: 'install', kind: 'directory' },
+    { name: tmp, where: 'install' },
+  ];
+
   it.effect.each([
     { name: 'composio.exe.old', where: 'install', ageMinutes: 0, kept: false },
-    {
-      name: 'composio.exe.old-1767225600000-abcd1234',
-      where: 'install',
-      ageMinutes: 0,
-      kept: false,
-    },
-    {
-      name: '.composio-atomic-replace-x1Ab9Z',
-      where: 'install',
-      ageMinutes: 61,
-      kept: false,
-      kind: 'directory',
-    },
-    {
-      name: '.composio-atomic-replace-x1Ab9Z',
-      where: 'install',
-      ageMinutes: 59,
-      kept: true,
-      kind: 'directory',
-    },
-    {
-      name: '.composio-upgrade-x1Ab9Z',
-      where: 'install',
-      ageMinutes: 61,
-      kept: false,
-      kind: 'directory',
-    },
-    {
-      name: '.composio-upgrade-x1Ab9Z',
-      where: 'install',
-      ageMinutes: 59,
-      kept: true,
-      kind: 'directory',
-    },
-    {
-      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
-      where: 'home',
-      ageMinutes: 61,
-      kept: false,
-    },
-    {
-      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
-      where: 'home',
-      ageMinutes: 59,
-      kept: true,
-    },
-    // The user's own entries that only look like composio's: kept, whatever their age.
-    {
-      name: '.composio-upgrade-notes',
-      where: 'install',
-      ageMinutes: 10_000,
-      kept: true,
-      kind: 'directory',
-    },
-    { name: '.composio-upgrade-x1Ab9Z', where: 'install', ageMinutes: 10_000, kept: true },
-    { name: '.composio-atomic-replace-mine.txt', where: 'install', ageMinutes: 10_000, kept: true },
-    { name: '.composio-atomic-replace-x1Ab9Z', where: 'install', ageMinutes: 10_000, kept: true },
-    { name: 'composio.exe.old-backup', where: 'install', ageMinutes: 10_000, kept: true },
-    {
-      name: 'composio.exe.old-1767225600000-abcd1234',
-      where: 'install',
-      ageMinutes: 10_000,
-      kept: true,
-      kind: 'directory',
-    },
-    { name: 'my.composio-tmp.data', where: 'home', ageMinutes: 10_000, kept: true },
-    {
-      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
-      where: 'home',
-      ageMinutes: 10_000,
-      kept: true,
-      kind: 'directory',
-    },
-    // Not composio's leftovers, whatever their age.
-    { name: 'notes.txt', where: 'install', ageMinutes: 10_000, kept: true },
-    { name: 'user-config.json', where: 'home', ageMinutes: 10_000, kept: true },
-    { name: 'composio.old', where: 'install', ageMinutes: 10_000, kept: true },
-    {
-      name: '.composio-install.ABC',
-      where: 'install',
-      ageMinutes: 10_000,
-      kept: true,
-      kind: 'directory',
-    },
-    {
-      name: 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5',
-      where: 'install',
-      ageMinutes: 10_000,
-      kept: true,
-    },
+    { name: aside, where: 'install', ageMinutes: 0, kept: false },
+    ...expiring.flatMap(entry => [
+      { ...entry, ageMinutes: 61, kept: false },
+      { ...entry, ageMinutes: 59, kept: true },
+    ]),
+    ...lookalikes.map(entry => ({ ...entry, ageMinutes: 10_000, kept: true })),
   ] as const)('keeps $name in $where, $ageMinutes minutes old: $kept', ({ kept, ...fixture }) =>
     Effect.gen(function* () {
       const install = yield* setUp([fixture]);
@@ -167,14 +108,14 @@ describe('sweepInstall', () => {
       yield* install.sweep;
 
       expect(yield* install.remaining(fixture.where)).toEqual(kept ? [fixture.name] : []);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect('keeps an old backup folder that still holds a swap journal it could not restore', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      const name = '.composio-upgrade-x1Ab9Z';
+      const name = upgrade;
       const install = yield* setUp([{ name, where: 'install', ageMinutes: 61, kind: 'directory' }]);
       const folder = path.join(install.install, name);
       const at = new Date((yield* Clock.currentTimeMillis) - 61 * MINUTE);
@@ -188,7 +129,7 @@ describe('sweepInstall', () => {
       );
 
       expect(yield* install.remaining('install')).toEqual([name]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   /** A swap journal under `token` in a backup folder, naming `aside` as the set-aside executable. */
@@ -213,7 +154,7 @@ describe('sweepInstall', () => {
 
   it.effect('keeps the set-aside executable a swap journal names, and sweeps the others', () =>
     Effect.gen(function* () {
-      const named = 'composio.exe.old-1767225600000-abcd1234';
+      const named = aside;
       const other = 'composio.exe.old-1767225600001-beef5678';
       const install = yield* setUp([
         { name: named, where: 'install', ageMinutes: 0 },
@@ -223,17 +164,15 @@ describe('sweepInstall', () => {
       yield* install.sweepAfter(lock => writeJournal(install.install, lock.token, named));
 
       expect(yield* install.remaining('install')).toEqual(['.composio-upgrade-k3Pq7Z', named]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect("deletes nothing in the install while another writer's swap is still to restore", () =>
     Effect.gen(function* () {
-      const aside = 'composio.exe.old-1767225600000-abcd1234';
-      const tmp = 'update-check.json.composio-tmp.0f8e2d4c-1b3a-4c5d-8e9f-a0b1c2d3e4f5';
       const install = yield* setUp([
         { name: 'composio.exe.old', where: 'install', ageMinutes: 0 },
         {
-          name: '.composio-atomic-replace-x1Ab9Z',
+          name: atomic,
           where: 'install',
           ageMinutes: 61,
           kind: 'directory',
@@ -245,12 +184,12 @@ describe('sweepInstall', () => {
       yield* install.sweepAfter(() => writeJournal(install.install, 'theirs', aside));
 
       expect(yield* install.remaining('install')).toEqual([
-        '.composio-atomic-replace-x1Ab9Z',
+        atomic,
         '.composio-upgrade-k3Pq7Z',
         'composio.exe.old',
       ]);
       expect(yield* install.remaining('home')).toEqual([]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect('deletes nothing in the install once another writer took the lock over', () =>
@@ -279,7 +218,7 @@ describe('sweepInstall', () => {
         RELEASE_MANIFEST_FILENAME,
         legacy,
       ]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect.each([
@@ -311,7 +250,7 @@ describe('sweepInstall', () => {
         // Emptied directories go with it.
         expect(yield* fs.exists(path.join(install.install, 'acp-adapters'))).toBe(kept);
         expect(yield* fs.exists(path.join(install.install, 'run-bun.mjs'))).toBe(true);
-      }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+      })
   );
 
   it.effect('keeps legacy companions when no manifest says what the release ships', () =>
@@ -324,18 +263,18 @@ describe('sweepInstall', () => {
       yield* install.sweep;
 
       expect(yield* fs.exists(path.join(install.install, 'run-subagent-acp.mjs'))).toBe(true);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect('leaves an executable it cannot delete, and sweeps the rest', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const inUse = 'composio.exe.old-1767225600000-abcd1234';
+      const inUse = aside;
       const install = yield* setUp([
         { name: inUse, where: 'install', ageMinutes: 0 },
         { name: 'composio.exe.old', where: 'install', ageMinutes: 0 },
         {
-          name: '.composio-atomic-replace-x1Ab9Z',
+          name: atomic,
           where: 'install',
           ageMinutes: 61,
           kind: 'directory',
@@ -359,6 +298,6 @@ describe('sweepInstall', () => {
       yield* install.sweep.pipe(Effect.provide(Layer.succeed(FileSystem.FileSystem, lockedFs)));
 
       expect(yield* install.remaining('install')).toEqual([inUse]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 });

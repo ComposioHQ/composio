@@ -1,5 +1,6 @@
+import { otherWriter } from 'test/__utils__/install-lock';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { describe, expect, it } from '@voila.dev/effect-bun-test';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Effect, FileSystem, Option, Path } from 'effect';
 import {
   failedAttemptsOf,
@@ -11,7 +12,6 @@ import {
   type UpdateOutcome,
   writeOutcome,
 } from 'src/services/auto-update-outcome';
-import { INSTALL_LOCK_NAME, installLockOwnerFile } from 'src/services/install-lock';
 import { getTerminalCapabilities, type TerminalUI } from 'src/services/terminal-ui';
 
 const SUCCESS: UpdateOutcome = {
@@ -60,7 +60,7 @@ const withRecord = (contents: string | undefined) =>
     return { installDir, read: fs.readFileString(file) };
   });
 
-describe('showOutcomeNotice', () => {
+layer(BunServices.layer)('showOutcomeNotice', it => {
   it.effect.each([
     {
       record: SUCCESS,
@@ -80,7 +80,7 @@ describe('showOutcomeNotice', () => {
 
       expect(stderr).toEqual([line]);
       expect(yield* readOutcome(installDir)).toEqual(Option.some({ ...record, shown: true }));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect('prints nothing while stderr is not a terminal, and keeps the record unshown', () =>
@@ -92,7 +92,7 @@ describe('showOutcomeNotice', () => {
 
       expect(stderr).toEqual([]);
       expect(yield* readOutcome(installDir)).toEqual(Option.some(SUCCESS));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect('leaves a newer record the updater saved while the notice printed unshown', () =>
@@ -110,30 +110,25 @@ describe('showOutcomeNotice', () => {
 
       expect(stderr).toHaveLength(1);
       expect(yield* readOutcome(installDir)).toEqual(Option.some(newer));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect('marks nothing while another writer holds the install lock, and shows it again', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
       const { installDir } = yield* withRecord(JSON.stringify(SUCCESS));
-      const lock = path.join(installDir, INSTALL_LOCK_NAME);
+      const { lockDir, hold } = otherWriter(installDir);
       const stderr: Array<string> = [];
 
-      yield* fs.makeDirectory(lock);
-      yield* fs.writeFileString(
-        path.join(lock, installLockOwnerFile('theirs')),
-        'token theirs\npid 4242\nhost elsewhere\n'
-      );
+      yield* hold;
       yield* showOutcomeNotice(installDir, terminal(true, stderr));
-      yield* fs.remove(lock, { recursive: true });
+      yield* fs.remove(lockDir, { recursive: true });
       yield* showOutcomeNotice(installDir, terminal(true, stderr));
       yield* showOutcomeNotice(installDir, terminal(true, stderr));
 
       expect(stderr).toHaveLength(2);
       expect(yield* readOutcome(installDir)).toEqual(Option.some({ ...SUCCESS, shown: true }));
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 
   it.effect.each([
@@ -148,7 +143,7 @@ describe('showOutcomeNotice', () => {
       yield* showOutcomeNotice(installDir, terminal(true, stderr));
 
       expect(stderr).toEqual([]);
-    }).pipe(Effect.scoped, Effect.provide(BunServices.layer))
+    })
   );
 });
 

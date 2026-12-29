@@ -39,14 +39,14 @@ const facts = (overrides: Partial<CandidateFacts> = {}): CandidateFacts => ({
   ...overrides,
 });
 
-/** Runs the walk over `manifests`, recording which versions it fetched. */
-const walk = (given: CandidateFacts, manifests: Record<string, ManifestCheck>) =>
+// Releases have a valid, fully soaked manifest unless the case overrides it.
+const walk = (given: Partial<CandidateFacts>, manifests: Record<string, ManifestCheck> = {}) =>
   Effect.gen(function* () {
     const fetched: Array<string> = [];
-    const choice = yield* chooseCandidate(given, version =>
+    const choice = yield* chooseCandidate(facts(given), version =>
       Effect.sync(() => {
         fetched.push(version);
-        return manifests[version] ?? ManifestCheck.Unsigned();
+        return manifests[version] ?? signed(version);
       })
     );
 
@@ -54,98 +54,75 @@ const walk = (given: CandidateFacts, manifests: Record<string, ManifestCheck>) =
   });
 
 describe('chooseCandidate', () => {
-  it.effect('passes over a release still soaking for an older soaked one', () =>
+  const releases = ['0.7.1', '0.7.0'];
+
+  const chosen = (version: string) => CandidateChoice.Chosen({ version });
+
+  it.effect.each([
+    { age: 96, expected: chosen('0.7.0') },
+    { age: 47, expected: CandidateChoice.None({ reason: 'soaking' }) },
+  ])('while 0.7.1 soaks, considers 0.7.0 at $age hours old', ({ age, expected }) =>
     Effect.gen(function* () {
-      const { choice } = yield* walk(facts({ releases: ['0.7.1', '0.7.0'] }), {
-        '0.7.1': signed('0.7.1', { releasedAt: hoursAgo(24) }),
-        '0.7.0': signed('0.7.0', { releasedAt: hoursAgo(96) }),
-      });
+      const result = yield* walk(
+        { releases },
+        {
+          '0.7.1': signed('0.7.1', { releasedAt: hoursAgo(24) }),
+          '0.7.0': signed('0.7.0', { releasedAt: hoursAgo(age) }),
+        }
+      );
 
-      expect(choice).toEqual(CandidateChoice.Chosen({ version: '0.7.0' }));
-    })
-  );
-
-  it.effect('chooses nothing while every newer release soaks', () =>
-    Effect.gen(function* () {
-      const { choice } = yield* walk(facts({ releases: ['0.7.1', '0.7.0'] }), {
-        '0.7.1': signed('0.7.1', { releasedAt: hoursAgo(24) }),
-        '0.7.0': signed('0.7.0', { releasedAt: hoursAgo(47) }),
-      });
-
-      expect(choice).toEqual(CandidateChoice.None({ reason: 'soaking' }));
+      expect(result).toEqual({ choice: expected, fetched: releases });
     })
   );
 
   it.effect('takes a release that asks for no soak at once', () =>
     Effect.gen(function* () {
-      const { choice } = yield* walk(facts({ releases: ['0.7.0'] }), {
-        '0.7.0': signed('0.7.0', { releasedAt: hoursAgo(1), soakHours: 0 }),
-      });
+      const { choice } = yield* walk(
+        { releases: ['0.7.0'] },
+        {
+          '0.7.0': signed('0.7.0', { releasedAt: hoursAgo(1), soakHours: 0 }),
+        }
+      );
 
-      expect(choice).toEqual(CandidateChoice.Chosen({ version: '0.7.0' }));
+      expect(choice).toEqual(chosen('0.7.0'));
     })
   );
 
   it.effect.each([
-    { skipThrough: '0.7.0', chosen: '0.7.1' },
-    { skipThrough: '0.7.1', chosen: undefined },
-  ])('with a skip threshold of $skipThrough takes $chosen', ({ skipThrough, chosen }) =>
+    { skip: '0.7.0', choice: chosen('0.7.1'), fetched: ['0.7.1'] },
+    { skip: '0.7.1', choice: CandidateChoice.None({ reason: 'skipped' }), fetched: [] },
+  ])('skips through $skip', ({ skip, choice, fetched }) =>
     Effect.gen(function* () {
-      const { choice, fetched } = yield* walk(
-        facts({ releases: ['0.7.1', '0.7.0'], skipThrough: Option.some(skipThrough) }),
-        { '0.7.1': signed('0.7.1'), '0.7.0': signed('0.7.0') }
-      );
-
-      expect(choice).toEqual(
-        chosen === undefined
-          ? CandidateChoice.None({ reason: 'skipped' })
-          : CandidateChoice.Chosen({ version: chosen })
-      );
-      expect(fetched).toEqual(chosen === undefined ? [] : [chosen]);
+      expect(yield* walk({ releases, skipThrough: Option.some(skip) })).toEqual({
+        choice,
+        fetched,
+      });
     })
   );
 
   it.effect.each([
-    { failedHoursAgo: 3, choice: CandidateChoice.None({ reason: 'backed-off' }) },
-    { failedHoursAgo: 25, choice: CandidateChoice.Chosen({ version: '0.7.0' }) },
-  ])(
-    'after a failure $failedHoursAgo hours ago chooses $choice._tag',
-    ({ failedHoursAgo, choice }) =>
-      Effect.gen(function* () {
-        const failed = [{ version: '0.7.0', at: hoursAgo(failedHoursAgo) }];
-        const result = yield* walk(facts({ releases: ['0.7.0'], failed }), {
-          '0.7.0': signed('0.7.0'),
-        });
-
-        expect(result.choice).toEqual(choice);
-      })
-  );
-
-  it.effect('backs off only the version that failed', () =>
+    { age: 3, expected: CandidateChoice.None({ reason: 'backed-off' }) },
+    { age: 25, expected: chosen('0.7.0') },
+  ])('after a failure $age hours ago chooses $expected._tag', ({ age, expected }) =>
     Effect.gen(function* () {
-      const failed = [{ version: '0.7.1', at: hoursAgo(3) }];
-      const { choice } = yield* walk(facts({ releases: ['0.7.1', '0.7.0'], failed }), {
-        '0.7.1': signed('0.7.1'),
-        '0.7.0': signed('0.7.0'),
-      });
+      const failed = [{ version: '0.7.0', at: hoursAgo(age) }];
+      const { choice } = yield* walk({ releases: ['0.7.0'], failed });
 
-      expect(choice).toEqual(CandidateChoice.Chosen({ version: '0.7.0' }));
+      expect(choice).toEqual(expected);
     })
   );
 
-  it.effect('backs off every release that failed in the last day, not only the latest', () =>
-    Effect.gen(function* () {
-      const failed = [
-        { version: '0.7.2', at: hoursAgo(9) },
-        { version: '0.7.1', at: hoursAgo(3) },
-      ];
-      const { choice } = yield* walk(facts({ releases: ['0.7.2', '0.7.1', '0.7.0'], failed }), {
-        '0.7.2': signed('0.7.2'),
-        '0.7.1': signed('0.7.1'),
-        '0.7.0': signed('0.7.0'),
-      });
+  const latestFailure = { version: '0.7.1', at: hoursAgo(3) };
 
-      expect(choice).toEqual(CandidateChoice.Chosen({ version: '0.7.0' }));
+  it.effect.each([
+    { failed: [latestFailure] },
+    { failed: [{ version: '0.7.2', at: hoursAgo(9) }, latestFailure] },
+  ])('backs off all recent failures $failed', ({ failed }) =>
+    Effect.gen(function* () {
+      const versions = [...failed.map(entry => entry.version), '0.7.0'];
+      const { choice } = yield* walk({ releases: versions, failed });
+
+      expect(choice).toEqual(chosen('0.7.0'));
     })
   );
 
@@ -161,36 +138,29 @@ describe('chooseCandidate', () => {
     },
   ])('passes over a release that $problem for an older one', ({ check }) =>
     Effect.gen(function* () {
-      const { choice, fetched } = yield* walk(facts({ releases: ['0.7.1', '0.7.0'] }), {
-        '0.7.1': check,
-        '0.7.0': signed('0.7.0'),
+      expect(yield* walk({ releases }, { '0.7.1': check })).toEqual({
+        choice: chosen('0.7.0'),
+        fetched: releases,
       });
-
-      expect(choice).toEqual(CandidateChoice.Chosen({ version: '0.7.0' }));
-      expect(fetched).toEqual(['0.7.1', '0.7.0']);
     })
   );
 
-  it.effect('chooses nothing, and fetches nothing, when no release is newer than the install', () =>
+  it.effect('fetches nothing when no release is newer than the install', () =>
     Effect.gen(function* () {
-      const { choice, fetched } = yield* walk(
-        facts({ releases: ['0.7.0', '0.6.0'], installed: '0.7.0' }),
-        { '0.7.0': signed('0.7.0') }
-      );
+      const result = yield* walk({ releases: ['0.7.0', '0.6.0'], installed: '0.7.0' });
 
-      expect(choice).toEqual(CandidateChoice.None({ reason: 'up-to-date' }));
-      expect(fetched).toEqual([]);
+      expect(result).toEqual({
+        choice: CandidateChoice.None({ reason: 'up-to-date' }),
+        fetched: [],
+      });
     })
   );
 
   it.effect('stops at the newest release it can take', () =>
     Effect.gen(function* () {
-      const { fetched } = yield* walk(facts({ releases: ['0.8.0', '0.7.0'] }), {
-        '0.8.0': signed('0.8.0'),
-        '0.7.0': signed('0.7.0'),
-      });
+      const result = yield* walk({ releases: ['0.8.0', '0.7.0'] });
 
-      expect(fetched).toEqual(['0.8.0']);
+      expect(result).toEqual({ choice: chosen('0.8.0'), fetched: ['0.8.0'] });
     })
   );
 });
