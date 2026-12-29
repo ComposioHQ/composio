@@ -588,31 +588,233 @@ resolve_directory() {
     (cd "$resolve_directory_value" && pwd -P)
 }
 
+# Shared with install.ps1 and the CLI. A unique owner file lets a delayed cleanup
+# unlink only its own claim. rmdir fails while a successor has a claim.
+install_lock_holder() {
+    for holder in "$install_lock_dir"/owner-*; do
+        [ -f "$holder" ] || continue
+        printf 'process %s on %s' \
+            "$(sed -n 's/^pid //p' "$holder" 2>/dev/null || :)" \
+            "$(sed -n 's/^host //p' "$holder" 2>/dev/null || :)"
+        return
+    done
+    printf 'a process that is starting'
+}
+
+install_lock_is_stale() {
+    [ -n "$(find "$1" -prune -mmin +2 2>/dev/null)" ]
+}
+
+# Match the CLI's process identity. Salt the machine ID per lock so a shared
+# install contains no persistent device identifier.
+install_lock_fingerprint() {
+    [ -n "$2" ] || return 0
+    printf '%s:%s' "$1" "$2" | (compute_sha256 -; printf '%s' "$sha256_value")
+}
+
+install_lock_birth() {
+    case $target in
+        darwin-*) LC_ALL=C TZ=UTC0 /bin/ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//' ;;
+        linux-*)
+            # Field 22 follows the parenthesized process name, which can contain spaces.
+            [ -n "$install_boot_id" ] || return 0
+            ticks=$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '{ print $20 }')
+            [ -z "$ticks" ] || printf '%s/%s' "$install_boot_id" "$ticks"
+            ;;
+    esac
+}
+
+# A paused writer can already have passed the last check before a rename.
+# Reclaim a claim on this host only after process exit or PID reuse.
+install_lock_owner_exited() {
+    {
+        IFS= read -r owner_token &&
+            IFS= read -r owner_pid &&
+            IFS= read -r owner_host
+    } 2>/dev/null <"$1" || return 1
+    [ "$owner_token" = "token ${1##*/owner-}" ] || return 1
+    owner_machine=$(sed -n 's/^machine //p' "$1" 2>/dev/null) || return 1
+    if [ -n "$owner_machine" ]; then
+        [ "$owner_machine" = "$(install_lock_fingerprint "${owner_token#token }" "$install_machine_id")" ] || return 1
+    fi
+    if [ -z "$install_lock_host" ] || [ "$owner_host" != "host $install_lock_host" ]; then
+        # A clone can share the machine ID. Only trust a rename during the same boot.
+        [ -n "$owner_machine" ] && [ -n "$install_boot_id" ] || return 1
+        owner_boot=$(sed -n 's/^boot //p' "$1" 2>/dev/null) || return 1
+        [ -n "$owner_boot" ] && [ "$owner_boot" = "$(install_lock_fingerprint "${owner_token#token }" "$install_boot_id")" ] || return 1
+    fi
+    case $owner_pid in
+        'pid '*) owner_pid=${owner_pid#pid } ;;
+        *) return 1 ;;
+    esac
+    case $owner_pid in
+        '' | 0* | *[!0-9]*) return 1 ;;
+    esac
+    [ "$owner_pid" -le 2147483647 ] 2>/dev/null || return 1
+    if probe_error=$(LC_ALL=C kill -0 "$owner_pid" 2>&1); then
+        owner_birth=$(sed -n 's/^birth //p' "$1" 2>/dev/null) || return 1
+        printf '%s\n' "$owner_birth" | grep -Eq '^[0-9a-f]{64}$' || return 1
+        current_birth=$(install_lock_fingerprint "${owner_token#token }" "$(install_lock_birth "$owner_pid")")
+        [ -n "$current_birth" ] && [ "$current_birth" != "$owner_birth" ]
+        return
+    fi
+    case $probe_error in
+        *'No such process') return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
+break_stale_install_lock() {
+    [ -d "$install_lock_dir" ] && [ ! -L "$install_lock_dir" ] || return 1
+    removed_claim=0
+    for claim in "$install_lock_dir"/owner-*; do
+        [ -f "$claim" ] && [ ! -L "$claim" ] || continue
+        install_lock_is_stale "$claim" && install_lock_owner_exited "$claim" || return 1
+        rm -f "$claim" 2>/dev/null || return 1
+        removed_claim=1
+    done
+    [ "$removed_claim" = 1 ] || install_lock_is_stale "$install_lock_dir" || return 1
+    rmdir "$install_lock_dir" 2>/dev/null
+}
+
+acquire_install_lock() {
+    install_lock_dir=$resolved_install_dir/.composio-update.lock
+    install_lock_host=$(uname -n 2>/dev/null || :)
+    install_machine_id=
+    install_boot_id=
+    case $target in
+        darwin-*)
+            install_boot_id=$(/usr/sbin/sysctl -n kern.bootsessionuuid 2>/dev/null || :)
+            install_machine_id=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F '"' '/"IOPlatformUUID"/ {print $4}')
+            ;;
+        linux-*)
+            install_boot_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || :)
+            install_machine_id=$(cat /etc/machine-id 2>/dev/null || :)
+            [ -n "$install_machine_id" ] || install_machine_id=$install_boot_id
+            if [ -n "$install_machine_id" ]; then
+                install_machine_id="$install_machine_id:$(readlink /proc/self/ns/pid 2>/dev/null || :)"
+            fi
+            ;;
+    esac
+    install_lock_waited=0
+    install_lock_value=install-sh-$$-$(date +%s)-${stage##*.}
+    # Move the populated directory into its parent. A competing claim is never
+    # empty, so neither this rename nor a delayed rmdir can displace it.
+    staged_lock=$stage/.composio-update.lock
+    mkdir "$staged_lock" || error "Failed to stage the update lock."
+    printf 'token %s\npid %s\nhost %s\nstarted_at %s\nmachine %s\nboot %s\nbirth %s\n' \
+        "$install_lock_value" "$$" "$install_lock_host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        "$(install_lock_fingerprint "$install_lock_value" "$install_machine_id")" \
+        "$(install_lock_fingerprint "$install_lock_value" "$install_boot_id")" \
+        "$(install_lock_fingerprint "$install_lock_value" "$(install_lock_birth "$$")")" \
+        >"$staged_lock/owner-$install_lock_value" || error "Failed to write the update lock."
+    while :; do
+        if [ ! -e "$install_lock_dir" ]; then
+            if mv "$staged_lock" "$resolved_install_dir/" 2>/dev/null; then break; fi
+            [ -d "$install_lock_dir" ] || error "Failed to lock \"$resolved_install_dir\" for the install"
+        fi
+        if break_stale_install_lock; then
+            continue
+        fi
+        if [ "$install_lock_waited" -ge 120 ]; then
+            error "Another Composio CLI update ($(install_lock_holder)) is changing \"$resolved_install_dir\". Try again once it finishes."
+        fi
+        [ "$install_lock_waited" != 0 ] ||
+            info "Waiting up to 2 minutes for another Composio CLI update ($(install_lock_holder)) to finish..."
+        sleep 1
+        install_lock_waited=$((install_lock_waited + 1))
+    done
+    install_lock_owner=$install_lock_dir/owner-$install_lock_value
+    install_lock_fence
+}
+
+install_lock_fence() {
+    install_lock_token=
+    IFS= read -r install_lock_token 2>/dev/null <"$install_lock_owner" || :
+    if [ "$install_lock_token" != "token $install_lock_value" ]; then
+        if [ -n "${1:-}" ]; then
+            preserve_stage=1
+            warn "Previous contents of $publish_target retained at $1"
+        fi
+        error "Another Composio CLI update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
+    fi
+}
+
+release_install_lock() {
+    [ -n "${install_lock_owner:-}" ] || return 0
+    rm -f "$install_lock_owner" || :
+    rmdir "$install_lock_dir" 2>/dev/null || :
+    install_lock_owner=
+}
+
+entry_inode() {
+    # shellcheck disable=SC2012 # one path's inode; find has no portable way to print it
+    ls -di "$1" 2>/dev/null | awk '{ print $1 }'
+}
+
+# Renames the staged entry onto its target after a fresh lock check. A directory made at the target
+# after that check would take the entry inside it instead; that copy is removed and the install stops,
+# keeping any entry it set aside in the staging directory since the target is no longer its own.
+move_staged_entry() {
+    move_inode=$(entry_inode "$publish_source")
+    install_lock_fence "$publish_aside"
+    mv "$publish_source" "$publish_target" || return 1
+    move_nested=$publish_target/$publish_name
+    if [ -n "$move_inode" ] && [ "$(entry_inode "$publish_target")" != "$move_inode" ] &&
+        [ "$(entry_inode "$move_nested")" = "$move_inode" ]; then
+        rm -rf "$move_nested"
+        if [ -n "$publish_aside" ]; then
+            preserve_stage=1
+            warn "Previous contents of $publish_target retained at $publish_aside"
+        fi
+        install_lock_fence
+        error "Another process created $publish_target while the install was publishing it; the install stopped."
+    fi
+}
+
+# mv can move a backup inside a directory recreated during rollback.
+# Only move it back out when its inode still identifies our backup.
+restore_install_entry() {
+    restore_inode=$(entry_inode "$publish_aside")
+    install_lock_fence "$publish_aside"
+    if [ -n "$restore_inode" ] && [ ! -e "$publish_target" ] && [ ! -L "$publish_target" ] &&
+        mv "$publish_aside" "$publish_target"; then
+        if [ "$(entry_inode "$publish_target")" = "$restore_inode" ]; then
+            error "Failed to publish install entry: $publish_target"
+        fi
+        restore_nested=$publish_target/${publish_aside##*/}
+        if [ "$(entry_inode "$restore_nested")" = "$restore_inode" ]; then
+            mv "$restore_nested" "$publish_aside" ||
+                error "Failed to restore $publish_target. Recover it from $restore_nested"
+        fi
+    fi
+    preserve_stage=1
+    error "Failed to publish install entry and restore the previous entry. Recover it from $publish_aside"
+}
+
 publish_staged_entry() {
+    install_lock_fence
     publish_source=$1
     publish_name=${publish_source##*/}
     publish_target=$resolved_install_dir/$publish_name
+    publish_aside=
 
     if [ -d "$publish_source" ] && [ ! -L "$publish_source" ] &&
         { [ -e "$publish_target" ] || [ -L "$publish_target" ]; }; then
         publish_aside=$stage/.composio-aside.$publish_name
         mv "$publish_target" "$publish_aside" ||
             error "Failed to move existing install entry aside: $publish_target"
-        if mv "$publish_source" "$publish_target"; then
+        if move_staged_entry; then
+            install_lock_fence "$publish_aside"
             rm -rf "$publish_aside" ||
                 warn "Published install entry; previous contents retained at $publish_aside"
             return 0
         fi
 
-        if mv "$publish_aside" "$publish_target"; then
-            error "Failed to publish install entry: $publish_target"
-        fi
-
-        preserve_stage=1
-        error "Failed to publish install entry and restore the previous entry. Recover it from $publish_aside"
+        restore_install_entry
     fi
 
-    mv "$publish_source" "$publish_target" || error "Failed to publish install entry: $publish_target"
+    move_staged_entry || error "Failed to publish install entry: $publish_target"
 }
 
 install_bundle() {
@@ -633,33 +835,64 @@ install_bundle() {
         error "Failed to create staging directory in \"$resolved_install_dir\""
     debug "install staging directory: $stage"
 
-    # Staging briefly holds a second copy of the bundle until the binary is published last.
+    # Staging briefly holds a second copy of the bundle until the binary is published.
     cp -Rp "$install_bundle_dir"/. "$stage/" ||
         error "Failed to stage the CLI bundle in \"$resolved_install_dir\""
     chmod +x "$stage/composio" || error 'Failed to set permissions on staged executable'
     printf '%s\n' "$version" >"$stage/release-tag.txt" ||
         error "Failed to stage install metadata in \"$resolved_install_dir\""
 
+    acquire_install_lock
+    # Read by the CLI's background updater: a requested version stays installed, and
+    # `composio upgrade --auto off` stays off. Read under the lock, which that command takes too.
+    current_policy=$(tr -d '[:space:]' 2>/dev/null <"$resolved_install_dir/update-policy.txt" || :)
+    if [ "$current_policy" = off ]; then
+        update_policy=off
+    elif [ -n "$requested_version" ]; then
+        update_policy=pinned
+    else
+        update_policy=auto
+    fi
+    printf '%s\n' "$update_policy" >"$stage/update-policy.txt" ||
+        error "Failed to stage install metadata in \"$resolved_install_dir\""
     for staged_entry in "$stage"/* "$stage"/.[!.]* "$stage"/..?*; do
         if [ ! -e "$staged_entry" ] && [ ! -L "$staged_entry" ]; then
             continue
         fi
         case ${staged_entry##*/} in
-            composio | release-tag.txt) continue ;;
+            composio | release-tag.txt | update-policy.txt) continue ;;
         esac
         publish_staged_entry "$staged_entry"
     done
 
     publish_staged_entry "$stage/release-tag.txt"
     publish_staged_entry "$stage/composio"
+    # Last, so a failed install leaves the previous executable with its own policy.
+    publish_staged_entry "$stage/update-policy.txt"
+    # Installing the latest release forgets the versions `composio upgrade <older>` skipped.
+    if [ -z "$requested_version" ]; then
+        install_lock_fence
+        rm -f "$resolved_install_dir/update-skip.txt" ||
+            warn "Could not remove $resolved_install_dir/update-skip.txt"
+    fi
+    # A full install replaces every file, so records of earlier updates that stopped partway
+    # are obsolete; removing them lets the CLI update again. A folder without a record may hold
+    # another update's download, staged before it takes the lock; the CLI removes those later.
+    for leftover_swap in "$resolved_install_dir"/.composio-upgrade-??????; do
+        [ -f "$leftover_swap/.composio-swap-journal.json" ] || continue
+        install_lock_fence
+        rm -rf "$leftover_swap" || warn "Could not remove $leftover_swap"
+    done
     rmdir "$stage" || warn "Published CLI; retained recovery staging directory at $stage"
     stage=
 
     # Remove legacy sidecars only when the selected release omits them.
     if [ ! -d "$install_bundle_dir/local-tools-binaries" ]; then
+        install_lock_fence
         rm -rf "$resolved_install_dir/local-tools-binaries" ||
             warn "Could not remove obsolete $resolved_install_dir/local-tools-binaries"
     fi
+    release_install_lock
 }
 
 install_entry_point() {
@@ -877,6 +1110,7 @@ print_setup_failure_ending() {
 }
 
 cleanup() {
+    release_install_lock || :
     if [ -n "${tmpdir:-}" ] && [ -d "$tmpdir" ]; then
         rm -rf "$tmpdir"
     fi
@@ -991,6 +1225,7 @@ main() {
     fi
 
     tmpdir=$(mktemp -d) || error 'Failed to create a temporary directory'
+    install_lock_owner=
     trap cleanup 0
     trap 'cleanup_on_signal 1' 1
     trap 'cleanup_on_signal 2' 2

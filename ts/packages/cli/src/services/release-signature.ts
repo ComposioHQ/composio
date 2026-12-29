@@ -3,6 +3,12 @@ import type { CliReleaseChannel } from 'src/constants';
 import { RELEASE_KEYS_PEM } from 'src/release-keys';
 
 /**
+ * Set only when `scripts/self-update-check.ts` builds a copy of the CLI that trusts a throwaway key,
+ * so the check can sign a release for it. Every other build trusts the pinned keys.
+ */
+declare const __COMPOSIO_CLI_CHECK_RELEASE_KEYS__: string | undefined;
+
+/**
  * Signed release metadata for the CLI: the per-release manifest, the stable index and the
  * key list. Each is LF-ended text whose first line names its kind, signed with RSA PKCS#1
  * v1.5 over SHA-256. The signature is checked before any line is parsed.
@@ -97,7 +103,11 @@ export class ReleaseKeys extends Context.Service<ReleaseKeys, ReadonlyArray<Pinn
   'services/ReleaseKeys'
 ) {
   static readonly Default: Layer.Layer<ReleaseKeys> = Layer.sync(ReleaseKeys, () =>
-    parsePinnedKeys(RELEASE_KEYS_PEM)
+    parsePinnedKeys(
+      typeof __COMPOSIO_CLI_CHECK_RELEASE_KEYS__ === 'undefined'
+        ? RELEASE_KEYS_PEM
+        : __COMPOSIO_CLI_CHECK_RELEASE_KEYS__
+    )
   );
 }
 

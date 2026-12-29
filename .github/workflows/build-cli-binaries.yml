@@ -149,13 +149,27 @@ jobs:
             runner: macos-15
 
     steps:
-      - name: Checkout
+      - name: Checkout workflow commit
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ needs.prepare.outputs.build_sha }}
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: tree:0
+
+      # Select a previous tip of next from the checkout's own history. Never pass
+      # a dispatch-selected ref to checkout or run setup before this check.
+      - name: Select release commit
+        env:
+          BUILD_SHA: ${{ needs.prepare.outputs.build_sha }}
+        run: |
+          commit=$(git rev-list --first-parent HEAD | grep -Fx -- "$BUILD_SHA")
+          git switch --detach "$commit"
 
       - name: Setup Node.js, pnpm, Bun
         uses: ./.github/actions/setup-node-pnpm-bun
+        with:
+          enable-caching: 'false'
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
@@ -220,6 +234,17 @@ jobs:
           unzip -q "dist/binaries/$ARTIFACT.zip" -d "$scratch/zip"
           tar -xf "dist/binaries/$ARTIFACT.tar.xz" -C "$scratch/tar"
           diff -qr "$scratch/zip" "$scratch/tar"
+
+      # A stable release is signed only once this commit has updated itself in the background:
+      # the check builds it trusting a throwaway key, serves it the next patch signed with that
+      # key, and waits for the updater to install it. The draft, and so the signing job, needs
+      # every build leg to pass.
+      - name: Check that this build updates itself in the background
+        if: matrix.target == 'bun-linux-x64' && needs.prepare.outputs.mode == 'stable'
+        working-directory: ts/packages/cli
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.release_tag }}
+        run: bun scripts/self-update-check.ts
 
       - name: Upload artifact
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

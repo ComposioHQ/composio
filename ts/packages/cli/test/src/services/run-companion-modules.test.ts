@@ -1,3 +1,4 @@
+import { advanceSeconds, otherWriter, takeOverWhileStaging } from 'test/__utils__/install-lock';
 import { createHash } from 'node:crypto';
 import { mock, vi, test } from 'bun:test';
 import { stubEnv, stubGlobal } from 'test/__utils__/test-state';
@@ -7,7 +8,8 @@ import * as path from 'node:path';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { afterEach, describe, expect, it, layer } from '@voila.dev/effect-bun-test';
-import { ConfigProvider, Effect, Layer } from 'effect';
+import { ConfigProvider, Effect, Fiber, Layer } from 'effect';
+import { INSTALL_LOCK_NAME, installLockOwnerFile } from 'src/services/install-lock';
 import { ReleaseKeys } from 'src/services/release-signature';
 import { SignedReleaseVerifiers } from 'src/services/signed-release';
 import { makeTestKey, manifestText, type TestSigningKey } from 'test/__utils__/release-signing';
@@ -796,6 +798,55 @@ describe('run companion repair and the installed version', () => {
           expect(
             fs.existsSync(path.join(install.installDirectory, 'run-helpers-runtime.mjs'))
           ).toBe(true);
+        }).pipe(Effect.ensuring(install.cleanUp));
+      }
+    );
+
+    it.effect(
+      '[Given] another update holds the install lock [Then] repair waits for it, then restores nothing',
+      () => {
+        const install = makeInstall({ installedVersion: RUNNING_VERSION, diskVersion: '' });
+
+        stubRepairFetch();
+        mockArchiveContents();
+
+        return Effect.gen(function* () {
+          yield* otherWriter(install.installDirectory).hold;
+          const fiber = yield* Effect.forkChild(Effect.flip(install.repair));
+
+          yield* advanceSeconds(60);
+          expect(fiber.pollUnsafe()).toBeUndefined();
+          yield* advanceSeconds(75);
+          const error = yield* Fiber.join(fiber);
+
+          expect(error.message).toContain('Another Composio CLI update (process 4242 on elsewhere');
+          expect(install.readTag()).toBe(`@composio/cli@${RUNNING_VERSION}\n`);
+          expect(
+            fs.existsSync(path.join(install.installDirectory, 'run-helpers-runtime.mjs'))
+          ).toBe(false);
+        }).pipe(Effect.ensuring(install.cleanUp));
+      }
+    );
+
+    it.effect(
+      '[Given] another update takes the lock over while a file is staged [Then] repair renames nothing into place',
+      () => {
+        const install = makeInstall({ installedVersion: RUNNING_VERSION, diskVersion: '' });
+
+        stubRepairFetch();
+        mockArchiveContents();
+
+        return Effect.gen(function* () {
+          const error = yield* Effect.flip(
+            install.repair.pipe(Effect.provide(takeOverWhileStaging(install.installDirectory)))
+          );
+
+          expect(error.message).toContain('Another Composio CLI update took over');
+          expect(listFilesRecursively(install.installDirectory)).toEqual([
+            `${INSTALL_LOCK_NAME}/${installLockOwnerFile('theirs')}`,
+            'composio',
+            RUN_COMPANION_RELEASE_TAG_FILENAME,
+          ]);
         }).pipe(Effect.ensuring(install.cleanUp));
       }
     );

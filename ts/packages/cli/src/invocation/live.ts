@@ -76,7 +76,7 @@ export const ComposioToolkitsRepositoryCachedLive = Layer.provide(
 
 export const UpgradeBinaryLive = Layer.provide(
   UpgradeBinary.Default,
-  Layer.mergeAll(BunFileSystem.layer, FetchHttpClient.layer, NodeOs.Default, ReleaseKeys.Default)
+  Layer.mergeAll(BunServices.layer, FetchHttpClient.layer, NodeOs.Default, ReleaseKeys.Default)
 ) satisfies RequiredLayer;
 
 export const TriggersRealtimeLive = Layer.provide(

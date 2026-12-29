@@ -18,7 +18,7 @@ import * as constants from 'src/constants';
 import { APP_CONFIG, TELEMETRY_CONFIG, telemetryDisabled } from 'src/config';
 import { resolveBackend, withoutTrailingSlashes } from 'src/config/backend';
 import { getDetachedWorkerSpawnArgs, spawnDetached } from 'src/services/detached-process';
-import { atomicWriteFileString } from 'src/utils/atomic-write';
+import { atomicWriteFileString, isAlreadyExists } from 'src/utils/atomic-write';
 import { sha256Hex } from 'src/utils/checksums';
 import { djb2Hash } from 'src/utils/djb2';
 import { NodeOs } from 'src/services/node-os';
@@ -247,7 +247,7 @@ const acquireAnalyticsStateLock = Effect.gen(function* () {
   const tryAcquire = (): Effect.Effect<void, PlatformError, never> =>
     fs.writeFileString(paths.analyticsStateLockPath, token, { flag: 'wx' }).pipe(
       Effect.catchTag('PlatformError', error => {
-        if (!Predicate.isTagged(error.reason, 'AlreadyExists')) {
+        if (!isAlreadyExists(error)) {
           return Effect.fail(error);
         }
 

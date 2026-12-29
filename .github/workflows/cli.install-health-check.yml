@@ -86,6 +86,10 @@ jobs:
             "$HOME/.local/bin/composio" \
             "$HOME/.composio/composio" \
             "$HOME/.composio/release-tag.txt" \
+            "$HOME/.composio/update-policy.txt" \
+            "$HOME/.composio/update-skip.txt" \
+            "$HOME/.composio/update-outcome.json" \
+            "$HOME/.composio/update-state.json" \
             "$HOME/.composio/release-manifest.json" \
             "$HOME/.composio/run-helpers-runtime.mjs" \
             "$HOME/.composio/run-subagent-shared.mjs" \
@@ -97,7 +101,8 @@ jobs:
           rm -rf \
             "$HOME/.composio/services" \
             "$HOME/.composio/acp-adapters" \
-            "$HOME/.composio/local-tools-binaries"
+            "$HOME/.composio/local-tools-binaries" \
+            "$HOME/.composio/.composio-update.lock"
           # Torn down separately, and deliberately not part of the block above:
           # test/release-workflow.test.ts pins that block against INSTALL.md's
           # documented uninstall, and the canary bin dir is this workflow's own

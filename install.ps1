@@ -186,6 +186,105 @@
         return $releases
     }
 
+    function Read-InstallLockOwner([string]$OwnerFile) {
+        $fields = @{}
+        foreach ($line in @(Get-Content -LiteralPath $OwnerFile -ErrorAction SilentlyContinue)) {
+            $space = $line.IndexOf(' ')
+            if ($space -gt 0) { $fields[$line.Substring(0, $space)] = $line.Substring($space + 1) }
+        }
+        return $fields
+    }
+
+    # Match the CLI's per-claim hashes without writing a device or boot ID to disk.
+    function Get-LockFingerprint([string]$Token, [string]$Value) {
+        if (-not $Value) { return '' }
+        $hash = [Security.Cryptography.SHA256]::Create()
+        try {
+            $bytes = [Text.Encoding]::UTF8.GetBytes("${Token}:$Value")
+            return [BitConverter]::ToString($hash.ComputeHash($bytes)).Replace('-', '').ToLowerInvariant()
+        } finally { $hash.Dispose() }
+    }
+
+    function Get-LockMachine([string]$Token) {
+        try {
+            $id = [Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography', 'MachineGuid', '')
+            return Get-LockFingerprint $Token $id
+        } catch { return '' }
+    }
+
+    function Test-OwnerExited($Owner) {
+        if ($Owner.pid -notmatch '^[1-9][0-9]*$') { return $false }
+        # Cloned Windows images can have identical MachineGuids.
+        if (-not $Owner.host -or $Owner.host -ne [Net.Dns]::GetHostName()) { return $false }
+        if ($Owner.machine -and $Owner.machine -cne (Get-LockMachine $Owner.token)) { return $false }
+
+        try {
+            $writer = [Diagnostics.Process]::GetProcessById([int]$Owner.pid)
+        } catch {
+            # Windows PowerShell can wrap the missing PID in MethodInvocationException.
+            return $_.Exception.GetBaseException() -is [ArgumentException]
+        }
+        try {
+            $birth = Get-LockFingerprint $Owner.token $writer.StartTime.ToUniversalTime().Ticks
+            return $Owner.birth -cmatch '^[0-9a-f]{64}$' -and $Owner.birth -cne $birth
+        } catch { return $false } finally { $writer.Dispose() }
+    }
+
+    function Exit-InstallLock($Lock) {
+        if (-not $Lock) { return }
+        # A successor has a different file. Directory.Delete refuses a nonempty directory.
+        if ($Lock.Owner) { Remove-Item -LiteralPath $Lock.Owner -Force -ErrorAction SilentlyContinue }
+        try { [IO.Directory]::Delete($Lock.Dir) } catch { }
+    }
+
+    function Assert-InstallLock($Lock) {
+        if ((Read-InstallLockOwner $Lock.Owner)['token'] -cne $Lock.Token) {
+            throw "Another Composio CLI update took over $installDir. The install stopped without changing anything more."
+        }
+    }
+
+    function Enter-InstallLock([string]$Dir, [string]$Stage) {
+        $lockDir = Join-Path $Dir '.composio-update.lock'
+        $token = "install-ps1-$PID-$([Guid]::NewGuid())"
+        $claim = @{ Dir = $lockDir; Token = $token; Owner = Join-Path $lockDir "owner-$token" }
+        $owner = @("token $token", "pid $PID", "host $([Net.Dns]::GetHostName())", "started_at $([DateTime]::UtcNow.ToString('yyyy-MM-ddTHH:mm:ssZ'))")
+        $owner += "machine $(Get-LockMachine $token)", "birth $(Get-LockFingerprint $token ([Diagnostics.Process]::GetCurrentProcess().StartTime.ToUniversalTime().Ticks))"
+        # Publish a nonempty directory so a delayed Directory.Delete cannot remove a new claim.
+        $stagedLock = New-Item -ItemType Directory -Path (Join-Path $Stage '.composio-update.lock')
+        [IO.File]::WriteAllLines((Join-Path $stagedLock.FullName "owner-$token"), [string[]]$owner)
+        $broken = $false
+        $waited = 0
+        while ($true) {
+            try { [IO.Directory]::Move($stagedLock.FullName, $lockDir); return $claim } catch {
+                if (-not (Test-Path -LiteralPath $lockDir)) { if ($waited -ge 120) { throw }; $waited++; continue }
+            }
+            $items = @(Get-ChildItem -LiteralPath $lockDir -Force -ErrorAction SilentlyContinue)
+            $holder = 'a process that is starting'
+            $cutoff = [DateTime]::UtcNow.AddMinutes(-2)
+            if (-not $broken -and $items.Count -eq 0 -and [IO.Directory]::GetLastWriteTimeUtc($lockDir) -lt $cutoff) {
+                $broken = $true
+                Exit-InstallLock @{ Dir = $lockDir }
+                continue
+            }
+            $reclaimed = $false
+            foreach ($item in $items) {
+                if ($item.PSIsContainer -or $item.Name -cnotlike 'owner-?*') { continue }
+                $owner = Read-InstallLockOwner $item.FullName
+                $holder = "process $($owner.pid) on $($owner.host)"
+                if (-not $broken -and $item.LastWriteTimeUtc -lt $cutoff -and
+                    $item.Name -ceq "owner-$($owner.token)" -and (Test-OwnerExited $owner)) {
+                    Exit-InstallLock @{ Dir = $lockDir; Owner = $item.FullName }
+                    $reclaimed = $true
+                }
+            }
+            if ($reclaimed) { $broken = $true; continue }
+            if ($waited -ge 120) { throw "Another Composio CLI update ($holder) is changing $Dir. Try again once it finishes." }
+            if ($waited -eq 0) { Write-Host "Waiting up to 2 minutes for another Composio CLI update ($holder) to finish..." }
+            Start-Sleep -Seconds 1
+            $waited++
+        }
+    }
+
     $artifactName = "composio-windows-$target"
     $archiveName = "$artifactName.zip"
     $installDir = if ($env:COMPOSIO_INSTALL_DIR) { $env:COMPOSIO_INSTALL_DIR } else { Join-Path $HOME '.composio' }
@@ -344,33 +443,140 @@
             throw 'The archive has no composio.exe. Refusing to install.'
         }
 
-        # Windows cannot overwrite a running executable, but it can rename one. Copy the new
-        # executable next to the current one first, so the only step that leaves the directory
-        # without composio.exe is a pair of renames. Everything else in that directory
-        # (credentials, configuration) stays untouched.
+        # Windows can rename a running executable. Stage all copies and backups first,
+        # so only local renames run while composio.exe is set aside.
         New-Item -ItemType Directory -Path $installDir -Force | Out-Null
         $exe = Join-Path $installDir 'composio.exe'
-        $stagedExe = "$exe.new"
-        $previousExe = "$exe.old"
+        # A name of its own, so an earlier set-aside executable still in use can't block this install.
+        $previousExe = "$exe.old-$([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"
+        # Stage each install in its own folder before taking the shared lock.
+        $stage = (New-Item -ItemType Directory -Path (Join-Path $installDir ".composio-install.$([Guid]::NewGuid().ToString('N').Substring(0, 6))")).FullName
+        $stagedExe = Join-Path $stage 'composio.exe'
+        $lock = $null
         try {
-            if (Test-Path -LiteralPath $previousExe) { Remove-Item -LiteralPath $previousExe -Force }
-        } catch {
-            throw "Could not remove $previousExe. Close other Composio processes and retry. $($_.Exception.Message)"
-        }
-        Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
-        Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' } |
-            Copy-Item -Destination $installDir -Recurse -Force
+            foreach ($entry in @(Get-ChildItem -LiteralPath $bundle -Force | Where-Object { $_.Name -ne 'composio.exe' })) {
+                Copy-Item -LiteralPath $entry.FullName -Destination $stage -Recurse -Force
+            }
+            $lock = Enter-InstallLock $installDir $stage
+            if ([IO.Directory]::Exists($exe)) { throw "Cannot install $exe because it is a directory." }
+            Copy-Item -LiteralPath (Join-Path $bundle 'composio.exe') -Destination $stagedExe -Force
+            # Back up the entire old bundle before replacing the first file. Null means
+            # this release added the file, so recovery must remove it.
+            $hadExe = [IO.File]::Exists($exe)
+            $files = @(Get-ChildItem -LiteralPath $stage -Recurse -Force -File | Where-Object { $_.FullName -ne $stagedExe })
+            $entries = @(foreach ($staged in $files) {
+                $relative = $staged.FullName.Substring($stage.Length + 1)
+                $target = Join-Path $installDir $relative
+                Assert-InstallLock $lock
+                New-Item -ItemType Directory -Path (Split-Path -Parent $target) -Force | Out-Null
+                Assert-InstallLock $lock
+                if ([IO.Directory]::Exists($target)) { throw "Cannot install $target because it is a directory." }
+                $backup = $null
+                if ($hadExe -and [IO.File]::Exists($target)) {
+                    $backup = ".previous-$([Guid]::NewGuid().ToString('N'))"
+                    [IO.File]::Copy($target, (Join-Path $stage $backup))
+                }
+                @{ target = $relative; backup = $backup }
+            })
 
-        $hadExe = Test-Path -LiteralPath $exe
-        if ($hadExe) { Move-Item -LiteralPath $exe -Destination $previousExe }
-        try {
-            Move-Item -LiteralPath $stagedExe -Destination $exe
-        } catch {
-            if ($hadExe) { Move-Item -LiteralPath $previousExe -Destination $exe -Force }
-            throw
+            $source = $stage
+            if ($hadExe) {
+                $journal = @{
+                    token = $lock.Token
+                    executable = 'composio.exe'
+                    executableBefore = $null
+                    executableAside = [IO.Path]::GetFileName($previousExe)
+                    executableMovedFirst = $true
+                    entries = $entries
+                }
+                $stagedJournal = Join-Path $stage '.composio-swap-journal.json'
+                [IO.File]::WriteAllText($stagedJournal, ($journal | ConvertTo-Json -Depth 4 -Compress))
+                $source = Join-Path $installDir ".composio-upgrade-$([Guid]::NewGuid().ToString('N').Substring(0, 6))"
+                Assert-InstallLock $lock
+                [IO.Directory]::Move($stage, $source)
+                $stagedExe = Join-Path $source 'composio.exe'
+            }
+
+            $published = 0
+            try {
+                # Change support files only while the executable is absent. Its return
+                # commits the whole bundle, including when a later installer retries.
+                if ($hadExe) {
+                    Assert-InstallLock $lock
+                    Move-Item -LiteralPath $exe -Destination $previousExe
+                }
+                foreach ($entry in $entries) {
+                    $from = Join-Path $source $entry.target
+                    $target = Join-Path $installDir $entry.target
+                    Assert-InstallLock $lock
+                    if ([IO.File]::Exists($target)) {
+                        [IO.File]::Replace($from, $target, [NullString]::Value)
+                    } else {
+                        [IO.File]::Move($from, $target)
+                    }
+                    $published++
+                }
+                Assert-InstallLock $lock
+                [IO.File]::Move($stagedExe, $exe)
+            } catch {
+                $failure = $_
+                if ($hadExe) {
+                    # Keep the journal if rollback stops. Never write under a successor's lock.
+                    while ($published -gt 0) {
+                        $published--
+                        $entry = $entries[$published]
+                        $target = Join-Path $installDir $entry.target
+                        Assert-InstallLock $lock
+                        if ($entry.backup) {
+                            $copy = Join-Path $source $entry.target
+                            [IO.File]::Copy((Join-Path $source $entry.backup), $copy)
+                            Assert-InstallLock $lock
+                            [IO.File]::Replace($copy, $target, [NullString]::Value)
+                        } else {
+                            [IO.File]::Delete($target)
+                        }
+                    }
+                    Assert-InstallLock $lock
+                    if ([IO.File]::Exists($previousExe)) { [IO.File]::Move($previousExe, $exe) }
+                    [IO.Directory]::Move($source, $stage)
+                }
+                throw $failure
+            }
+            # Read by the CLI's background updater: a requested version stays installed, and
+            # `composio upgrade --auto off` stays off.
+            $policyFile = Join-Path $installDir 'update-policy.txt'
+            $currentPolicy = "$(Get-Content -LiteralPath $policyFile -TotalCount 1 -ErrorAction SilentlyContinue)".Trim()
+            $updatePolicy = if ($currentPolicy -ceq 'off') { 'off' } elseif ($env:COMPOSIO_INSTALL_VERSION) { 'pinned' } else { 'auto' }
+            Assert-InstallLock $lock
+            Set-Content -LiteralPath $policyFile -Value $updatePolicy -Encoding Ascii
+            # Installing the latest release forgets the versions `composio upgrade <older>` skipped.
+            if (-not $env:COMPOSIO_INSTALL_VERSION) {
+                Assert-InstallLock $lock
+                Remove-Item -LiteralPath (Join-Path $installDir 'update-skip.txt') -Force -ErrorAction SilentlyContinue
+            }
+            # Set-aside executables still running stay; the next install or CLI upgrade removes them.
+            Get-ChildItem -LiteralPath $installDir -Force -Filter 'composio.exe.old*' |
+                Where-Object { -not $_.PSIsContainer -and $_.Name -cmatch '^composio\.exe\.old(-[0-9]+-[0-9a-f]{8})?$' } |
+                ForEach-Object {
+                    Assert-InstallLock $lock
+                    Remove-Item -LiteralPath $_.FullName -Force -ErrorAction SilentlyContinue
+                }
+            # A full install replaces every file, so records of earlier updates that stopped partway
+            # are obsolete; removing them lets the CLI update again. A folder without a record may hold
+            # another update's download, staged before it takes the lock; the CLI removes those later.
+            Get-ChildItem -LiteralPath $installDir -Force -Directory -Filter '.composio-upgrade-*' |
+                Where-Object {
+                    $_.Name -cmatch '^\.composio-upgrade-[A-Za-z0-9]{6}$' -and
+                    (Test-Path -LiteralPath (Join-Path $_.FullName '.composio-swap-journal.json') -PathType Leaf)
+                } |
+                ForEach-Object {
+                    Assert-InstallLock $lock
+                    Remove-Item -LiteralPath $_.FullName -Recurse -Force -ErrorAction SilentlyContinue
+                }
+        } finally {
+            Exit-InstallLock $lock
+            Remove-Item -LiteralPath $stage -Recurse -Force -ErrorAction SilentlyContinue
         }
-        # Fails only while the previous executable is still running; the next install removes it.
-        Remove-Item -LiteralPath $previousExe -Force -ErrorAction SilentlyContinue
     } finally {
         Remove-Item -LiteralPath $tempDir -Recurse -Force -ErrorAction SilentlyContinue
     }
