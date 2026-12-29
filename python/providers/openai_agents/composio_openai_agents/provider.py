@@ -17,7 +17,11 @@ from composio.utils.shared import (
     prepare_json_schema_object_policy,
     validate_and_serialize_tool_arguments,
 )
-from composio.utils.strict_schema import omit_null_tool_arguments, to_strict_json_schema
+from composio.utils.strict_schema import (
+    StrictJsonSchemaResult,
+    omit_null_tool_arguments,
+    to_strict_json_schema,
+)
 
 logger = get_logger(__name__)
 
@@ -65,10 +69,9 @@ class OpenAIAgentsProvider(
 
         # Under strict mode optional parameters are emitted as
         # required-nullable, so a ``null`` the tool's own schema does not
-        # accept means "omitted". ``strict_source`` is the schema the strict
-        # rewrite was computed from, or ``None`` when this tool isn't
-        # registered under strict mode.
-        strict_source: t.Optional[t.Dict[str, t.Any]] = None
+        # accept means "omitted". ``projection`` is the strict rewrite, or
+        # ``None`` when this tool isn't registered under strict mode.
+        projection: t.Optional[StrictJsonSchemaResult] = None
         source = prepare_json_schema_object_policy(
             tool.input_parameters
             if tool.input_parameters is not None
@@ -83,8 +86,10 @@ class OpenAIAgentsProvider(
             try:
                 # Models occasionally emit arguments as a JSON string (issue #2406).
                 arguments = normalize_tool_arguments(payload)
-                if strict_source is not None:
-                    arguments = omit_null_tool_arguments(arguments, strict_source)
+                if projection is not None:
+                    arguments = omit_null_tool_arguments(
+                        arguments, projection.source, projection.plan
+                    )
                 arguments = validate_and_serialize_tool_arguments(
                     args_schema, arguments
                 )
@@ -129,7 +134,7 @@ class OpenAIAgentsProvider(
                         tool.slug,
                         "; ".join(f"{c.path}: {c.reason}" for c in strict.changes),
                     )
-                strict_source = strict.source
+                projection = strict
                 wrapped = FunctionTool(
                     name=tool.slug,
                     description=tool.description,

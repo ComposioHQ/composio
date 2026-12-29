@@ -1,0 +1,8 @@
+composio-cli release manifest v1
+product composio-cli
+version 0.7.0
+channel stable
+released_at 2026-12-21T00:00:00Z
+soak_hours 48
+file composio-darwin-aarch64.zip bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb 20
+file composio-linux-x64.tar.xz aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa 10

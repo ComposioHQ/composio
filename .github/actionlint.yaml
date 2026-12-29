@@ -1,0 +1,5 @@
+# actionlint 1.7.12 predates the workflow-level cache-mode key, which GitHub accepts. Remove this entry once an actionlint release knows the key.
+paths:
+  .github/workflows/build-cli-binaries.yml:
+    ignore:
+      - 'unexpected key "cache-mode" for "workflow" section'

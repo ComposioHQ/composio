@@ -269,19 +269,27 @@ const updateChangelog = Effect.gen(function* () {
   }
 
   const localTags = yield* git('tag', '--list', '--sort=version:refname', '@composio/cli@*');
+  const baselineTag = tagPrefix + version;
+  // Withdrawing a stable release marks it a prerelease, so GitHub no longer lists it. When it
+  // is the latest version in the changelog, its tag still marks where the next notes start.
   const tags = localTags
     .trim()
     .split('\n')
     .flatMap(tag => {
       const publishedAt = published.get(tag);
 
-      return publishedAt === undefined ? [] : [{ tag, publishedAt }];
+      if (publishedAt !== undefined) return [{ tag, publishedAt }];
+
+      return tag === baselineTag ? [{ tag, publishedAt: '' }] : [];
     });
 
-  yield* ensure(tags.length === published.size, 'Published CLI release tags are missing locally');
-  const baseline = tags.findIndex(({ tag }) => tag === tagPrefix + version);
+  yield* ensure(
+    tags.filter(({ tag }) => published.has(tag)).length === published.size,
+    'Published CLI release tags are missing locally'
+  );
+  const baseline = tags.findIndex(({ tag }) => tag === baselineTag);
 
-  if (baseline === -1) return yield* fail(`No published CLI release found for ${version}`);
+  if (baseline === -1) return yield* fail(`No CLI release tag found for ${version}`);
 
   // A manually built beta may come from a release branch outside next.
   const releases = yield* Effect.forEach(tags.slice(baseline), release =>
@@ -291,7 +299,9 @@ const updateChangelog = Effect.gen(function* () {
 
   // Include the baseline so a rerun can recover a missing public entry after
   // the package changelog has already been rolled.
-  for (const release of releases) yield* writePublicEntry(changelog, release, repository);
+  // A withdrawn baseline has no publication date and gets no public entry.
+  for (const release of releases)
+    if (published.has(release.tag)) yield* writePublicEntry(changelog, release, repository);
 
   if (changelog !== current) yield* fs.writeFileString(packageChangelogPath, changelog);
 

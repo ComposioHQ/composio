@@ -1,7 +1,6 @@
 import type { ZodType } from 'zod/v4';
 import { JsonSchemaRefResolutionError, JsonSchemaToZodError } from '../errors';
-import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
-import { createJsonSchemaValidatorAt } from '@composio/json-schema-to-zod/validation';
+import { jsonSchemaToZod } from '@composio/json-schema-to-zod';
 import {
   createJsonSchemaReferenceResolver,
   decodeJsonPointer,
@@ -672,6 +671,25 @@ export interface StrictSchemaIncompatibility {
   detail: string;
 }
 
+/**
+ * What {@link omitNullToolArguments} needs to undo one strict projection. It is
+ * compiled by the projection itself, so both agree on every union and every
+ * placeholder. Keys are JSON Pointers into `StrictJsonSchemaResult.source`,
+ * starting at `#`.
+ */
+export interface StrictOmissionPlan {
+  /**
+   * For each object node, the optional properties whose source schema rejects
+   * `null`: a `null` there can only mean "omitted".
+   */
+  readonly placeholders: Readonly<Record<string, readonly string[]>>;
+  /**
+   * For each `anyOf` or `oneOf` node, the index of the only branch that can
+   * accept an object, and of the only one that can accept an array.
+   */
+  readonly owners: Readonly<Record<string, { readonly object?: number; readonly array?: number }>>;
+}
+
 /** Result of {@link toStrictJsonSchema}. */
 export interface StrictJsonSchemaResult {
   /**
@@ -684,6 +702,8 @@ export interface StrictJsonSchemaResult {
    * against this schema, so it is what `omitNullToolArguments` needs.
    */
   source: Record<string, unknown>;
+  /** How to drop the null placeholders. Only usable when `unsupported` is empty. */
+  plan: StrictOmissionPlan;
   /** Compatibility rewrites, capped at 50 entries; see `totalChanges`. */
   changes: StrictSchemaChange[];
   totalChanges: number;
@@ -741,6 +761,31 @@ const isObjectType = (type: unknown): boolean =>
 type StrictWalkMode = SchemaPosition;
 
 const joinPath = (parent: string, key: string): string => (parent ? `${parent}.${key}` : key);
+
+/**
+ * Where a node sits: `path` in the strict schema, for reports, and `pointer` in
+ * the source, its key in a {@link StrictOmissionPlan}.
+ */
+type SchemaLocation = { path: string; pointer: string };
+
+const ROOT_LOCATION: SchemaLocation = { path: '', pointer: '#' };
+
+const childPointer = (pointer: string, key: string): string =>
+  `${pointer}/${escapeJsonPointerToken(key)}`;
+
+const childLocation = (
+  { path, pointer }: SchemaLocation,
+  key: string,
+  sourceKey = key
+): SchemaLocation => ({
+  path: joinPath(path, key),
+  pointer: childPointer(pointer, sourceKey),
+});
+
+const itemLocation = ({ path, pointer }: SchemaLocation, index: number): SchemaLocation => ({
+  path: `${path}[${index}]`,
+  pointer: `${pointer}/${index}`,
+});
 
 /**
  * Sets an own property regardless of its name: a plain assignment to a key
@@ -805,40 +850,6 @@ function widenToNullable(
     ...(title !== undefined ? { title } : {}),
     anyOf: [rest, { type: 'null' }],
   };
-}
-
-/**
- * Follows local `$ref` pointers from `node` until a concrete schema node is
- * reached. Unresolvable or over-long chains return the last node seen.
- */
-function resolveLocalRefs(
-  node: unknown,
-  root: Record<string, unknown>,
-  resolver: ReturnType<typeof createJsonSchemaReferenceResolver>
-): unknown {
-  let current = node;
-  const siblings: Record<string, unknown>[] = [];
-  const oldDialect = ignoresJsonSchemaReferenceSiblings(root);
-
-  for (let hops = 0; hops < MAX_REF_CHAIN_DEPTH; hops++) {
-    if (!isPlainObject(current) || typeof current.$ref !== 'string') break;
-
-    const target = resolver.resolve(current, current.$ref);
-
-    if (target === undefined) break;
-
-    if (!oldDialect) {
-      const assertions = Object.fromEntries(
-        Object.entries(current).filter(([key]) => key !== '$ref' && !REFERENCE_ANNOTATIONS.has(key))
-      );
-
-      if (Object.keys(assertions).length) siblings.push(assertions);
-    }
-
-    current = target;
-  }
-
-  return siblings.length ? { allOf: [current, ...siblings] } : current;
 }
 
 /**
@@ -1030,6 +1041,151 @@ function createNullCheck(
   return accepts;
 }
 
+const UNION_KEYWORDS = ['anyOf', 'oneOf'] as const;
+
+/** The JSON containers an argument can nest in, and so the ones a union must route. */
+type ContainerKind = 'object' | 'array';
+
+const isOfKind: Record<ContainerKind, (value: unknown) => boolean> = {
+  object: isPlainObject,
+  array: Array.isArray,
+};
+
+/** The branches of a union that can accept a container: none, exactly one, or several. */
+type SoleOwner = { count: 'none' } | { count: 'one'; index: number } | { count: 'many' };
+
+/** A schema whose answer is pending, and the schemas that accept a kind when it does. */
+type KindNode = { schema: Record<string, unknown>; dependents: KindNode[] };
+
+/**
+ * Creates the check for whether schemas of one document can accept an object
+ * or an array. It is conservative: only an explicit `type`, `const`, `enum`,
+ * or `false` rules a kind out, so anything unproven counts as accepting.
+ *
+ * A node that defers to a `$ref` or a union accepts what any of those targets
+ * accepts. The answer is reachability: collect every node the question leads
+ * to, then propagate acceptance back from the ones that accept on their own.
+ * That settles all of them at once, cycles included, in linear time.
+ */
+function createKindClassifier(root: Record<string, unknown>) {
+  const resolver = createJsonSchemaReferenceResolver(root);
+  const ignoresSiblings = ignoresJsonSchemaReferenceSiblings(root);
+  const answers = {
+    object: new Map<Record<string, unknown>, boolean>(),
+    array: new Map<Record<string, unknown>, boolean>(),
+  };
+
+  /** Whether the node's own keywords, or those of an `allOf` clause, rule the kind out. */
+  const excludes = (node: Record<string, unknown>, kind: ContainerKind): boolean => {
+    // A set grows while it is iterated, so nested clauses need no recursion.
+    const clauses = new Set<unknown>([node]);
+
+    for (const clause of clauses) {
+      if (clause === false) return true;
+
+      if (!isPlainObject(clause)) continue;
+
+      if (ignoresSiblings && typeof clause.$ref === 'string') continue;
+
+      if (typeof clause.type === 'string' && clause.type !== kind) return true;
+
+      if (Array.isArray(clause.type) && !clause.type.includes(kind)) return true;
+
+      if ('const' in clause && !isOfKind[kind](clause.const)) return true;
+
+      if (Array.isArray(clause.enum) && !clause.enum.some(isOfKind[kind])) return true;
+
+      if (Array.isArray(clause.allOf)) for (const nested of clause.allOf) clauses.add(nested);
+    }
+
+    return false;
+  };
+
+  /** The schemas that can accept the kind on the node's behalf; `true` when it does so itself. */
+  const alternatives = (node: Record<string, unknown>, kind: ContainerKind): unknown[] => {
+    // An unresolved reference is `undefined`, which counts as accepting.
+    const targets = typeof node.$ref === 'string' ? [resolver.resolve(node, node.$ref)] : [];
+
+    if (targets.length && ignoresSiblings) return targets;
+
+    if (excludes(node, kind)) return [];
+
+    const unions = UNION_KEYWORDS.flatMap(keyword => {
+      const branches = node[keyword];
+
+      return Array.isArray(branches) ? [branches] : [];
+    });
+
+    return targets.length || unions.length ? [...targets, ...unions.flat()] : [true];
+  };
+
+  const settle = (start: Record<string, unknown>, kind: ContainerKind): void => {
+    const settled = answers[kind];
+    const reached = new Map<Record<string, unknown>, KindNode>([
+      [start, { schema: start, dependents: [] }],
+    ]);
+    const accepting: KindNode[] = [];
+
+    // Like a set, a map also visits the entries added while it is iterated.
+    for (const node of reached.values()) {
+      const known = settled.get(node.schema);
+
+      if (known) accepting.push(node);
+
+      if (known !== undefined) continue;
+
+      for (const schema of alternatives(node.schema, kind)) {
+        if (schema === false) continue;
+
+        if (!isPlainObject(schema)) {
+          accepting.push(node);
+          continue;
+        }
+
+        const target = reached.get(schema);
+
+        if (target) target.dependents.push(node);
+        else reached.set(schema, { schema, dependents: [node] });
+      }
+    }
+
+    for (const schema of reached.keys()) settled.set(schema, false);
+
+    // So does an array: accepting nodes queue the ones that depend on them.
+    for (const { schema, dependents } of accepting) {
+      if (settled.get(schema)) continue;
+
+      settled.set(schema, true);
+
+      for (const dependent of dependents) accepting.push(dependent);
+    }
+  };
+
+  const canAccept = (branch: unknown, kind: ContainerKind): boolean => {
+    if (!isPlainObject(branch)) return branch !== false;
+
+    if (!answers[kind].has(branch)) settle(branch, kind);
+
+    return answers[kind].get(branch) === true;
+  };
+
+  const soleOwner = (branches: readonly unknown[], kind: ContainerKind): SoleOwner => {
+    let owner: SoleOwner = { count: 'none' };
+
+    for (const [index, branch] of branches.entries()) {
+      if (!canAccept(branch, kind)) continue;
+
+      if (owner.count === 'one') return { count: 'many' };
+
+      owner = { count: 'one', index };
+    }
+
+    return owner;
+  };
+
+  return { soleOwner };
+}
+
 /** Object keywords a strict projection cannot conjoin with a `$ref` beside them. */
 const OBJECT_ASSERTION_KEYWORDS = [
   'properties',
@@ -1045,6 +1201,9 @@ const OBJECT_ASSERTION_KEYWORDS = [
   'unevaluatedProperties',
 ];
 
+/** One entry of `StrictOmissionPlan.owners`, while it is being compiled. */
+type UnionOwner = { object?: number; array?: number };
+
 /** What one strict projection collects while it rewrites a document. */
 type StrictProjection = {
   root: Record<string, unknown>;
@@ -1054,6 +1213,9 @@ type StrictProjection = {
   recordChange: (change: StrictSchemaChange) => void;
   /** Null acceptance of the strict output. */
   acceptsNull: (schema: unknown) => boolean;
+  /** Null acceptance of the tool's own schema. */
+  sourceAcceptsNull: (schema: unknown) => boolean;
+  placeholders: Record<string, readonly string[]>;
 };
 
 /**
@@ -1065,7 +1227,7 @@ type StrictProjection = {
 function normalizeStrictNode(
   node: Record<string, unknown>,
   out: Record<string, unknown>,
-  path: string,
+  { path, pointer }: SchemaLocation,
   projection: StrictProjection
 ): Record<string, unknown> {
   if (typeof node.$ref === 'string') {
@@ -1118,6 +1280,8 @@ function normalizeStrictNode(
   const declaredRequired = new Set(
     Array.isArray(out.required) ? out.required.filter(entry => typeof entry === 'string') : []
   );
+  const sourceProperties = isPlainObject(node.properties) ? node.properties : {};
+  const placeholders: string[] = [];
 
   for (const [name, propertySchema] of Object.entries(properties)) {
     if (typeof propertySchema === 'boolean') {
@@ -1137,7 +1301,11 @@ function normalizeStrictNode(
       reason: 'optional-property-nullable',
       detail: `property "${name}" is now required and accepts null`,
     });
+
+    if (!projection.sourceAcceptsNull(sourceProperties[name])) placeholders.push(name);
   }
+
+  if (placeholders.length) projection.placeholders[pointer] = placeholders;
 
   const acceptsDynamicKeys =
     out.additionalProperties === true || isPlainObject(out.additionalProperties);
@@ -1195,7 +1363,8 @@ function normalizeStrictNode(
  *    keys (schema-valued or `true` `additionalProperties`, `patternProperties`,
  *    property-less free-form objects), boolean subschemas, `allOf`,
  *    `prefixItems`, tuple-form `items`, conditional and dependency keywords,
- *    external or dangling `$ref`s, and a non-object root — are reported in
+ *    external or dangling `$ref`s, a union in which more than one branch can
+ *    accept an object or an array, and a non-object root — are reported in
  *    `unsupported` rather than rewritten into something narrower. Callers send
  *    such a tool without strict mode.
  *
@@ -1207,6 +1376,8 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
   const changes: StrictSchemaChange[] = [];
   const unsupported: StrictSchemaIncompatibility[] = [];
   const references: StrictProjection['references'] = [];
+  const placeholders: StrictProjection['placeholders'] = {};
+  const owners: Record<string, UnionOwner> = {};
 
   let totalChanges = 0;
 
@@ -1224,13 +1395,48 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
     references,
     recordChange,
     acceptsNull: createNullCheck(root, true),
+    sourceAcceptsNull: createNullCheck(root),
+    placeholders,
   };
+  const { soleOwner } = createKindClassifier(root);
+
+  /**
+   * Records which branch of a union owns each container kind. With several
+   * candidates a `null` could be a placeholder in one branch and a value in
+   * another, so the union is reported instead.
+   */
+  function compileUnion(
+    branches: readonly unknown[],
+    keyword: 'anyOf' | 'oneOf',
+    { path, pointer }: SchemaLocation
+  ): void {
+    const object = soleOwner(branches, 'object');
+    const array = soleOwner(branches, 'array');
+
+    if (object.count === 'many' || array.count === 'many') {
+      unsupported.push({
+        path,
+        keyword,
+        detail:
+          'multiple object or array branches in union cannot unambiguously restore strict null placeholders',
+      });
+    } else if (object.count === 'one' || array.count === 'one') {
+      const owner: UnionOwner = {};
+
+      if (object.count === 'one') owner.object = object.index;
+
+      if (array.count === 'one') owner.array = array.index;
+
+      owners[pointer] = owner;
+    }
+  }
 
   function walkChildren(
     node: Record<string, unknown>,
     mode: StrictWalkMode,
     depth: number,
-    path: string
+    location: SchemaLocation,
+    convertsOneOf: boolean
   ): Record<string, unknown> {
     const clone: Record<string, unknown> = {};
 
@@ -1244,7 +1450,7 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
           setOwn(
             mapClone,
             name,
-            walk(subSchema, 'schema', depth + 1, joinPath(joinPath(path, key), name))
+            walk(subSchema, 'schema', depth + 1, childLocation(childLocation(location, key), name))
           );
         }
 
@@ -1252,13 +1458,26 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
         continue;
       }
 
-      setOwn(clone, key, walk(child, childMode, depth + 1, joinPath(path, key)));
+      // The branches of a converted `oneOf` still sit under `oneOf` in the source.
+      const sourceKey = convertsOneOf && key === 'anyOf' ? 'oneOf' : key;
+
+      setOwn(
+        clone,
+        key,
+        walk(child, childMode, depth + 1, childLocation(location, key, sourceKey))
+      );
     }
 
     return clone;
   }
 
-  function walk(value: unknown, mode: StrictWalkMode, depth: number, path: string): unknown {
+  /** Rewrites the schemas in `value`; anything that is not one is returned as it is. */
+  function walk<Value>(
+    value: Value,
+    mode: StrictWalkMode,
+    depth: number,
+    location: SchemaLocation
+  ): Value | Record<string, unknown> | unknown[] {
     if (depth > MAX_NODE_DEPTH) {
       throw new RangeError(`JSON Schema exceeds maximum nesting depth of ${MAX_NODE_DEPTH}`);
     }
@@ -1266,11 +1485,23 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
     if (Array.isArray(value)) {
       const itemMode = mode === 'schema-array' ? 'schema' : 'value';
 
-      return value.map((item, index) => walk(item, itemMode, depth + 1, `${path}[${index}]`));
+      return value.map((item, index) =>
+        walk(item, itemMode, depth + 1, itemLocation(location, index))
+      );
     }
 
     if (!isPlainObject(value) || mode === 'value') return value;
 
+    return walkNode(value, mode, depth, location);
+  }
+
+  function walkNode(
+    value: Record<string, unknown>,
+    mode: StrictWalkMode,
+    depth: number,
+    location: SchemaLocation
+  ): Record<string, unknown> {
+    const { path } = location;
     const node: Record<string, unknown> = {};
 
     for (const [key, child] of Object.entries(value)) {
@@ -1302,7 +1533,9 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
       setOwn(node, key, child);
     }
 
-    if (Array.isArray(node.oneOf) && node.anyOf === undefined) {
+    const convertsOneOf = Array.isArray(node.oneOf) && node.anyOf === undefined;
+
+    if (convertsOneOf) {
       node.anyOf = node.oneOf;
       delete node.oneOf;
       recordChange({ path, reason: 'one-of-converted', detail: 'oneOf became anyOf' });
@@ -1322,6 +1555,10 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
       unsupported.push({ path, keyword: 'oneOf', detail: 'oneOf beside anyOf cannot be merged' });
     }
 
+    if (Array.isArray(node.anyOf)) {
+      compileUnion(node.anyOf, convertsOneOf ? 'oneOf' : 'anyOf', location);
+    }
+
     if (Array.isArray(node.items)) {
       unsupported.push({
         path,
@@ -1336,7 +1573,8 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
       unsupported.push({ path, keyword: 'properties', detail: 'properties is not an object' });
     }
 
-    const normalized = normalizeNode(node, mode, depth, path);
+    const children = walkChildren(node, mode, depth, location, convertsOneOf);
+    const normalized = normalizeStrictNode(node, children, location, projection);
 
     if (!('nullable' in value)) return normalized;
 
@@ -1351,31 +1589,20 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
     return widened;
   }
 
-  function normalizeNode(
-    node: Record<string, unknown>,
-    mode: StrictWalkMode,
-    depth: number,
-    path: string
-  ): Record<string, unknown> {
-    return normalizeStrictNode(node, walkChildren(node, mode, depth, path), path, projection);
-  }
+  const normalized = walkNode(root, 'schema', 0, ROOT_LOCATION);
 
-  const normalized = walk(root, 'schema', 0, '');
-
-  if (isPlainObject(normalized)) {
-    // Wrapping a property in a null branch moves everything nested in it.
-    for (const { path, ref } of references) {
-      if (tryResolvePointer(normalized, ref).kind === 'unresolved') {
-        unsupported.push({
-          path,
-          keyword: '$ref',
-          detail: `$ref "${ref}" target moved by the rewrite`,
-        });
-      }
+  // Wrapping a property in a null branch moves everything nested in it.
+  for (const { path, ref } of references) {
+    if (tryResolvePointer(normalized, ref).kind === 'unresolved') {
+      unsupported.push({
+        path,
+        keyword: '$ref',
+        detail: `$ref "${ref}" target moved by the rewrite`,
+      });
     }
   }
 
-  if (!isPlainObject(normalized) || !isObjectType(normalized.type)) {
+  if (!isObjectType(normalized.type)) {
     unsupported.push({
       path: '',
       keyword: 'type',
@@ -1384,11 +1611,64 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
   }
 
   return {
-    schema: deduplicateJsonSchemaRequiredArrays(normalized) as Record<string, unknown>,
+    schema: deduplicateJsonSchemaRequiredArrays(normalized),
     source: root,
+    plan: { placeholders, owners },
     changes,
     totalChanges,
     unsupported,
+  };
+}
+
+/** How one omission pass decides: by a compiled plan, or by the tool's own schema. */
+type OmissionRules = {
+  /** The index of the branch that accepts the kind, or `undefined` when none or several can. */
+  ownerOf: (
+    node: Record<string, unknown>,
+    branches: readonly unknown[],
+    kind: ContainerKind
+  ) => number | undefined;
+  /** Whether `null` for a property `node` declares means "omitted". */
+  isPlaceholder: (node: Record<string, unknown>, name: string, propertySchema: unknown) => boolean;
+};
+
+function sourceRules(root: Record<string, unknown>): OmissionRules {
+  const { soleOwner } = createKindClassifier(root);
+  const acceptsNull = createNullCheck(root);
+
+  return {
+    ownerOf: (_node, branches, kind) => {
+      const owner = soleOwner(branches, kind);
+
+      return owner.count === 'one' ? owner.index : undefined;
+    },
+    isPlaceholder: (_node, _name, propertySchema) => !acceptsNull(propertySchema),
+  };
+}
+
+function planRules(root: Record<string, unknown>, plan: StrictOmissionPlan): OmissionRules {
+  const located = new Map<object, { position: SchemaPosition; pointer: string }>([
+    [root, { position: 'schema', pointer: '#' }],
+  ]);
+
+  // A map also visits the entries added while it is iterated. A node the
+  // projection never reached, such as one under an unknown keyword, stays out.
+  for (const [node, { position, pointer }] of located) {
+    for (const [key, child] of Object.entries(node)) {
+      const childPosition = schemaChildPosition(position, key, child);
+
+      if (childPosition === 'value' || typeof child !== 'object' || child === null) continue;
+
+      if (!located.has(child))
+        located.set(child, { position: childPosition, pointer: childPointer(pointer, key) });
+    }
+  }
+
+  const pointerOf = (node: object): string => located.get(node)?.pointer ?? '';
+
+  return {
+    ownerOf: (node, _branches, kind) => plan.owners[pointerOf(node)]?.[kind],
+    isPlaceholder: (node, name) => plan.placeholders[pointerOf(node)]?.includes(name) ?? false,
   };
 }
 
@@ -1403,224 +1683,109 @@ export function toStrictJsonSchema(schema: unknown): StrictJsonSchemaResult {
  * real schema, so it is treated as "omitted". A `null` the original schema
  * accepts (a nullable field, an explicit "clear this value") is kept.
  *
+ * With a `plan`, only the placeholders the projection added are dropped.
+ * Without one, every `null` the schema rejects is, and a union is entered only
+ * when a single branch can accept the value.
+ *
  * @param args - Normalized tool arguments.
- * @param schema - The dereferenced tool parameter schema the arguments were
- *   produced for (`StrictJsonSchemaResult.source`).
+ * @param schema - The tool parameter schema the arguments were produced for
+ *   (`StrictJsonSchemaResult.source`).
+ * @param plan - The plan compiled with that schema (`StrictJsonSchemaResult.plan`).
  * @returns A new object; the input is not mutated.
  */
 export function omitNullToolArguments(
   args: Record<string, unknown>,
-  schema: unknown
+  schema: unknown,
+  plan?: StrictOmissionPlan
 ): Record<string, unknown> {
   const root: Record<string, unknown> = isPlainObject(schema) ? schema : {};
-
-  return omitNulls(args, root, 0, createNullCheck(root), createBranchSelector(root)) as Record<
-    string,
-    unknown
-  >;
-}
-
-/** Selects applicable union branches before removing strict null placeholders. */
-function createBranchSelector(root: Record<string, unknown>) {
   const resolver = createJsonSchemaReferenceResolver(root);
-  const pointers = new WeakMap<object, string>();
-  const validators = new WeakMap<object, (value: unknown) => { valid: boolean }>();
-  const shapes = new WeakMap<object, unknown>();
+  const ignoresSiblings = ignoresJsonSchemaReferenceSiblings(root);
+  const { ownerOf, isPlaceholder } = plan ? planRules(root, plan) : sourceRules(root);
 
-  const index = (node: unknown, position: SchemaPosition, pointer: string, depth: number): void => {
-    if (!node || typeof node !== 'object' || depth > MAX_NODE_DEPTH || pointers.has(node)) return;
+  /** Every node that applies to a value of this kind the given schemas all describe. */
+  const applicableNodes = (
+    schemas: readonly unknown[],
+    kind: ContainerKind
+  ): Record<string, unknown>[] => {
+    const nodes: Record<string, unknown>[] = [];
+    // The schemas added below are visited too, each of them once.
+    const reached = new Set(schemas);
 
-    pointers.set(node, pointer);
+    for (const node of reached) {
+      if (!isPlainObject(node)) continue;
 
-    for (const [key, child] of Object.entries(node)) {
-      const childPosition = schemaChildPosition(position, key, child);
+      if (typeof node.$ref === 'string') {
+        reached.add(resolver.resolve(node, node.$ref));
 
-      if (childPosition !== 'value')
-        index(child, childPosition, `${pointer}/${escapeJsonPointerToken(key)}`, depth + 1);
-    }
-  };
-
-  index(root, 'schema', '#', 0);
-
-  return (schema: unknown, value: unknown): Record<string, unknown> | undefined => {
-    const wanted = Array.isArray(value) ? 'items' : 'properties';
-
-    let remaining = MAX_NULL_CHECK_NODES;
-    let bounded = true;
-
-    const stripped = (item: unknown, depth: number): unknown => {
-      if (depth >= MAX_NODE_DEPTH || --remaining < 0) {
-        bounded = false;
-        return item;
+        if (ignoresSiblings) continue;
       }
 
-      if (Array.isArray(item)) return item.map(child => stripped(child, depth + 1));
+      nodes.push(node);
 
-      if (isPlainObject(item))
-        return Object.fromEntries(
-          Object.entries(item)
-            .filter(([, child]) => child !== null)
-            .map(([key, child]) => [key, stripped(child, depth + 1)])
-        );
+      if (Array.isArray(node.allOf)) for (const clause of node.allOf) reached.add(clause);
 
-      return item;
-    };
-
-    const withoutNulls = stripped(value, 0);
-
-    const accepts = (branch: unknown, candidate: unknown): boolean => {
-      if (!bounded || --remaining < 0) return false;
-
-      if (typeof branch === 'boolean') return branch;
-
-      if (!isPlainObject(branch)) return false;
-
-      const pointer = pointers.get(branch);
-
-      if (!pointer) return false;
-
-      try {
-        let validate = validators.get(branch);
-
-        if (!validate) {
-          validate = createJsonSchemaValidatorAt(root as JsonSchema, pointer);
-          validators.set(branch, validate);
-        }
-
-        return validate(candidate).valid;
-      } catch {
-        // Invalid source graphs are diagnosed at construction. This standalone
-        // argument utility conservatively preserves an unproven null.
-        return false;
-      }
-    };
-
-    const combine = (
-      nodes: Record<string, unknown>[],
-      keyword: 'allOf' | 'anyOf'
-    ): Record<string, unknown> => {
-      if (wanted === 'items') {
-        const clauses = nodes
-          .map(node => node.items)
-          .filter(item => typeof item === 'boolean' || isPlainObject(item));
-
-        return clauses.length
-          ? { items: clauses.length === 1 ? clauses[0] : { [keyword]: clauses } }
-          : {};
-      }
-
-      const names = new Set(
-        nodes.flatMap(node => (isPlainObject(node.properties) ? Object.keys(node.properties) : []))
-      );
-      const properties = Object.fromEntries(
-        [...names].map(name => {
-          const clauses = nodes.map(node =>
-            isPlainObject(node.properties) && Object.hasOwn(node.properties, name)
-              ? node.properties[name]
-              : true
-          );
-
-          return [name, clauses.length === 1 ? clauses[0] : { [keyword]: clauses }];
-        })
-      );
-
-      return names.size ? { properties } : {};
-    };
-
-    const find = (
-      node: unknown,
-      depth: number,
-      active: ReadonlySet<object>
-    ): Record<string, unknown> => {
-      let resolved: unknown = node;
-
-      if (isPlainObject(node)) {
-        if (!shapes.has(node)) shapes.set(node, resolveLocalRefs(node, root, resolver));
-
-        resolved = shapes.get(node);
-      }
-
-      if (
-        !isPlainObject(resolved) ||
-        depth >= MAX_NODE_DEPTH ||
-        --remaining < 0 ||
-        active.has(resolved)
-      )
-        return {};
-
-      const next = new Set(active).add(resolved);
-      const conjuncts: Record<string, unknown>[] = Object.hasOwn(resolved, wanted)
-        ? [{ [wanted]: resolved[wanted] }]
-        : [];
-
-      if (Array.isArray(resolved.allOf))
-        conjuncts.push(...resolved.allOf.map(branch => find(branch, depth + 1, next)));
-
-      for (const keyword of ['anyOf', 'oneOf']) {
-        const branches = resolved[keyword];
+      for (const keyword of UNION_KEYWORDS) {
+        const branches = node[keyword];
 
         if (!Array.isArray(branches)) continue;
 
-        let selected = branches.filter(branch => accepts(branch, value));
+        const owner = ownerOf(node, branches, kind);
 
-        if (!selected.length) selected = branches.filter(branch => accepts(branch, withoutNulls));
-
-        conjuncts.push(
-          combine(
-            (selected.length ? selected : branches).map(branch => find(branch, depth + 1, next)),
-            'anyOf'
-          )
-        );
+        if (owner !== undefined) reached.add(branches[owner]);
       }
-
-      return combine(conjuncts, 'allOf');
-    };
-
-    const selected = find(schema, 0, new Set());
-
-    return Object.keys(selected).length ? selected : undefined;
-  };
-}
-
-function omitNulls(
-  value: unknown,
-  schema: unknown,
-  depth: number,
-  acceptsNull: (schema: unknown) => boolean,
-  selectBranch: ReturnType<typeof createBranchSelector>
-): unknown {
-  if (depth > MAX_NODE_DEPTH) {
-    throw new RangeError(`Tool arguments exceed maximum nesting depth of ${MAX_NODE_DEPTH}`);
-  }
-
-  const node = selectBranch(schema, value);
-
-  if (Array.isArray(value)) {
-    const items = node && isPlainObject(node.items) ? node.items : undefined;
-
-    return value.map(item => omitNulls(item, items, depth + 1, acceptsNull, selectBranch));
-  }
-
-  if (!isPlainObject(value)) return value;
-
-  const properties = node && isPlainObject(node.properties) ? node.properties : {};
-  const clone: Record<string, unknown> = {};
-
-  for (const [key, child] of Object.entries(value)) {
-    const propertySchema = Object.prototype.hasOwnProperty.call(properties, key)
-      ? properties[key]
-      : undefined;
-
-    if (child === null) {
-      if (propertySchema === undefined || acceptsNull(propertySchema)) {
-        setOwn(clone, key, child);
-      }
-
-      continue;
     }
 
-    setOwn(clone, key, omitNulls(child, propertySchema, depth + 1, acceptsNull, selectBranch));
-  }
+    return nodes;
+  };
 
-  return clone;
+  /** Omits placeholders from every object in `value`, which all the given schemas describe. */
+  const omitNulls = <Value>(
+    value: Value,
+    schemas: readonly unknown[],
+    depth: number
+  ): Value | Record<string, unknown> | unknown[] => {
+    if (depth > MAX_NODE_DEPTH) {
+      throw new RangeError(`Tool arguments exceed maximum nesting depth of ${MAX_NODE_DEPTH}`);
+    }
+
+    if (Array.isArray(value)) {
+      const items = applicableNodes(schemas, 'array').map(node => node.items);
+
+      return value.map(item => omitNulls(item, items, depth + 1));
+    }
+
+    return isPlainObject(value) ? omitFromObject(value, schemas, depth) : value;
+  };
+
+  const omitFromObject = (
+    value: Record<string, unknown>,
+    schemas: readonly unknown[],
+    depth: number
+  ): Record<string, unknown> => {
+    const nodes = applicableNodes(schemas, 'object');
+    const clone: Record<string, unknown> = {};
+
+    for (const [key, child] of Object.entries(value)) {
+      const declarations = nodes.flatMap(node =>
+        isPlainObject(node.properties) && Object.hasOwn(node.properties, key)
+          ? [{ node, propertySchema: node.properties[key] }]
+          : []
+      );
+
+      if (child !== null) {
+        const propertySchemas = declarations.map(({ propertySchema }) => propertySchema);
+
+        setOwn(clone, key, omitNulls(child, propertySchemas, depth + 1));
+      } else if (
+        !declarations.some(({ node, propertySchema }) => isPlaceholder(node, key, propertySchema))
+      ) {
+        setOwn(clone, key, null);
+      }
+    }
+
+    return clone;
+  };
+
+  return omitFromObject(args, [root], 0);
 }

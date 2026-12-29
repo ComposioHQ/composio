@@ -19,13 +19,15 @@ jobs:
   changelog:
     # This runs on the protected default branch with the SDK release App's
     # environment. Read published tags as data and execute only code from next.
+    # Stable promotions are dispatched from next; a dispatched beta or withdrawal
+    # also lands here and finds nothing new to file.
     if: >-
       github.repository == 'ComposioHQ/composio' && github.ref == 'refs/heads/next' &&
       (github.event_name == 'workflow_dispatch' ||
         (github.event.workflow_run.conclusion == 'success' &&
          github.event.workflow_run.event == 'workflow_dispatch' &&
          github.event.workflow_run.head_repository.full_name == github.repository &&
-         startsWith(github.event.workflow_run.head_branch, '@composio/cli@')))
+         github.event.workflow_run.head_branch == 'next'))
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: sdk-release-control

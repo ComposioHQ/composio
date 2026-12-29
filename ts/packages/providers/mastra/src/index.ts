@@ -10,13 +10,14 @@ import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
  */
 import {
   BaseAgenticProvider,
-  Tool,
-  ExecuteToolFn,
-  McpUrlResponse,
+  type Tool,
+  type ExecuteToolFn,
+  type McpUrlResponse,
   dereferenceJsonSchema,
   logger,
   omitNullToolArguments,
   toStrictJsonSchema,
+  type StrictJsonSchemaResult,
   telemetry,
   type UnresolvedRefReason,
   normalizeToolArguments,
@@ -124,7 +125,7 @@ export class MastraProvider extends BaseAgenticProvider<
     // strict mode cannot express keep their original schema.
     let parameters: Record<string, unknown> | undefined = inputParams as
       Record<string, unknown> | undefined;
-    let strictSource: Record<string, unknown> | undefined;
+    let projection: StrictJsonSchemaResult | undefined;
 
     if (this.strict && inputParams) {
       const strict = toStrictJsonSchema(tool.inputParameters!);
@@ -139,7 +140,7 @@ export class MastraProvider extends BaseAgenticProvider<
         );
       } else {
         parameters = strict.schema;
-        strictSource = strict.source;
+        projection = strict;
       }
     }
 
@@ -177,8 +178,11 @@ export class MastraProvider extends BaseAgenticProvider<
         // so a null the tool's own schema does not accept means "omitted".
         const result = await executeTool(
           tool.slug,
+          // SAFETY: the arguments are a record, and validation only fills in its defaults.
           (await sourceValidator.parseAsync(
-            strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+            projection
+              ? omitNullToolArguments(normalized, projection.source, projection.plan)
+              : normalized
           )) as Record<string, unknown>
         );
 
@@ -193,7 +197,9 @@ export class MastraProvider extends BaseAgenticProvider<
       const normalized = normalizeToolArguments(input, tool.slug);
 
       await sourceValidator.parseAsync(
-        strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+        projection
+          ? omitNullToolArguments(normalized, projection.source, projection.plan)
+          : normalized
       );
       return invoke(input, context);
     };

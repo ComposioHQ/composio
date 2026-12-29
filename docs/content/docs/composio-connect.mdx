@@ -453,6 +453,23 @@ Use `https://connect.composio.dev/mcp` with streamable HTTP and this header:
 
 Your agent will prompt you to connect apps when needed. If you want to connect an app ahead of time, ask your agent to start the connection and complete the OAuth flow it opens.
 
+## Use several accounts of one app
+
+Your agent can work with up to 10 accounts per app, such as work and personal Gmail. You don't need to enable multi-account mode.
+
+To add an account, ask your agent, for example "add another Gmail account", and complete the sign-in flow it opens. You can also add one from the dashboard:
+
+1. Open **Apps** in Composio Connect and choose the app.
+2. Under **Connected Accounts**, click **Connect** in the **Yours** group and sign in with the other account.
+3. Click the pencil next to each account's name. Give each account a distinct name, such as "work" or "personal", and save it with the checkmark.
+4. Name the account in your request, such as "check my work Gmail". Ask your agent to list the available accounts if you're unsure which name to use.
+
+Before you ask your agent to send, update, or delete anything, name the account in your request.
+
+To remove one account, open its **⋯** menu, choose **Disconnect**, and confirm. The other accounts stay connected.
+
+The dashboard marks your active personal accounts as **In use** ahead of team-shared accounts for the same app. A team-shared account fills in when you have no active account of your own. If your agent lists both personal and shared accounts, specify which one you intend to use.
+
 ## Available MCP tools
 
 Composio Connect exposes 7 meta-tools that orchestrate access to all supported apps. Your agent uses these to discover, connect, and execute upstream tools — you don't need to call them directly.
@@ -490,5 +507,7 @@ OAuth links are short-lived. If the browser window doesn't open or the link has 
 Ask your agent to manage the connection. It can prompt you to disconnect, delete, or re-authorize an app.
 
 ### I still need help
+
+To manage members, change your sign-in email, get back into your account, or delete your workspace, see [organization and account](/docs/organization).
 
 Reach out at [support@composio.dev](mailto:support@composio.dev) or join the [Composio Discord](https://discord.com/invite/cNruWaAhQk).

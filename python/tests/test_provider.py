@@ -9,7 +9,7 @@ This test module verifies provider functionality including:
 
 import importlib.util
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
 from composio.client.types import Tool, tool_list_response
@@ -314,6 +314,42 @@ class TestProviderExecuteToolFunctionality:
         assert call_args.kwargs["version"] == "12012025_00"
 
 
+def _openai_completion(*choices):
+    from openai.types.chat import ChatCompletion
+    from openai.types.chat.chat_completion import Choice
+
+    response = ChatCompletion(
+        id="chatcmpl-test",
+        object="chat.completion",
+        created=1,
+        model="gpt-5",
+        choices=[],
+    )
+    for index, types in enumerate(choices):
+        calls = types and [
+            {
+                "id": f"call_{index}_{i}",
+                "type": kind,
+                kind: (
+                    {"name": f"TOOL_{i}", "arguments": "{}"}
+                    if kind == "function"
+                    else {"name": "CUSTOM", "input": "raw input"}
+                ),
+            }
+            for i, kind in enumerate(types)
+        ]
+        response.choices.append(
+            Choice.model_validate(
+                {
+                    "index": index,
+                    "finish_reason": "tool_calls" if calls else "stop",
+                    "message": {"role": "assistant", "tool_calls": calls},
+                }
+            )
+        )
+    return response
+
+
 class TestNonAgenticProviderHelperMethods:
     """Test cases for non-agentic provider helper methods."""
 
@@ -432,6 +468,114 @@ class TestNonAgenticProviderHelperMethods:
         assert len(results) == 1
         assert results[0]["successful"] is True
         assert results[0]["data"]["starred"] is True
+
+    @pytest.mark.parametrize("choices", [(), (None,), ([],)])
+    def test_openai_no_tool_calls(self, choices):
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock()
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(*choices)
+        assert provider.handle_tool_calls(user_id="test-user", response=response) == []
+        execute.assert_not_called()
+
+    @pytest.mark.parametrize("tool_type", [None, ""])
+    def test_openai_runs_function_calls_without_a_type(self, tool_type):
+        """OpenAI-compatible backends can omit ``type`` on a function call."""
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock(return_value={"data": {}})
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function"])
+        response.choices[0].message.tool_calls[0].type = tool_type
+        provider.handle_tool_calls(user_id="test-user", response=response)
+        assert [c.kwargs["slug"] for c in execute.call_args_list] == ["TOOL_0"]
+
+    def test_openai_rejects_a_custom_call_that_carries_a_function(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock()
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function", "custom"])
+        response.choices[0].message.tool_calls[1].function = {
+            "name": "EXTRA",
+            "arguments": "{}",
+        }
+        with pytest.raises(ValueError, match="custom"):
+            provider.handle_tool_calls(user_id="test-user", response=response)
+        execute.assert_not_called()
+
+    def test_openai_error_omits_untrusted_call_type(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        response = _openai_completion(["custom"])
+        response.choices[0].message.tool_calls[0].type = "other\nforged\x1b[31m"
+        with pytest.raises(ValueError, match="function") as exc:
+            OpenAIProvider().handle_tool_calls(user_id="test-user", response=response)
+        assert "forged" not in str(exc.value)
+
+    def test_openai_preserves_order_and_ignores_custom_calls_in_other_choices(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock(side_effect=lambda **kwargs: {"data": {"name": kwargs["slug"]}})
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function", "function"], ["custom"])
+        results = provider.handle_tool_calls(user_id="test-user", response=response)
+        assert [result["data"]["name"] for result in results] == ["TOOL_0", "TOOL_1"]
+        assert [c.kwargs["slug"] for c in execute.call_args_list] == [
+            "TOOL_0",
+            "TOOL_1",
+        ]
+
+    @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+    @pytest.mark.parametrize("use_session", [False, True], ids=["direct", "session"])
+    @pytest.mark.parametrize(
+        "types, override_type",
+        [
+            pytest.param(("custom",), None, id="custom"),
+            pytest.param(("function", "custom"), None, id="last"),
+            pytest.param(("custom", "function"), None, id="first"),
+            pytest.param(("custom", "custom"), None, id="multiple"),
+            pytest.param(("function", "custom", "function"), None, id="middle"),
+            pytest.param(("function", "custom"), "function", id="missing-payload"),
+            pytest.param(("function", "function"), "other", id="unknown"),
+        ],
+    )
+    def test_openai_rejects_unsupported_calls_before_execution(
+        self, types, override_type, use_session, asynchronous
+    ):
+        import asyncio
+
+        from composio.core.provider._openai import OpenAIProvider
+
+        response = _openai_completion(types)
+        if override_type is not None:
+            response.choices[0].message.tool_calls[1].type = override_type
+        provider = OpenAIProvider()
+        execute = AsyncMock() if asynchronous else Mock()
+        provider.set_execute_tool_fn(execute)
+        provider.aexecute_tool = execute
+        session = Mock(execute=execute)
+
+        for _ in range(2):
+            with pytest.raises(ValueError, match="function"):
+                if asynchronous:
+                    asyncio.run(
+                        provider.ahandle_tool_calls(response=response, session=session)
+                        if use_session
+                        else provider.ahandle_tool_calls(
+                            response=response, user_id="test-user"
+                        )
+                    )
+                elif use_session:
+                    provider.handle_tool_calls(response=response, session=session)
+                else:
+                    provider.handle_tool_calls(response=response, user_id="test-user")
+            execute.assert_not_called()
 
     def test_openai_provider_routes_tool_calls_through_session(self):
         """Session tools execute through their Tool Router session, not tools.execute."""

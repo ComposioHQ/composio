@@ -89,6 +89,16 @@ When a new version is ready, Composio requests a specific release. The pipeline 
 - Each pipeline stage runs inside your VPC, under a role that your bootstrap stack creates.
 - Each environment, such as staging or production, is a separate installation with its own pipeline.
 
+### Run your own checks before approval
+
+You can add image scans, infrastructure policy checks, or change-ticket lookups to your release pipeline. The pipeline saves the preview, runs your checks, and requests approval only after every check passes. If a check fails, returns an error, or times out, the pipeline stops and the installed release keeps running.
+
+Each check receives the proposed release, including every application image pinned by digest, the configuration, and the infrastructure changes in the preview. You can supply a script that runs in a job inside your VPC. The job has read-only access to the release and its script, and you provide an IAM policy that grants access to your scanner credentials. You can also run checks in your existing CI system, such as GitHub Actions, and report the results back to the pipeline. After the checks pass, your approver receives an email with your check summary and a link to the full output.
+
+Your onboarding package includes a Wiz example that scans every application image. You can also use it to check the proposed AWS resources against your Wiz policies. You supply the scanner tools and Wiz credentials. Your team owns the script and pins its exact version in the bootstrap stack. Only a bootstrap update by your team can change or disable the checks.
+
+These checks run before the pipeline deploys the release. To test a running release, approve it in a staging installation first and run your functional tests there. The preview stays valid for one hour, so allow enough time for both the checks and your approver's review.
+
 ## Security and access
 
 ### Composio holds no standing credentials

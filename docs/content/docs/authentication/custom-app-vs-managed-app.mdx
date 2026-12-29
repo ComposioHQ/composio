@@ -27,7 +27,7 @@ You can still [white-label the Connect Link page](/docs/authentication/white-lab
 
 ## What changes with your own app
 
-- **Dedicated provider rate limits.** Some provider limits apply per OAuth app. On a managed app, connections share them with other Composio customers. Your own app has its own. See [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits) and [provider quota errors](/reference/rate-limits#provider-quota-errors).
+- **Dedicated provider rate limits.** Some provider limits apply per OAuth app. On a managed app, connections share them with other Composio customers. Your own app has its own, and it is not subject to Composio's [managed app rate limits](/reference/rate-limits#managed-app-rate-limits). See [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits) and [provider quota errors](/reference/rate-limits#provider-quota-errors).
 - **Your name on the consent screen.** Users see your app name when they approve access.
 - **Your own scopes.** You can [adjust scopes](/docs/authentication/controlling-scopes) on a managed config, but only within what Composio's app is set up to request. A scope outside that set needs your own app.
 

@@ -2,8 +2,13 @@ import { isAPIError } from '@composio/client/effect';
 import { Effect, Option } from 'effect';
 import type { ClientApiError } from 'src/services/composio-errors';
 import type { TerminalUI } from 'src/services/terminal-ui';
+import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 import { reportFailure, type ReportedFailure } from 'src/effects/report-failure';
-import { describeDecodeError, isClientDecodeError } from 'src/utils/api-error-extraction';
+import {
+  describeDecodeError,
+  isClientDecodeError,
+  isClientNotFoundError,
+} from 'src/utils/api-error-extraction';
 import { isUnauthorized, unauthorizedHint } from 'src/effects/rejected-user-api-key';
 import { isSafeToRetry, retryHint } from 'src/effects/retry-advice';
 
@@ -71,7 +76,7 @@ const reportOf = (e: ClientApiError): Effect.Effect<ErrorReport> => {
  *
  * Used by info/delete/create commands that share the same error-handling shape.
  *
- * When `searchForSuggestions` is provided, the handler will attempt to find
+ * On a not-found error, `searchForSuggestions` lets the handler find
  * similar items and display "Did you mean?" suggestions instead of the generic hint.
  * Suggestion search failures are silently swallowed.
  *
@@ -100,27 +105,29 @@ export const handleClientApiError =
   (e: ClientApiError): Effect.Effect<never, ReportedFailure> =>
     Effect.gen(function* () {
       const report = yield* reportOf(e);
-      const message = report.message ?? opts.fallbackMessage;
+      const message = escapeTerminalText(report.message ?? opts.fallbackMessage);
       const hint = report.hint ?? opts.hint;
 
       // The API's own suggested fix comes first, then the caller's hint — or the
       // "Did you mean?" suggestions that replace it.
       const withHint = (suffix: string) =>
-        report.suggestedFix === undefined ? suffix : `${report.suggestedFix}\n\n${suffix}`;
+        report.suggestedFix === undefined
+          ? suffix
+          : `${escapeTerminalText(report.suggestedFix)}\n\n${suffix}`;
 
-      if (opts.searchForSuggestions && report.hint === undefined) {
+      if (opts.searchForSuggestions && report.hint === undefined && isClientNotFoundError(e)) {
         const suggestions = yield* opts
           .searchForSuggestions()
           .pipe(Effect.catch(() => Effect.succeed(noSuggestions)));
         const [first] = suggestions;
 
         if (first) {
-          const lines = suggestions.map(s => `  ${s.label}`).join('\n');
+          const lines = suggestions.map(s => `  ${escapeTerminalText(s.label)}`).join('\n');
 
           return yield* reportFailure(
             ui,
             message,
-            withHint(`Did you mean?\n${lines}\n\n${first.command}`)
+            withHint(`Did you mean?\n${lines}\n\n${escapeTerminalText(first.command)}`)
           );
         }
       }

@@ -9,7 +9,15 @@
     "strict": true,
     "skipLibCheck": true,
     "noEmit": true,
-    "esModuleInterop": true
+    "esModuleInterop": true,
+    "paths": {
+      "#platform": ["./ts/packages/core/src/platform/node.ts"],
+      "#ssrf_guard": ["./ts/packages/core/src/utils/ssrfGuard.workerd.ts"],
+      "@composio/json-schema-to-zod": ["./ts/packages/json-schema-to-zod/src/index.ts"],
+      "@composio/json-schema-to-zod/schema-policy": [
+        "./ts/packages/json-schema-to-zod/src/schema-policy.ts"
+      ]
+    }
   },
   "include": [
     "scripts/**/*.ts",

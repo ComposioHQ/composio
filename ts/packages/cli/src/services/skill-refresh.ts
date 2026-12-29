@@ -1,6 +1,6 @@
-import { Clock, Effect, FileSystem, Path } from 'effect';
+import { Effect } from 'effect';
 import { getDetachedWorkerSpawnArgs, spawnDetached } from './detached-process';
-import { NodeOs } from './node-os';
+import { launchOncePerInterval } from './interval-claim';
 
 export const SKILL_REFRESH_WORKER_FLAG = '--internal-skill-refresh-worker';
 const REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
@@ -17,35 +17,4 @@ const launchSkillRefresh = Effect.gen(function* () {
 
 /** Claim one refresh attempt per interval across processes sharing a home directory. */
 export const queueSkillRefresh = (launch = launchSkillRefresh) =>
-  Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const { homedir } = yield* NodeOs;
-    const now = yield* Clock.currentTimeMillis;
-    const slot = Math.floor(now / REFRESH_INTERVAL_MS);
-    const directory = path.join(homedir, '.composio', 'skill-refresh');
-    const stampPath = path.join(directory, `${slot}.stamp`);
-
-    if (yield* fs.exists(stampPath)) return;
-
-    yield* fs.makeDirectory(directory, { recursive: true });
-
-    const claimed = yield* Effect.scoped(fs.open(stampPath, { flag: 'wx' })).pipe(
-      Effect.as(true),
-      Effect.orElseSucceed(() => false)
-    );
-
-    if (!claimed) return;
-
-    yield* launch.pipe(
-      Effect.catch(() => fs.remove(stampPath, { force: true }).pipe(Effect.ignore))
-    );
-
-    const stamps = yield* fs.readDirectory(directory);
-
-    yield* Effect.forEach(
-      stamps.filter(name => /^\d+\.stamp$/u.test(name) && Number(name.split('.')[0]) < slot - 1),
-      name => fs.remove(path.join(directory, name), { force: true }).pipe(Effect.ignore),
-      { discard: true }
-    );
-  }).pipe(Effect.ignore);
+  launchOncePerInterval({ name: 'skill-refresh', intervalMs: REFRESH_INTERVAL_MS, launch });

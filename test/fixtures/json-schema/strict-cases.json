@@ -4069,50 +4069,20 @@
           },
           "output": {
             "payload": {
-              "kind": "a"
+              "kind": "a",
+              "value": null
             }
           },
-          "executeAccepted": true
+          "executeAccepted": false
         }
       ],
       "strict": {
-        "schema": {
-          "type": "object",
-          "properties": {
-            "payload": {
-              "anyOf": [
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "a"
-                    },
-                    "value": {
-                      "type": ["string", "null"]
-                    }
-                  },
-                  "required": ["kind", "value"],
-                  "additionalProperties": false
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "kind": {
-                      "const": "b"
-                    },
-                    "value": {
-                      "type": ["string", "null"]
-                    }
-                  },
-                  "required": ["kind", "value"],
-                  "additionalProperties": false
-                }
-              ]
-            }
-          },
-          "required": ["payload"],
-          "additionalProperties": false
-        }
+        "unsupported": [
+          {
+            "path": "properties.payload",
+            "keyword": "anyOf"
+          }
+        ]
       },
       "changes": [
         {
@@ -4122,6 +4092,46 @@
         {
           "path": "properties.payload.anyOf[1].properties.value",
           "reason": "optional-property-nullable"
+        }
+      ]
+    },
+    {
+      "id": "multi-array-one-of-unsupported",
+      "description": "A oneOf union with multiple array branches is reported as unsupported.",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "rows": {
+            "oneOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              }
+            ]
+          }
+        },
+        "required": ["rows"]
+      },
+      "strict": {
+        "unsupported": [
+          {
+            "path": "properties.rows",
+            "keyword": "oneOf"
+          }
+        ]
+      },
+      "changes": [
+        {
+          "path": "properties.rows",
+          "reason": "one-of-converted"
         }
       ]
     },

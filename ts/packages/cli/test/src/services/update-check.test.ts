@@ -7,6 +7,8 @@ import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Effect, Fiber, Layer } from 'effect';
 import { withHttpServerEffect } from 'test/__utils__/http-server';
+import { stubValue } from 'test/__utils__/test-state';
+import { UPDATE_OUTCOME_FILENAME } from 'src/services/auto-update-outcome';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
 import { commandIdentity } from 'test/__utils__/command-identity';
@@ -340,6 +342,36 @@ describe('UpdateNotice', () => {
       expect(output.some(line => line.includes('999.0.0'))).toBe(true);
     }).pipe(Effect.provide(noticeLayer(output)));
   });
+
+  it.effect(
+    '[Given] an unshown automatic update [Then] prints it on the first command only',
+    () => {
+      const output: string[] = [];
+      const installDir = join(tempDir, 'install');
+
+      mkdirSync(installDir);
+      writeFileSync(
+        join(installDir, UPDATE_OUTCOME_FILENAME),
+        JSON.stringify({
+          from: '0.7.0',
+          to: '0.7.1',
+          at: '2027-01-10T00:00:00.000Z',
+          result: 'success',
+          shown: false,
+        })
+      );
+      stubValue(process, 'execPath', join(installDir, 'composio'));
+      return Effect.gen(function* () {
+        const notice = yield* UpdateNotice;
+
+        yield* notice.run({ identity: commandIdentity(['tools', 'list']) });
+        yield* notice.run({ identity: commandIdentity(['tools', 'list']) });
+        expect(output).toEqual([
+          'Updated composio 0.7.0 → 0.7.1 automatically. Turn off with: composio upgrade --auto off',
+        ]);
+      }).pipe(Effect.provide(noticeLayer(output)));
+    }
+  );
 
   it.effect('[Given] no cached release [Then] prints nothing', () => {
     const output: string[] = [];

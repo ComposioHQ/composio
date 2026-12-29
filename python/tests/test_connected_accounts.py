@@ -140,8 +140,9 @@ class TestConnectionRequestPolling:
 
     @staticmethod
     def _clock(monkeypatch):
-        clock = {"now": 0.0}
-        monkeypatch.setattr(time, "time", lambda: clock["now"])
+        clock = {"now": 0.0, "wall_offset": 0.0}
+        monkeypatch.setattr(time, "monotonic", lambda: clock["now"])
+        monkeypatch.setattr(time, "time", lambda: clock["now"] + clock["wall_offset"])
         monkeypatch.setattr(
             time, "sleep", lambda s: clock.__setitem__("now", clock["now"] + s)
         )
@@ -184,6 +185,22 @@ class TestConnectionRequestPolling:
 
     def test_polls_one_last_time_at_the_deadline(self, monkeypatch):
         assert self._poll_times(monkeypatch, 3.0) == [0.0, 1.0, 2.5, 3.0]
+
+    @pytest.mark.parametrize("jump", [-60.0, 60.0])
+    def test_a_system_clock_jump_does_not_change_the_timeout(self, monkeypatch, jump):
+        clock = self._clock(monkeypatch)
+        client = Mock()
+
+        def retrieve(nanoid):
+            if clock["now"] > 0:
+                clock["wall_offset"] = jump
+            return Mock(status="PENDING")
+
+        client.connected_accounts.retrieve.side_effect = retrieve
+        with pytest.raises(exceptions.ComposioSDKTimeoutError):
+            self._request(client).wait_for_connection(timeout=3.0)
+
+        assert clock["now"] == 3.0
 
     def test_waits_as_long_as_a_429_asks_then_keeps_polling(self, monkeypatch):
         clock = self._clock(monkeypatch)
@@ -327,7 +344,7 @@ class TestConnectionRequest:
         )
 
         # Control time to avoid real sleep. Use a monotonic counter instead of a
-        # finite list, because other code (e.g. tracing) may also call time.time().
+        # finite list, because other code (e.g. tracing) may also call time.monotonic().
         current_time = {"value": 0.0}
 
         def fake_time():
@@ -335,7 +352,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         result = req.wait_for_connection(timeout=1.0)
@@ -359,7 +376,7 @@ class TestConnectionRequest:
         )
 
         # Simulate time moving forward until the timeout is exceeded. Again, use
-        # a monotonic counter so extra calls to time.time() do not exhaust test
+        # a monotonic counter so extra calls to time.monotonic() do not exhaust test
         # data.
         current_time = {"value": 0.0}
 
@@ -368,7 +385,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.6
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         with pytest.raises(exceptions.ComposioSDKTimeoutError) as excinfo:
@@ -392,7 +409,7 @@ class TestConnectionRequest:
             client=mock_client,
         )
 
-        # Patch `time.time` defensively — matches sibling tests.
+        # Patch `time.monotonic` defensively — matches sibling tests.
         current_time = {"value": 0.0}
 
         def fake_time():
@@ -400,7 +417,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         with pytest.raises(exceptions.SDKError) as excinfo:
@@ -433,7 +450,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         result = req.wait_for_connection(timeout=1.0)

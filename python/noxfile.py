@@ -1,4 +1,5 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import nox
 
@@ -40,7 +41,6 @@ type_stubs = [
     "langgraph==1.2.9",
     "llama-index==0.14.23",
     "openai-agents==0.18.3",
-    "google-cloud-aiplatform==2.10.0",
     # Keep this inside the TypeSafe provider's `>=0.6.0,<0.7.0` range.
     "typesafe-sdk==0.6.0",
 ]
@@ -101,7 +101,6 @@ TST_MATRIX_PROVIDERS = (
     "llamaindex",
     "anthropic",
     "claude_agent_sdk",
-    "google",
 )
 
 
@@ -113,7 +112,6 @@ def tst(session: Session):
     session.install("./providers/langchain")
     session.install("./providers/langgraph")
     session.install("./providers/gemini")
-    session.install("./providers/google")
     session.install("./providers/openai_agents")
     session.install("./providers/claude_agent_sdk")
     session.install("./providers/anthropic")
@@ -121,19 +119,27 @@ def tst(session: Session):
     session.install("./providers/llamaindex")
     # The free-form argument matrix fails, rather than skips, for these.
     env = {"COMPOSIO_EXPECTED_PROVIDERS": " ".join(TST_MATRIX_PROVIDERS)}
-    if session.posargs:
-        session.run("pytest", *session.posargs, "-v", "--tb=short", env=env)
-        return
     # Separate runs: the provider packages' `test_provider.py` files share a
     # basename with tests/, which pytest cannot collect in a single session.
-    for test_path in (
-        "tests/",
-        "providers/openai_agents/tests",
-        "providers/claude_agent_sdk/tests",
-        "providers/anthropic/tests",
-        "providers/gemini/tests",
-    ):
-        session.run("pytest", test_path, "-v", "--tb=short", env=env)
+    runs = (
+        [session.posargs]
+        if session.posargs
+        else [
+            ["tests/"],
+            ["providers/openai_agents/tests"],
+            ["providers/claude_agent_sdk/tests"],
+            ["providers/anthropic/tests"],
+            ["providers/gemini/tests"],
+        ]
+    )
+    # The home directory guard in tests/conftest.py fails the running test when
+    # anything adds an entry to `$HOME`, so use one that no other program writes to.
+    with TemporaryDirectory() as home:
+        env["HOME"] = home
+        for args in runs:
+            # `python -m` puts this directory on `sys.path`, so provider tests
+            # can import the shared fixtures in `tests/`.
+            session.run("python", "-m", "pytest", *args, "-v", "--tb=short", env=env)
 
 
 @nox.session
@@ -194,7 +200,6 @@ def type_inference(session: Session):
         "./providers/claude_agent_sdk",
         "./providers/crewai",
         "./providers/gemini",
-        "./providers/google",
         "./providers/google_adk",
         "./providers/langchain",
         "./providers/langgraph",
@@ -215,7 +220,6 @@ def type_inference(session: Session):
         "tests/test_type_inference_claude_agent_sdk.py",
         "tests/test_type_inference_crewai.py",
         "tests/test_type_inference_gemini.py",
-        "tests/test_type_inference_google.py",
         "tests/test_type_inference_google_adk.py",
         "tests/test_type_inference_langchain.py",
         "tests/test_type_inference_langgraph.py",

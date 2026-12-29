@@ -90,6 +90,33 @@ describe('handleClientApiError', () => {
     })
   );
 
+  it.effect('escapes controls in backend messages and suggested fixes', () =>
+    Effect.gen(function* () {
+      const { ui, lines } = recordingUI();
+      const error = new ClientBadRequestError({
+        message: '400 Bad Request',
+        method: 'GET',
+        url,
+        status: 400,
+        requestId: undefined,
+        details: {
+          ...envelope.error,
+          message: 'Request failed\nMore details',
+          suggested_fix: 'Check the\tconfig',
+        },
+        body: undefined,
+      });
+
+      const exit = yield* Effect.exit(handleClientApiError(ui, options)(error));
+
+      expect(lines).toStrictEqual([
+        'stderr: Request failed\\u000aMore details',
+        `stderr: Check the\\u0009config\n\n${options.hint}`,
+      ]);
+      expect(exitCodeOf(exit)).toBe(1);
+    })
+  );
+
   it.effect.each([
     new ClientAPIConnectionError({
       message: 'Connection error.',
