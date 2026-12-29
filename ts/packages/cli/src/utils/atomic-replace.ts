@@ -60,7 +60,6 @@ export const atomicReplaceFile = <E = never>({
         setAside: backupPath !== undefined && (yield* fs.exists(targetPath)),
       };
     }).pipe(Effect.mapError(replaceFailed));
-
     const publish = fs.rename(stagedPath, targetPath).pipe(Effect.mapError(replaceFailed));
 
     if (backupPath === undefined || !setAside) return yield* Effect.andThen(fence, publish);
@@ -79,7 +78,6 @@ export const atomicReplaceFile = <E = never>({
           Predicate.isTagged(error.cause.reason, 'Busy'),
       })
     );
-
     const restore = Effect.andThen(
       fence,
       fs.rename(backupPath, targetPath).pipe(Effect.mapError(replaceFailed))

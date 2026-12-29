@@ -264,7 +264,9 @@ describe('atomic replace', () => {
         let checks = 0;
         const fence = Effect.gen(function* () {
           checks++;
+
           if (!(yield* Effect.orDie(fs.exists(backupPath)))) return;
+
           yield* Effect.orDie(fs.writeFileString(targetPath, 'successor'));
           return yield* Effect.fail('lock lost');
         });

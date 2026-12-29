@@ -1588,6 +1588,7 @@ describe('UpgradeBinary installed files', () => {
           const release = yield* serveRelease([
             { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
           ]);
+
           writeFileSync(join(install.installDir, UPDATE_POLICY_FILENAME), 'auto\n');
           const before = yield* snapshot(install);
           const sweepOnlyHolder = Effect.gen(function* () {
@@ -1684,6 +1685,7 @@ describe('UpgradeBinary installed files', () => {
           ]);
           const policyPath = join(install.installDir, UPDATE_POLICY_FILENAME);
           const execPath = join(install.installDir, 'composio');
+
           writeFileSync(policyPath, 'auto\n');
           const holders = new Map<string, string>();
           const recordHolder = Layer.effect(

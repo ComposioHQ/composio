@@ -189,6 +189,7 @@ const tryAcquire = (
           prefix: '.composio-atomic-replace-',
         });
         const stagedOwner = path.join(stage, name);
+
         yield* fs.writeFileString(stagedOwner, ownerText(token, host, now), { flag: 'wx' });
         yield* fs.rename(stagedOwner, ownerPath);
       }).pipe(Effect.scoped, Effect.result);
@@ -207,13 +208,14 @@ const tryAcquire = (
 
       // Another writer may have reclaimed an empty directory while this writer was paused.
       const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
+
       if (names.length !== 1 || names[0] !== name) {
         yield* removeClaim(fs, directory, ownerPath);
         const other = names.find(entry => entry !== name);
-        return yield* heldBy(
-          installDir,
-          other === undefined ? Option.none() : yield* readOwner(fs, path.join(directory, other))
-        );
+
+        if (other === undefined) return yield* heldBy(installDir, Option.none());
+
+        return yield* heldBy(installDir, yield* readOwner(fs, path.join(directory, other)));
       }
 
       return {
@@ -239,6 +241,7 @@ const tryAcquire = (
     }
 
     const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
+
     let holder = Option.none<LockOwner>();
 
     for (const name of names) {
@@ -246,6 +249,7 @@ const tryAcquire = (
 
       const ownerPath = path.join(directory, name);
       const owner = yield* readOwner(fs, ownerPath);
+
       if (Option.isNone(owner)) continue;
 
       if (
@@ -278,6 +282,7 @@ const releaseLock = (lock: InstallLock) =>
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
     const directory = path.join(lock.installDir, INSTALL_LOCK_NAME);
+
     yield* removeClaim(fs, directory, path.join(directory, installLockOwnerFile(lock.token)));
   });
 

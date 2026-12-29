@@ -865,6 +865,7 @@ describe('run companion repair and the installed version', () => {
                     to.includes('.composio-atomic-replace-')
                       ? Effect.sync(() => {
                           const dir = path.dirname(ownerFile);
+
                           fs.rmSync(dir, { recursive: true });
                           fs.mkdirSync(dir);
                           fs.writeFileSync(ownerFile, 'token theirs\npid 4242\nhost elsewhere\n');

@@ -27,6 +27,7 @@ const setUp = Effect.gen(function* () {
   const ownerFile = path.join(lockDir, installLockOwnerFile('theirs'));
   const currentOwner = Effect.gen(function* () {
     const [name] = yield* fs.readDirectory(lockDir);
+
     expect(name).toBeDefined();
     return path.join(lockDir, name);
   });
@@ -117,6 +118,7 @@ describe('acquireInstallLock', () => {
   it.live('leaves an old lock on a different host alone', () =>
     Effect.gen(function* () {
       const { installDir, lockedBySomeoneElse, ownerToken } = yield* setUp;
+
       yield* lockedBySomeoneElse(3 * 60_000);
       expect(yield* Effect.flip(acquireInstallLock(installDir))).toBeInstanceOf(InstallLockHeld);
       expect(yield* ownerToken).toBe('theirs');
@@ -240,6 +242,7 @@ describe('breaking a stale lock', () => {
     Effect.gen(function* () {
       const { fs, path, installDir, lockDir, ownerFile, lockedBySomeoneElse, ownerToken } =
         yield* setUp;
+
       yield* lockedBySomeoneElse(3 * 60_000, true);
       const racingFs = FileSystem.FileSystem.of({
         ...fs,
@@ -253,6 +256,7 @@ describe('breaking a stale lock', () => {
                 'token fresh\npid 5151\nhost elsewhere\n'
               );
             }
+
             return yield* fs.remove(target, options);
           }),
       });
