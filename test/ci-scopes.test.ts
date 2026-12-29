@@ -35,11 +35,11 @@ const writeFile = (root: string, path: string, content: string) => {
 };
 
 // A repository with one base commit; returns its path and the base SHA.
-const fixtureRepo = () => {
+const fixtureRepo = (manifest = fixtureManifest) => {
   const root = mkdtempSync(join(tmpdir(), 'ci-scopes-'));
 
   git(root, 'init', '--quiet');
-  writeFile(root, 'manifest.json', JSON.stringify(fixtureManifest));
+  writeFile(root, 'manifest.json', JSON.stringify(manifest));
   writeFile(root, 'alpha/a.txt', 'a');
   writeFile(root, 'beta/b.txt', 'b');
   writeFile(root, 'README.md', 'readme');
@@ -133,6 +133,30 @@ const repoManifest: Manifest = JSON.parse(
 const workflowDir = join(repoRoot, '.github/workflows');
 const workflowFiles = readdirSync(workflowDir).filter(name => /\.ya?ml$/.test(name));
 
+test('filing CLI notes skips binary and SDK suites unless code changed too', () => {
+  const { root } = fixtureRepo(repoManifest);
+  const suites = ['cli-skills', 'cli-check', 'cli-windows', 'ts-build', 'ts-typecheck', 'ts-test'];
+
+  const expected = (run: boolean) => suites.map(name => `${name.replaceAll('-', '_')}=${run}`);
+
+  commitChange(root, '.changeset/cli-example.md');
+
+  const base = git(root, 'rev-parse', 'HEAD');
+
+  git(root, 'rm', '.changeset/cli-example.md');
+  writeFile(root, 'docs/content/changelog/12-29-26-cli-0-6-10.mdx', 'notes');
+  commitChange(root, 'ts/packages/cli/CHANGELOG.md');
+  expect(affected(root, base, ...suites, 'sdk-release-check', 'docs-tests').stdout).toEqual([
+    ...expected(false),
+    'sdk_release_check=true',
+    'docs_tests=true',
+  ]);
+  commitChange(root, 'ts/packages/cli/src/index.ts');
+  expect(affected(root, base, ...suites).stdout).toEqual(expected(true));
+  commitChange(root, '.changeset/sdk-note.md');
+  expect(affected(root, '--value', 'HEAD^', 'ts-test').stdout).toEqual(['true']);
+});
+
 test('workflows call affected.sh only with scopes the manifest defines, and use every scope', () => {
   const used = new Set<string>();
 
@@ -150,7 +174,7 @@ test('workflows call affected.sh only with scopes the manifest defines, and use 
 });
 
 type Workflow = {
-  on: Record<string, unknown>;
+  on: Record<string, { paths?: string[] } | null>;
   jobs: Record<
     string,
     { if?: string; uses?: string; needs?: string[]; with?: Record<string, string | boolean> }
@@ -162,6 +186,25 @@ const workflow = (name: string) =>
   Bun.YAML.parse(readFileSync(join(workflowDir, name), 'utf8')) as Workflow;
 
 const ci = workflow('ci.yml');
+
+test('standalone workflows exclude the CLI changelog after each source glob', () => {
+  for (const [file, glob, ...events] of [
+    ['build-cli-binaries.yml', 'ts/packages/cli/**', 'push'],
+    ['cli.install-e2e.yml', 'ts/packages/cli/**', 'pull_request'],
+    ['ts.test-e2e.yml', 'ts/**', 'push', 'pull_request'],
+    ['ts.audit.yml', 'ts/**', 'push', 'pull_request'],
+  ]) {
+    const { on } = workflow(file);
+
+    for (const event of events) {
+      const paths = on[event]?.paths ?? [];
+
+      expect(paths).toContain(glob);
+      expect(paths.slice(paths.indexOf(glob) + 1)).toContain('!ts/packages/cli/CHANGELOG.md');
+    }
+  }
+});
+
 const suites = Object.entries(ci.jobs).flatMap(([job, { uses }]) =>
   uses === undefined ? [] : [{ job, file: uses.replace('./.github/workflows/', '') }]
 );

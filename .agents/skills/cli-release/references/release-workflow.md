@@ -66,8 +66,9 @@ After a stable promotion, the changelog workflow reads the CLI changesets in the
 tree of each published stable tag (and the `## Unreleased` notes of tags cut before
 CLI changesets). Its PR files the notes a release shipped under that version in
 `ts/packages/cli/CHANGELOG.md`, adds them to the public docs changelog with the
-release's publication date, and deletes the consumed changesets. If that PR was
-missed, dispatch `cli.changelog.yml` on `next` to regenerate it.
+release's publication date, and deletes the consumed changesets. Merging this
+PR alone doesn't start another beta. If the PR is missing, dispatch
+`cli.changelog.yml` on `next` to regenerate it.
 
 Run this guard before handoff:
 

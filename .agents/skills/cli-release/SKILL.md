@@ -14,7 +14,7 @@ Read `references/release-signing.md` before creating the signing environments, k
 ## Release Contract
 
 - CLI release notes are changesets that target only `@composio/cli`, in files named `.changeset/cli-*.md`. `pnpm validate:changesets` rejects a CLI changeset with another target or another name. Never edit `ts/packages/cli/CHANGELOG.md` by hand.
-- Treat a merge to `next` that touches CLI paths as a beta build. Promote a tested beta with the `promote-stable` workflow action for the normal stable-release path.
+- Merging CLI changes to `next` builds a beta. Filing the CLI changelog alone skips the build. Promote a tested beta with `promote-stable`.
 - Dispatch every workflow action from `next` (`--ref next`) and name the beta or stable tag in the `tag` input. The signing environments admit `next` only, so a release built from any other ref can't be signed and every client refuses it.
 - Every release publishes a signed `cli-release-manifest.txt`. A stable promotion or withdrawal waits for a reviewer to approve the `cli-release-stable` environment. An agent never approves that deployment.
 - Never bump the private CLI `package.json` to select a binary version. For an
