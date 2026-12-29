@@ -61,6 +61,15 @@ describe('composio run script worker', () => {
     expect(runWorker('file', script).stdout).toBe(`true true true false ${script}`);
   });
 
+  it('makes a script file behind a symlinked directory the entry point', () => {
+    const script = write('linked.ts', 'console.log(import.meta.main, Bun.main, process.argv[1]);');
+    const link = path.join(directory, 'link');
+
+    // A junction needs no elevated rights on Windows; other systems ignore the type.
+    fs.symlinkSync(directory, link, 'junction');
+    expect(runWorker('file', path.join(link, 'linked.ts')).stdout).toBe(`true ${script} ${script}`);
+  });
+
   it('makes inline code the entry point', () => {
     expect(runWorker('eval', 'console.log(import.meta.main, Bun.main)').stdout).toBe(
       `true ${path.join(packageRoot, '[eval]')}`

@@ -37,15 +37,18 @@ export const runScriptFromArgv = async (argv: ReadonlyArray<string>) => {
     throw new Error(`${RUN_SCRIPT_WORKER_FLAG} is used internally by \`composio run\`.`);
   }
 
+  // Inline code is a virtual module in the working directory, so its relative imports resolve there.
+  // A script file goes by the path the import below loads it from, with symlinks resolved.
+  const entrypoint =
+    mode === 'file'
+      ? Bun.resolveSync(target, process.cwd())
+      : `${process.cwd()}${process.platform === 'win32' ? '\\' : '/'}[eval]`;
+
   // The script sees the arguments `bun` would give it, not the worker's own.
-  const visibleArgv = [process.execPath, ...(mode === 'file' ? [target] : []), ...scriptArgs];
+  const visibleArgv = [process.execPath, ...(mode === 'file' ? [entrypoint] : []), ...scriptArgs];
 
   process.argv.splice(0, process.argv.length, ...visibleArgv);
   Bun.argv.splice(0, Bun.argv.length, ...visibleArgv);
-
-  // Inline code is a virtual module in the working directory, so its relative imports resolve there.
-  const entrypoint =
-    mode === 'file' ? target : `${process.cwd()}${process.platform === 'win32' ? '\\' : '/'}[eval]`;
 
   // The worker imports the script, so the runtime would still take the CLI for the entry point.
   // `import.meta.main` and `require.main` follow `Bun.main`.
