@@ -1275,7 +1275,6 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
       .filter(step => String(step.uses ?? '').startsWith('actions/checkout@'))
       .map(step => ({ name, path: step.with?.path, ref: step.with?.ref }))
   );
-
   const draftSources = checkoutRefs.filter(
     checkout => checkout.name === 'draft' && checkout.path !== '.release-workflow'
   );
