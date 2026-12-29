@@ -31,7 +31,8 @@ function Assert([bool]$Condition, [string]$Message) {
 
 # Runs the documented one-liner in a fresh shell. COMPOSIO_INSTALL_* variables configure it.
 function Invoke-Installer([string]$Shell = 'powershell', [string]$Then = '', [string]$Script = 'install.ps1', [string]$Before = '') {
-    & $Shell -NoProfile -Command "$Before`nirm $baseUrl/$Script | iex; $Then"
+    # Keep test hooks local to the installer. Expand-Archive calls its own New-Item.
+    & $Shell -NoProfile -Command "& { $Before`nirm $baseUrl/$Script | iex; $Then }"
 }
 
 # Console wrapping can split a long error message across lines, so compare without whitespace.
@@ -426,7 +427,6 @@ function Take-Lock {
     [IO.File]::WriteAllLines((Join-Path $dir 'owner-theirs'), [string[]]@('token theirs', 'pid 4242', 'host elsewhere'))
 }
 '@
-    # Expand-Archive also calls New-Item. Preserve named switches such as -Confirm:$false.
     $newItem = @'
 function New-Item {
     [CmdletBinding(SupportsShouldProcess)]

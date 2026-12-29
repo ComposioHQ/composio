@@ -1276,14 +1276,26 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
       .map(step => ({ name, path: step.with?.path, ref: step.with?.ref }))
   );
 
-  for (const name of ['build', 'draft']) {
-    const sourceCheckouts = checkoutRefs.filter(
-      checkout => checkout.name === name && checkout.path !== '.release-workflow'
-    );
+  const draftSources = checkoutRefs.filter(
+    checkout => checkout.name === 'draft' && checkout.path !== '.release-workflow'
+  );
 
-    if (sourceCheckouts.length !== 1 || sourceCheckouts[0].ref !== buildSha) {
-      throw new Error(`${name} must check out needs.prepare.outputs.build_sha`);
-    }
+  if (draftSources.length !== 1 || draftSources[0].ref !== buildSha) {
+    throw new Error('draft must check out needs.prepare.outputs.build_sha');
+  }
+
+  const [checkout, select, setup] = jobs.build.steps ?? [];
+
+  if (
+    checkout?.with?.ref !== '${{ github.sha }}' ||
+    checkout.with['fetch-depth'] !== 0 ||
+    checkout.with['persist-credentials'] !== false ||
+    select?.env?.BUILD_SHA !== buildSha ||
+    !select.run?.includes('git rev-list --first-parent HEAD | grep -Fx -- "$BUILD_SHA"') ||
+    !select.run.includes('git switch --detach "$commit"') ||
+    setup?.with?.['enable-caching'] !== 'false'
+  ) {
+    throw new Error('build must select the resolved commit from first-parent history before setup');
   }
 
   for (const name of ['windows', 'windows_arm64']) {
@@ -1298,10 +1310,11 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
 
   if (
     checkoutRefs.some(
-      checkout => checkout.ref === '${{ github.sha }}' && checkout.name !== 'prepare'
+      checkout =>
+        checkout.ref === '${{ github.sha }}' && !['prepare', 'build'].includes(checkout.name)
     )
   ) {
-    throw new Error('only prepare may check out github.sha; builds use the resolved build_sha');
+    throw new Error('only prepare and build may check out github.sha');
   }
 
   if (
