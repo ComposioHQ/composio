@@ -22,7 +22,7 @@
   "dependencies": {
     "@composio/core": "workspace:*",
     "@composio/google-adk": "workspace:*",
-    "@google/adk": "^2.5.0",
+    "@google/adk": "^2.7.0",
     "dotenv": "catalog:"
   },
   "devDependencies": {

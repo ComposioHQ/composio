@@ -89,7 +89,7 @@
     "picocolors": "catalog:",
     "pusher-js": "^8.6.0",
     "semver": "^7.8.6",
-    "uniku": "^0.10.0",
+    "uniku": "^0.11.0",
     "xz-decompress": "0.2.3",
     "zod": "catalog:"
   },
