@@ -15,16 +15,17 @@ import { dequal } from 'dequal/lite';
 import { OpenAI } from 'openai';
 import {
   BaseNonAgenticProvider,
-  Tool,
-  ExecuteToolModifiers,
-  ExecuteToolFnOptions,
-  ToolCallExecutionTarget,
-  ToolCallSession,
-  McpUrlResponse,
+  type Tool,
+  type ExecuteToolModifiers,
+  type ExecuteToolFnOptions,
+  type ToolCallExecutionTarget,
+  type ToolCallSession,
+  type McpUrlResponse,
   normalizeToolArguments,
   deduplicateJsonSchemaRequiredArrays,
   omitNullToolArguments,
   toStrictJsonSchema,
+  type StrictOmissionPlan,
   logger,
 } from '@composio/core';
 
@@ -52,6 +53,7 @@ type OpenAIResponsesSessionOptions = OpenAIResponsesToolOptions & {
 
 type StrictInputSchema = {
   source: Record<string, unknown>;
+  plan: StrictOmissionPlan;
   validator: ReturnType<typeof jsonSchemaToZod>;
 };
 const AMBIGUOUS_BINDING = Symbol('ambiguous tool schema binding');
@@ -270,8 +272,10 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
       );
     }
 
+    // SAFETY: source is the tool's own JSON Schema, or the empty object schema.
     return this.bindTool(tool, strict.schema, {
       source: structuredClone(strict.source),
+      plan: strict.plan,
       validator: jsonSchemaToZod(source as JsonSchema),
     });
   }
@@ -376,7 +380,7 @@ export class OpenAIResponsesProvider extends BaseNonAgenticProvider<
     const arguments_ = strictSchema
       ? normalizeToolArguments(
           await strictSchema.validator.parseAsync(
-            omitNullToolArguments(normalizedArguments, strictSchema.source)
+            omitNullToolArguments(normalizedArguments, strictSchema.source, strictSchema.plan)
           ),
           tool.name
         )

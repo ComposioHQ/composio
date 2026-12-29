@@ -53,7 +53,7 @@ describe('atomic replace', () => {
       })
     );
 
-    it.effect('keeps the old executable beside the new one and replaces a previous backup', () =>
+    it.effect('keeps the old executable beside the new one under the backup name', () =>
       Effect.gen(function* () {
         const fs = yield* FileSystem.FileSystem;
         const path = yield* Path.Path;
@@ -64,7 +64,6 @@ describe('atomic replace', () => {
 
         yield* fs.writeFileString(sourcePath, 'new binary');
         yield* fs.writeFileString(targetPath, 'old binary');
-        yield* fs.writeFileString(backupPath, 'previous backup');
 
         yield* Effect.scoped(atomicReplaceFile({ sourcePath, targetPath, backupPath }));
 
@@ -200,6 +199,85 @@ describe('atomic replace', () => {
         expect(error).toBeInstanceOf(AtomicReplaceError);
         expect(yield* fs.readFileString(targetPath)).toBe('old binary');
         expect(yield* fs.exists(backupPath)).toBe(false);
+      })
+    );
+
+    it.effect.each([
+      { name: 'a file', backup: false },
+      { name: 'a Windows executable', backup: true },
+    ])('checks the fence once $name is staged, and renames nothing when it fails', ({ backup }) =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const sourcePath = path.join(directory, 'source');
+        const targetPath = path.join(directory, 'composio.exe');
+        const staged: Array<ReadonlyArray<string>> = [];
+
+        yield* fs.writeFileString(sourcePath, 'new binary');
+        yield* fs.writeFileString(targetPath, 'old binary');
+
+        const fence = Effect.gen(function* () {
+          const staging = (yield* Effect.orDie(fs.readDirectory(directory))).filter(name =>
+            name.startsWith('.composio-atomic-replace-')
+          );
+
+          staged.push(
+            yield* Effect.orDie(
+              Effect.forEach(staging, name =>
+                fs.readFileString(path.join(directory, name, 'composio.exe'))
+              )
+            )
+          );
+
+          return yield* Effect.fail('lock lost' as const);
+        });
+        const error = yield* Effect.flip(
+          Effect.scoped(
+            atomicReplaceFile({
+              sourcePath,
+              targetPath,
+              backupPath: backup ? `${targetPath}.old` : undefined,
+              fence,
+            })
+          )
+        );
+
+        expect(error).toBe('lock lost');
+        expect(staged).toEqual([['new binary']]);
+        expect(yield* fs.readFileString(targetPath)).toBe('old binary');
+        expect((yield* fs.readDirectory(directory)).sort()).toEqual(['composio.exe', 'source']);
+      })
+    );
+
+    it.effect('leaves the backup for recovery if ownership changes between Windows renames', () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const directory = yield* fs.makeTempDirectoryScoped();
+        const sourcePath = path.join(directory, 'source');
+        const targetPath = path.join(directory, 'composio.exe');
+        const backupPath = `${targetPath}.old`;
+
+        yield* fs.writeFileString(sourcePath, 'new binary');
+        yield* fs.writeFileString(targetPath, 'old binary');
+        let checks = 0;
+        const fence = Effect.gen(function* () {
+          checks++;
+
+          if (!(yield* Effect.orDie(fs.exists(backupPath)))) return;
+
+          yield* Effect.orDie(fs.writeFileString(targetPath, 'successor'));
+          return yield* Effect.fail('lock lost');
+        });
+        const error = yield* Effect.flip(
+          Effect.scoped(atomicReplaceFile({ sourcePath, targetPath, backupPath, fence }))
+        );
+
+        expect(error).toBe('lock lost');
+        expect(checks).toBe(2);
+        expect(yield* fs.readFileString(targetPath)).toBe('successor');
+        expect(yield* fs.readFileString(backupPath)).toBe('old binary');
       })
     );
 

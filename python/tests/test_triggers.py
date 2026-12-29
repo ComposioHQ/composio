@@ -2269,6 +2269,30 @@ class TestSubscriptionBuilderConnectTimeout:
 
         pusher.disconnect.assert_called_once()
 
+    @pytest.mark.parametrize("jump", [-60.0, 60.0])
+    def test_connect_timeout_ignores_a_system_clock_jump(self, monkeypatch, jump):
+        clock = {"now": 0.0, "wall_offset": 0.0}
+
+        def sleep(seconds):
+            clock["now"] += seconds
+            clock["wall_offset"] = jump
+
+        monkeypatch.setattr(time, "monotonic", lambda: clock["now"])
+        monkeypatch.setattr(time, "time", lambda: clock["now"] + clock["wall_offset"])
+        monkeypatch.setattr(time, "sleep", sleep)
+        pusher = Mock()
+        builder = self._make_builder(pusher)
+
+        with (
+            patch.object(
+                _SubcriptionBuilder, "_get_pusher_instance", return_value=pusher
+            ),
+            pytest.raises(ComposioSDKTimeoutError),
+        ):
+            builder.connect(timeout=3.0)
+
+        assert clock["now"] == 3.0
+
     def test_connect_returns_subscription_without_disconnecting(self):
         """On success, the pusher stays connected and is attached to the sub."""
         pusher = Mock()

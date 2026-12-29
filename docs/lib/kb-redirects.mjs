@@ -7,13 +7,13 @@
 /** KB guide slug -> closest maintained page. */
 export const KB_GUIDE_REDIRECTS = {
   'consumer-project-boundaries-and-auth-selection': '/docs/consumer-agents',
-  'dashboard-account-deletion': '/docs/security/data-retention',
+  'dashboard-account-deletion': '/docs/organization',
   'dashboard-auth-configs-navigation': '/docs/auth-configuration/custom-auth-configs',
   'dashboard-for-you-navigation': '/docs/consumer-agents',
   'dashboard-log-storage': '/docs/security/data-retention',
-  'dashboard-login-restrictions': '/docs/security/overview',
+  'dashboard-login-restrictions': '/docs/organization',
   'dashboard-navigation-overview': '/docs/how-composio-works',
-  'dashboard-org-members': '/docs/security/overview',
+  'dashboard-org-members': '/docs/organization',
   'dashboard-project-settings-navigation': '/docs/how-composio-works',
   'dashboard-tool-trigger-logs-navigation': '/docs/setting-up-triggers/troubleshooting',
   faqs: '/docs',

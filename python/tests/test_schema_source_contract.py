@@ -365,7 +365,7 @@ def test_productive_reference_recursion_and_unused_cycles_remain_supported():
     adapter.validate_python({"child": {"child": {}}})
 
 
-def test_strict_null_omission_chooses_applicable_union_branch():
+def test_null_omission_does_not_guess_between_object_branches():
     from composio.utils.strict_schema import omit_null_tool_arguments
 
     schema = {
@@ -392,12 +392,9 @@ def test_strict_null_omission_chooses_applicable_union_branch():
             }
         }
     }
-    assert omit_null_tool_arguments(
-        {"payload": {"kind": "b", "value": None}}, schema
-    ) == {"payload": {"kind": "b", "value": None}}
-    assert omit_null_tool_arguments(
-        {"payload": {"kind": "a", "value": None}}, schema
-    ) == {"payload": {"kind": "a"}}
+    for kind in ("a", "b"):
+        arguments = {"payload": {"kind": kind, "value": None}}
+        assert omit_null_tool_arguments(arguments, schema) == arguments
 
 
 def test_strict_null_omission_conjoins_allof_property_assertions():

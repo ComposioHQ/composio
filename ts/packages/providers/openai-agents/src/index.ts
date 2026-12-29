@@ -14,15 +14,16 @@ import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
  */
 import {
   BaseAgenticProvider,
-  Tool as ComposioTool,
-  ExecuteToolFn,
-  McpUrlResponse,
-  McpServerGetResponse,
+  type Tool as ComposioTool,
+  type ExecuteToolFn,
+  type McpUrlResponse,
+  type McpServerGetResponse,
   normalizeToolArguments,
   deduplicateJsonSchemaRequiredArrays,
   logger,
   omitNullToolArguments,
   toStrictJsonSchema,
+  type StrictJsonSchemaResult,
 } from '@composio/core';
 import type { Tool as OpenAIAgentTool } from '@openai/agents';
 import { tool as createOpenAIAgentTool } from '@openai/agents';
@@ -157,7 +158,7 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
     // depth: all properties required, closed objects, optional properties
     // widened to accept null instead of being dropped. Tools whose schema
     // strict mode cannot express are registered without strict mode.
-    const execute = async (params: unknown, strictSource?: Record<string, unknown>) => {
+    const execute = async (params: unknown, strict?: StrictJsonSchemaResult) => {
       // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
       const normalized = normalizeToolArguments(params, composioTool.slug);
 
@@ -166,7 +167,7 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
       return await executeTool(
         composioTool.slug,
         await validator.parseAsync(
-          strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+          strict ? omitNullToolArguments(normalized, strict.source, strict.plan) : normalized
         )
       );
     };
@@ -182,7 +183,7 @@ export class OpenAIAgentsProvider extends BaseAgenticProvider<
           description: composioTool.description ?? '',
           parameters: strict.schema,
           strict: false,
-          execute: params => execute(params, strict.source),
+          execute: params => execute(params, strict),
         });
 
         tool.strict = true;

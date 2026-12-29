@@ -54,4 +54,4 @@ Google GenAI filters callable arguments through the Python signature before invo
 
 ## Choosing a Google provider
 
-This package uses `google-genai` (`from google import genai`). [`composio-google`](../google) uses `vertexai.generative_models` and is deprecated; it will be removed on or after December 8, 2026. `google-genai` also works with Vertex AI (`genai.Client(vertexai=True, project=..., location=...)`), so use this package for new projects. See the [migration guide](https://github.com/ComposioHQ/composio/issues/5642). [`composio-google-adk`](../google_adk) integrates with Google ADK agents.
+This package uses `google-genai` (`from google import genai`). It also works with Vertex AI (`genai.Client(vertexai=True, project=..., location=...)`), so it replaces `composio-google`, whose last release is 0.36.0. To migrate, swap `GoogleProvider` for `GeminiProvider` and use the loop in the [Quickstart](#quickstart). [`composio-google-adk`](../google_adk) integrates with Google ADK agents.

@@ -100,6 +100,20 @@ export const RUN_STAGED_ARGUMENTS_FILE = 'arguments.json';
 export const POSTHOG_ENABLED: boolean = false;
 
 /**
+ * The first stable CLI release that must carry a signed manifest. Once set, `composio upgrade`
+ * and companion repair refuse a release at or above it that has no manifest, and refuse a
+ * "latest" answer older than it. Unset while unsigned releases are still current.
+ */
+export const CLI_SIGNING_FLOOR: string | undefined = undefined;
+
+/**
+ * The first stable CLI release that updates itself in the background. `composio upgrade` warns
+ * when it installs an older one, which stays installed until the user upgrades by hand. Unset
+ * until that release is published.
+ */
+export const CLI_FIRST_AUTO_UPDATE_RELEASE: string | undefined = undefined;
+
+/**
  * PostHog capture endpoint for CLI telemetry.
  */
 export const COMPOSIO_POSTHOG_INGEST_URL = 'https://us.i.posthog.com/i/v0/e/';

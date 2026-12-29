@@ -46,6 +46,7 @@ type SharedSidebarItem = Extract<ProductSidebarItem, { type: 'page' | 'folder' }
 
 const SHARED_SIDEBAR_ITEMS: readonly SharedSidebarItem[] = [
   { type: 'page', url: '/docs/using-composio-skill' },
+  { type: 'page', url: '/docs/organization' },
 ];
 
 const SHARED_ROUTE_PREFIXES = SHARED_SIDEBAR_ITEMS.map(item =>

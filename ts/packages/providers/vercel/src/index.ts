@@ -14,12 +14,13 @@ import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
  */
 import {
   BaseAgenticProvider,
-  Tool,
-  ExecuteToolFn,
-  McpUrlResponse,
-  McpServerGetResponse,
+  type Tool,
+  type ExecuteToolFn,
+  type McpUrlResponse,
+  type McpServerGetResponse,
   deduplicateJsonSchemaRequiredArrays,
   toStrictJsonSchema,
+  type StrictJsonSchemaResult,
   logger,
   normalizeToolArguments,
   omitNullToolArguments,
@@ -147,7 +148,7 @@ export class VercelProvider extends BaseAgenticProvider<
     );
     // Under strict mode optional parameters are emitted as required-nullable,
     // so a `null` the tool's own schema does not accept means "omitted".
-    let strictSource: Record<string, unknown> | undefined;
+    let projection: StrictJsonSchemaResult | undefined;
 
     if (this.strict && inputParams) {
       // Structured outputs enforce their contract at every depth: all
@@ -175,7 +176,7 @@ export class VercelProvider extends BaseAgenticProvider<
         }
 
         parameters = strict.schema;
-        strictSource = strict.source;
+        projection = strict;
       }
     }
 
@@ -195,7 +196,9 @@ export class VercelProvider extends BaseAgenticProvider<
         return await executeTool(
           composioTool.slug,
           await sourceValidator.parseAsync(
-            strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+            projection
+              ? omitNullToolArguments(normalized, projection.source, projection.plan)
+              : normalized
           )
         );
       },

@@ -35,7 +35,6 @@ PROVIDERS = {
     "crewai": ("composio_crewai", "CrewAIProvider"),
     "autogen": ("composio_autogen", "AutogenProvider"),
     "gemini": ("composio_gemini", "GeminiProvider"),
-    "google": ("composio_google", "GoogleProvider"),
     "google_adk": ("composio_google_adk", "GoogleAdkProvider"),
     "langchain": ("composio_langchain", "LangchainProvider"),
     "langgraph": ("composio_langgraph", "LanggraphProvider"),
@@ -46,7 +45,6 @@ DECLARATION_ONLY = {
     "openai",
     "openai_responses",
     "anthropic",
-    "google",
 }
 EXPECTED = set(os.environ.get("COMPOSIO_EXPECTED_PROVIDERS", "").split())
 SELECTED = set(os.environ.get("COMPOSIO_SCHEMA_PROVIDERS", "").split())
@@ -98,8 +96,6 @@ def _declaration(name, wrapped):
         return wrapped["input_schema"]
     if name == "claude_agent_sdk":
         return wrapped.input_schema
-    if name == "google":
-        return wrapped.to_dict()["parameters_json_schema"]
     if name == "google_adk":
         return wrapped._get_declaration().parameters_json_schema
     if name == "autogen":

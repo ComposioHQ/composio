@@ -405,7 +405,7 @@ bun run lint:links
 ## Release Process
 
 SDKs ship on three channels: `latest`, `beta` and `canary`. Every merge to `next` that changes SDK code publishes a canary, so `npm i @composio/core@canary`, or `pip install composio==X.Y.Z.devN` pinned to the newest `.devN`, gets the merged code before the next release. Any active ComposioHQ member can request a stable or beta SDK release through the SDK release issue form. Repository writers can also run **SDK release** on `next`. A repository writer other than the PR author approves the final release PR, a person merges it, and automation publishes the candidates the PR built and checked. The requester may approve only with repository `admin` permission, checked at release time.
-Anyone with write access to this repository can authorize a stable CLI release on demand by running **Build CLI Binaries** with `action=promote-stable` on a tested beta tag. The dispatch is the authorization. See [Release CLI binaries](ts/docs/internal/release.md#release-cli-binaries) for the command and changelog steps.
+Anyone with write access to this repository can request a stable CLI release on demand by running **Build CLI Binaries** from `next` with `action=promote-stable` and a tested beta tag. A reviewer of the `cli-release-stable` environment approves the run before it signs and publishes. See [Release CLI binaries](ts/docs/internal/release.md#release-cli-binaries) for the command and changelog steps.
 
 - TypeScript and Python SDKs, and the CLI: [`ts/docs/internal/release.md`](ts/docs/internal/release.md)
 - Python packages: [`python/docs/release.md`](python/docs/release.md)
