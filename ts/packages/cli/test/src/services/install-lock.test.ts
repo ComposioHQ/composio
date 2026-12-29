@@ -1,6 +1,6 @@
 import * as BunServices from '@effect/platform-bun/BunServices';
 import { describe, expect, it } from '@voila.dev/effect-bun-test';
-import { Clock, Effect, Exit, Fiber, FileSystem, Layer, Path, Scope } from 'effect';
+import { Clock, Deferred, Effect, Exit, Fiber, FileSystem, Layer, Path, Scope } from 'effect';
 import * as TestClock from 'effect/testing/TestClock';
 import {
   acquireInstallLock,
@@ -9,7 +9,6 @@ import {
   INSTALL_LOCK_OWNER_FILE,
   InstallLockError,
   InstallLockHeld,
-  InstallLockLost,
   SWAP_JOURNAL_FILENAME,
   type SwapJournal,
 } from 'src/services/install-lock';
@@ -105,17 +104,38 @@ describe('acquireInstallLock', () => {
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 
-  it.live('fails the fence of a holder whose lock was broken while it slept', () =>
+  it.live('keeps a paused writer in control after the stale threshold', () =>
     Effect.gen(function* () {
-      const { installDir, age } = yield* setUp;
-      const sleeper = yield* acquireInstallLock(installDir);
+      const { installDir, age, ownerToken } = yield* setUp;
+      const writer = yield* acquireInstallLock(installDir);
 
-      yield* sleeper.fence;
+      yield* writer.fence;
       yield* age(3 * 60_000);
-      const next = yield* acquireInstallLock(installDir);
+      const contender = yield* Effect.exit(acquireInstallLock(installDir));
 
-      expect(yield* Effect.flip(sleeper.fence)).toBeInstanceOf(InstallLockLost);
-      yield* next.fence;
+      expect(Exit.isFailure(contender)).toBe(true);
+      expect(yield* ownerToken).toBe(writer.token);
+      yield* writer.fence;
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
+  it.live('interrupts a waiting writer without releasing the holder', () =>
+    Effect.gen(function* () {
+      const { installDir, lockedBySomeoneElse, ownerToken } = yield* setUp;
+      const waiting = yield* Deferred.make<void>();
+
+      yield* lockedBySomeoneElse();
+      const waiter = yield* Effect.forkChild(
+        Effect.scoped(
+          acquireInstallLock(installDir, {
+            wait: { onWait: () => Deferred.succeed(waiting, undefined).pipe(Effect.asVoid) },
+          })
+        )
+      );
+
+      yield* Deferred.await(waiting);
+      yield* Fiber.interrupt(waiter);
+      expect(yield* ownerToken).toBe('theirs');
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 
