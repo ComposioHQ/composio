@@ -290,6 +290,9 @@ overrides:
   # temporary: GHSA-g3hv-75wg-m249 is fixed only on the 11.x line.
   # Scope the override to TypeDoc's dependency.
   'typedoc>minimatch': 11.0.3
+  # GHSA-42h4-gpjh-8xhf and GHSA-67qx-9g9r-35qr have no 3.x fix. Drop when
+  # LlamaIndex's html-to-text resolves a parser that accepts patched domutils.
+  'htmlparser2@8>domutils': 4.1.2
 
 auditConfig:
   ignoreGhsas:
