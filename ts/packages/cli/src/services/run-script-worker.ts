@@ -43,7 +43,6 @@ export const runScriptFromArgv = async (argv: ReadonlyArray<string>) => {
     mode === 'file'
       ? Bun.resolveSync(target, process.cwd())
       : `${process.cwd()}${process.platform === 'win32' ? '\\' : '/'}[eval]`;
-
   // The script sees the arguments `bun` would give it, not the worker's own.
   const visibleArgv = [process.execPath, ...(mode === 'file' ? [entrypoint] : []), ...scriptArgs];
 
