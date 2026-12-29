@@ -9,6 +9,21 @@ Measurements of the standalone `composio` executable, newest first. All sizes ar
 - `Bun.build` takes the same modes as `compile: { outfile, target, trim, aot, aotExplain: 'trim' }`; the trim report arrives in `result.logs`.
 - Perry, an unsigned third-party compiler, so only in a disposable VM or container: `gh release download v0.5.1665 -R PerryTS/perry -p 'perry-macos-aarch64.tar.gz*'`. `shasum -a 256 -c` against the release's own checksum file catches a corrupt download, not a tampered release. Compile the fully minified release bundle (`perry compile <bundle.js> --platform bun`).
 
+## 2026-12-19 — Bun 1.5.0 makes the executable about 40–60% bigger
+
+Same code and release flags, stable Bun `1.4.5+a7733435c` → `1.5.0+9749a871a`, `size:report --all`. The CLI's own code does not change (5.4 MiB on every target); the Bun floor does.
+
+| Target          | Executable (MiB)     | Zip (MiB)          | .tar.xz (MiB)      |
+| --------------- | -------------------- | ------------------ | ------------------ |
+| darwin-aarch64  | 90.5 → 138.5 (+53%)  | 42.2 → 69.2 (+64%) | 27.2 → 44.7 (+64%) |
+| darwin-x64      | 99.1 → 149.1 (+50%)  | 45.2 → 73.0 (+62%) | 32.2 → 52.5 (+63%) |
+| linux-x64       | 109.6 → 159.1 (+45%) | 52.7 → 79.8 (+52%) | 38.8 → 58.5 (+51%) |
+| linux-aarch64   | 109.6 → 143.3 (+31%) | 52.5 → 76.4 (+46%) | 35.9 → 52.1 (+45%) |
+| windows-x64     | 115.4 → 160.4 (+39%) | 55.6 → 81.6 (+47%) | 41.2 → 59.9 (+45%) |
+| windows-aarch64 | 101.0 → 147.6 (+46%) | 50.5 → 77.7 (+54%) | 35.4 → 53.0 (+50%) |
+
+On darwin-arm64, adding `--trim` with 1.5.0 gives a 73.7 MiB executable (33.9 MiB zip, 21.6 MiB .tar.xz), smaller than 1.4.5. It is not shipped: `composio run` re-executes the CLI as Bun, which `--trim` removes, and the trimmed build was only measured, not run.
+
 ## 2026-12-02 — Unix archive pilot, Bun 1.4.5
 
 The macOS ARM64 release build uses stable Bun `1.4.5+a7733435c` with `--compile --production --splitting --bytecode --format=esm --bytecode-depth=0`. The executable is 90.3 MiB. The same release tree weighs 42.1 MiB as ZIP and 27.8 MiB as tar.xz, about 34% less to download.

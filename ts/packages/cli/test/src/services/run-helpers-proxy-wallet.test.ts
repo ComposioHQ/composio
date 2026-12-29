@@ -247,7 +247,7 @@ describe('run proxy() wallet refusals', () => {
 
     assert(outcome.response instanceof Response);
     expect(outcome.response.status).toBe(402);
-    expect(outcome.response.json()).resolves.toEqual({ error: walletEnvelope });
+    await expect(outcome.response.json()).resolves.toEqual({ error: walletEnvelope });
     expect(sent).toHaveLength(2);
   });
 

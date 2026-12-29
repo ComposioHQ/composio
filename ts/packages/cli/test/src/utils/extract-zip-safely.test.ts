@@ -58,7 +58,7 @@ describe('extractZipSafely', () => {
   ])('refuses %s and plants nothing', async (fixture, entryName) => {
     const dir = makeTempDir();
 
-    expect(extractZipSafely(path.join(FIXTURES_DIR, fixture), dir)).rejects.toThrow(
+    await expect(extractZipSafely(path.join(FIXTURES_DIR, fixture), dir)).rejects.toThrow(
       UnsafeZipEntryError
     );
 

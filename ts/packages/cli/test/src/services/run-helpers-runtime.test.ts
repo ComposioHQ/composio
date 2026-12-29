@@ -95,7 +95,7 @@ describe('run-helpers-runtime', () => {
     const returned = readInstalledFunction('experimental_subAgent')(...args);
 
     expect(returned).toBeInstanceOf(Promise);
-    expect(returned).rejects.toThrow(/removed/);
+    await expect(returned).rejects.toThrow(/removed/);
   });
 
   it('[Given] a malformed proxy session response [Then] it rejects the HTTP boundary payload', async () => {
@@ -126,7 +126,7 @@ describe('run-helpers-runtime', () => {
       'installRunHelpers() did not install proxy().'
     );
 
-    expect(installedGlobals.proxy('github')).rejects.toThrow(/session_id/);
+    await expect(installedGlobals.proxy('github')).rejects.toThrow(/session_id/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -244,7 +244,7 @@ describe('run-helpers-runtime', () => {
 
     expect(response.status).toBe(201);
     expect(response.ok).toBe(true);
-    expect(response.json()).resolves.toEqual({ id: 1 });
+    await expect(response.json()).resolves.toEqual({ id: 1 });
   });
 
   describe('agent session headers', () => {
@@ -458,7 +458,7 @@ describe('run-helpers-runtime', () => {
 
     const proxyFetch = await installedGlobals.proxy('github');
 
-    expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
+    await expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
       code: 'TS-SDK::BLOCKED_INTERNAL_URL',
       name: 'ComposioBlockedInternalUrlError',
     });
@@ -513,7 +513,7 @@ describe('run-helpers-runtime', () => {
 
     const proxyFetch = await installedGlobals.proxy('github');
 
-    expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
+    await expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
       code: 'TS-SDK::BLOCKED_INTERNAL_URL',
       name: 'ComposioBlockedInternalUrlError',
     });
@@ -532,8 +532,8 @@ describe('run-helpers-runtime', () => {
       username: 'nobody',
     });
 
-    expect(returned).rejects.toBeInstanceOf(Error);
-    expect(returned).rejects.toMatchObject({
+    await expect(returned).rejects.toBeInstanceOf(Error);
+    await expect(returned).rejects.toMatchObject({
       message: 'User not found',
       slug: 'HACKERNEWS_GET_USER',
       result: { successful: false, error: 'User not found' },
@@ -612,7 +612,7 @@ describe('run-helpers-runtime', () => {
 
       try {
         await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
-        expect(
+        await expect(
           readInstalledFunction('execute')('TEST_UPLOAD', { file: new File(['x'], 'x.txt') })
         ).rejects.toBeInstanceOf(Error);
         const manifestPath = fs.readFileSync(observedPath, 'utf8');
@@ -718,7 +718,7 @@ describe('run-helpers-runtime', () => {
       [String(staged.extensionless)]: { name: 'deck', mimetype: PPTX },
       [String(staged.traversal)]: { name: 'escape.pptx', mimetype: PPTX },
       [String(staged.untyped)]: { name: 'notes.txt' },
-      [String(staged.envExample)]: { name: '.env.example', mimetype: 'text/plain;charset=utf-8' },
+      [String(staged.envExample)]: { name: '.env.example', mimetype: 'text/plain' },
       [String(staged.privateKeyName)]: { name: 'id_rsa' },
       [String(staged.blob)]: {
         name: expect.stringMatching(/^file-[0-9a-f]{8}\.bin$/),
@@ -732,7 +732,7 @@ describe('run-helpers-runtime', () => {
 
     await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
 
-    expect(readInstalledFunction('search')('test')).rejects.toMatchObject({
+    await expect(readInstalledFunction('search')('test')).rejects.toMatchObject({
       message: expect.stringContaining('failed with exit code 2'),
       exitCode: 2,
       stderr: 'boom',
@@ -770,7 +770,7 @@ describe('run-helpers-runtime', () => {
       'installRunHelpers() did not install search().'
     );
 
-    expect(installedGlobals.search('test')).resolves.toMatchObject({
+    await expect(installedGlobals.search('test')).resolves.toMatchObject({
       successful: true,
       data: {
         sentinel: 'forwarded',
