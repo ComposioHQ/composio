@@ -6,7 +6,7 @@ import {
   acquireInstallLock,
   fileIdentity,
   INSTALL_LOCK_NAME,
-  INSTALL_LOCK_OWNER_FILE,
+  installLockOwnerFile,
   InstallLockError,
   InstallLockHeld,
   SWAP_JOURNAL_FILENAME,
@@ -24,28 +24,38 @@ const setUp = Effect.gen(function* () {
   const path = yield* Path.Path;
   const installDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-install-lock-' });
   const lockDir = path.join(installDir, INSTALL_LOCK_NAME);
-  const ownerFile = path.join(lockDir, INSTALL_LOCK_OWNER_FILE);
+  const ownerFile = path.join(lockDir, installLockOwnerFile('theirs'));
+  const currentOwner = Effect.gen(function* () {
+    const [name] = yield* fs.readDirectory(lockDir);
+    expect(name).toBeDefined();
+    return path.join(lockDir, name);
+  });
 
   /** Ages the owner file, as if its holder had slept that long since writing it. */
   const age = (ageMs: number) =>
     Effect.gen(function* () {
       const at = new Date((yield* Clock.currentTimeMillis) - ageMs);
 
-      yield* fs.utimes(ownerFile, at, at);
+      yield* fs.utimes(yield* currentOwner, at, at);
     });
 
   /** A lock another process took just now, or `ageMs` ago. */
-  const lockedBySomeoneElse = (ageMs?: number) =>
+  const lockedBySomeoneElse = (ageMs?: number, dead = false) =>
     Effect.gen(function* () {
       yield* fs.makeDirectory(lockDir);
-      yield* fs.writeFileString(ownerFile, 'token theirs\npid 4242\nhost elsewhere\n');
+      yield* fs.writeFileString(
+        ownerFile,
+        dead
+          ? 'token theirs\npid 2147483647\nhost test-host\n'
+          : 'token theirs\npid 4242\nhost elsewhere\n'
+      );
 
       if (ageMs !== undefined) yield* age(ageMs);
     });
 
-  const ownerToken = fs
-    .readFileString(ownerFile)
-    .pipe(Effect.map(text => /^token (\S+)$/mu.exec(text)?.[1]));
+  const ownerToken = Effect.flatMap(currentOwner, file => fs.readFileString(file)).pipe(
+    Effect.map(text => /^token (\S+)$/mu.exec(text)?.[1])
+  );
 
   return { fs, path, installDir, lockDir, ownerFile, lockedBySomeoneElse, age, ownerToken };
 });
@@ -79,11 +89,11 @@ describe('acquireInstallLock', () => {
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 
-  it.live('breaks a lock whose owner wrote it 3 minutes ago, and takes it', () =>
+  it.live('reclaims a 3-minute-old lock after the local process exits', () =>
     Effect.gen(function* () {
       const { fs, installDir, lockedBySomeoneElse, ownerToken } = yield* setUp;
 
-      yield* lockedBySomeoneElse(3 * 60_000);
+      yield* lockedBySomeoneElse(3 * 60_000, true);
       const lock = yield* acquireInstallLock(installDir);
 
       expect(yield* ownerToken).toBe(lock.token);
@@ -91,15 +101,24 @@ describe('acquireInstallLock', () => {
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 
-  it.live('respects a lock written 30 seconds ago', () =>
+  it.live('keeps a 30-second-old lock even if the local process exited', () =>
     Effect.gen(function* () {
       const { installDir, lockedBySomeoneElse, ownerToken } = yield* setUp;
 
-      yield* lockedBySomeoneElse(30_000);
+      yield* lockedBySomeoneElse(30_000, true);
       const error = yield* Effect.flip(acquireInstallLock(installDir));
 
       expect(error).toBeInstanceOf(InstallLockHeld);
-      expect(error.message).toContain('process 4242 on elsewhere');
+      expect(error.message).toContain('process 2147483647 on test-host');
+      expect(yield* ownerToken).toBe('theirs');
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
+  it.live('leaves an old lock on a different host alone', () =>
+    Effect.gen(function* () {
+      const { installDir, lockedBySomeoneElse, ownerToken } = yield* setUp;
+      yield* lockedBySomeoneElse(3 * 60_000);
+      expect(yield* Effect.flip(acquireInstallLock(installDir))).toBeInstanceOf(InstallLockHeld);
       expect(yield* ownerToken).toBe('theirs');
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
@@ -141,12 +160,12 @@ describe('acquireInstallLock', () => {
 
   it.live('leaves a lock another writer took over when the first one releases', () =>
     Effect.gen(function* () {
-      const { installDir, age, ownerToken } = yield* setUp;
+      const { fs, installDir, lockDir, ownerToken } = yield* setUp;
       const outer = yield* Scope.make();
       const next = yield* Effect.scoped(
         Effect.gen(function* () {
           yield* acquireInstallLock(installDir);
-          yield* age(3 * 60_000);
+          yield* fs.remove(lockDir, { recursive: true });
 
           // Taken in a scope that stays open after the first holder releases.
           return yield* acquireInstallLock(installDir).pipe(Scope.provide(outer));
@@ -216,44 +235,29 @@ describe('acquireInstallLock', () => {
   );
 });
 
-/**
- * The file system, except that the first rename of the lock aside first runs `beforeBreak`, as
- * another writer would that breaks the same stale lock and takes a fresh one in between.
- */
-const racingBreak = (beforeBreak: Effect.Effect<void, unknown>) =>
-  Layer.effect(
-    FileSystem.FileSystem,
-    Effect.map(FileSystem.FileSystem, fs => {
-      let raced = false;
-
-      return FileSystem.FileSystem.of({
+describe('breaking a stale lock', () => {
+  it.live('cannot unlink a successor that arrives just before stale cleanup', () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir, lockDir, ownerFile, lockedBySomeoneElse, ownerToken } =
+        yield* setUp;
+      yield* lockedBySomeoneElse(3 * 60_000, true);
+      const racingFs = FileSystem.FileSystem.of({
         ...fs,
-        rename: (oldPath, newPath) =>
+        remove: (target, options) =>
           Effect.gen(function* () {
-            if (!raced && newPath.includes(`${INSTALL_LOCK_NAME}.stale-`)) {
-              raced = true;
-              yield* Effect.orDie(beforeBreak);
+            if (target === ownerFile) {
+              yield* fs.remove(lockDir, { recursive: true });
+              yield* fs.makeDirectory(lockDir);
+              yield* fs.writeFileString(
+                path.join(lockDir, installLockOwnerFile('fresh')),
+                'token fresh\npid 5151\nhost elsewhere\n'
+              );
             }
-
-            return yield* fs.rename(oldPath, newPath);
+            return yield* fs.remove(target, options);
           }),
       });
-    })
-  ).pipe(Layer.provide(BunServices.layer));
-
-describe('breaking a stale lock', () => {
-  it.live('gives back a fresh lock another writer took between the check and the rename', () =>
-    Effect.gen(function* () {
-      const { fs, installDir, lockDir, ownerFile, lockedBySomeoneElse, ownerToken } = yield* setUp;
-      const takeFreshLock = Effect.gen(function* () {
-        yield* fs.remove(lockDir, { recursive: true });
-        yield* fs.makeDirectory(lockDir);
-        yield* fs.writeFileString(ownerFile, 'token fresh\npid 5151\nhost elsewhere\n');
-      });
-
-      yield* lockedBySomeoneElse(3 * 60_000);
       const error = yield* Effect.flip(
-        acquireInstallLock(installDir).pipe(Effect.provide(racingBreak(takeFreshLock)))
+        acquireInstallLock(installDir).pipe(Effect.provideService(FileSystem.FileSystem, racingFs))
       );
 
       expect(error).toBeInstanceOf(InstallLockHeld);
@@ -375,6 +379,34 @@ describe('a swap journal left in the install', () => {
     }).pipe(Effect.scoped, Effect.provide(TestServices))
   );
 
+  it.live('recovers the Windows installer backup before a sweep can delete it', () =>
+    Effect.gen(function* () {
+      const { fs, path, installDir } = yield* setUp;
+      const folder = path.join(installDir, '.composio-upgrade-ABC123');
+      const executableAside = 'composio.exe.old-1767225600000-abcdef12';
+
+      yield* fs.makeDirectory(folder);
+      yield* fs.writeFileString(path.join(installDir, executableAside), 'previous executable');
+      yield* fs.writeFileString(
+        path.join(folder, SWAP_JOURNAL_FILENAME),
+        JSON.stringify({
+          token: 'install-ps1-123',
+          executable: 'composio.exe',
+          executableBefore: null,
+          executableAside,
+          entries: [],
+        } satisfies SwapJournal)
+      );
+
+      yield* Effect.scoped(acquireInstallLock(installDir));
+
+      expect(yield* fs.readFileString(path.join(installDir, 'composio.exe'))).toBe(
+        'previous executable'
+      );
+      expect(yield* fs.readDirectory(installDir)).toEqual(['composio.exe']);
+    }).pipe(Effect.scoped, Effect.provide(TestServices))
+  );
+
   it.live('touches nothing outside the install directory', () =>
     Effect.gen(function* () {
       const { fs, path, installDir, folder } = yield* leftSwap();
@@ -433,28 +465,31 @@ describe('a swap journal left in the install', () => {
   it.live('stops putting files back once another writer takes the lock over', () =>
     Effect.gen(function* () {
       const { fs, path, installDir, folder, read } = yield* leftSwap();
-      const ownerFile = path.join(installDir, INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE);
-      // Staging a backup is where this writer sleeps long enough to lose the lock.
+      const lockDir = path.join(installDir, INSTALL_LOCK_NAME);
+      const ownerFile = path.join(lockDir, installLockOwnerFile('fresh'));
+      // Simulate lock replacement while this writer stages a backup.
       const takenOverWhileStaging = Layer.effect(
         FileSystem.FileSystem,
         Effect.map(FileSystem.FileSystem, inner =>
           FileSystem.FileSystem.of({
             ...inner,
             copyFile: (from, to) =>
-              inner
-                .copyFile(from, to)
-                .pipe(
-                  Effect.tap(() =>
-                    to.includes('.composio-atomic-replace-')
-                      ? Effect.orDie(
-                          inner.writeFileString(
+              inner.copyFile(from, to).pipe(
+                Effect.tap(() =>
+                  to.includes('.composio-atomic-replace-')
+                    ? Effect.orDie(
+                        Effect.gen(function* () {
+                          yield* inner.remove(lockDir, { recursive: true });
+                          yield* inner.makeDirectory(lockDir);
+                          yield* inner.writeFileString(
                             ownerFile,
                             'token fresh\npid 5151\nhost elsewhere\n'
-                          )
-                        )
-                      : Effect.void
-                  )
-                ),
+                          );
+                        })
+                      )
+                    : Effect.void
+                )
+              ),
           })
         )
       ).pipe(Layer.provide(BunServices.layer));

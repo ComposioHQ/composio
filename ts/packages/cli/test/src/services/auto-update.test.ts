@@ -34,7 +34,7 @@ import { CandidateChoice, type FailedAttempt } from 'src/services/auto-update-ca
 import { readOutcome } from 'src/services/auto-update-outcome';
 import {
   INSTALL_LOCK_NAME,
-  INSTALL_LOCK_OWNER_FILE,
+  installLockOwnerFile,
   InstallLockHeld,
 } from 'src/services/install-lock';
 
@@ -546,7 +546,7 @@ describe('runAutoUpdate', () => {
       const holdLockBriefly = Effect.gen(function* () {
         yield* install.fs.makeDirectory(lock);
         yield* install.fs.writeFileString(
-          install.path.join(lock, INSTALL_LOCK_OWNER_FILE),
+          install.path.join(lock, installLockOwnerFile('theirs')),
           'token theirs\npid 4242\nhost elsewhere\n'
         );
         yield* Effect.forkDetach(

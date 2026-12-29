@@ -35,6 +35,7 @@ import {
   clearSkipThrough,
   raiseSkipThrough,
   resumeUpdatePolicy,
+  UPDATE_POLICY_FILENAME,
   writeUpdatePolicy,
 } from './auto-update';
 import {
@@ -952,6 +953,7 @@ const replaceBinary = (
   targetPath: string,
   options: {
     releaseTag?: string;
+    pin: boolean;
     currentVersion: Option.Option<string>;
     /** The install lock this swap runs under, checked before every rename. */
     lock: InstallLock;
@@ -1100,6 +1102,18 @@ const replaceBinary = (
         );
       }
 
+      // Recovery keeps every journaled change once the new executable is in place.
+      if (options.pin) {
+        yield* fence;
+        yield* journal.save(path.join(targetDirectory, UPDATE_POLICY_FILENAME));
+        yield* fence;
+        yield* provideFsAndPath(ctx, writeUpdatePolicy(targetDirectory, 'pinned')).pipe(
+          Effect.mapError(
+            cause => new UpgradeBinaryError({ cause, message: `Could not pin ${releaseTag}` })
+          )
+        );
+      }
+
       // A name of its own: one still locked from an earlier upgrade can't block this one.
       const backupPath =
         ctx.platform === 'win32'
@@ -1128,6 +1142,7 @@ const replaceBinary = (
 
     const legacyLocalToolsPath = path.join(targetDirectory, LEGACY_LOCAL_TOOLS_DIRNAME);
 
+    yield* fence;
     yield* fs
       .remove(legacyLocalToolsPath, { recursive: true, force: true })
       .pipe(
@@ -1161,19 +1176,6 @@ const installedExecutableVersion = (ctx: UpgradeBinaryContext, execPath: string)
   );
 
 /**
- * Records `--pin` under the swap's own lock, before it is released, so no background update can
- * replace the release between the swap and the pin.
- */
-const recordPin = (ctx: UpgradeBinaryContext, lock: InstallLock) =>
-  lock.fence.pipe(
-    Effect.andThen(provideFsAndPath(ctx, writeUpdatePolicy(lock.installDir, 'pinned'))),
-    Effect.as(true),
-    Effect.catch(cause =>
-      Effect.as(Effect.logDebug(`Could not record the pin: ${String(cause)}`), false)
-    )
-  );
-
-/**
  * Records a plain `composio upgrade`: it lifts a pin and forgets the versions a go-back skipped.
  * Run under the swap's own lock, so a version another command chose meanwhile comes after it.
  */
@@ -1190,17 +1192,6 @@ const resumeAutoUpdates = (ctx: UpgradeBinaryContext, lock: InstallLock) =>
       Effect.as(Effect.logDebug(`Could not resume automatic updates: ${String(cause)}`), false)
     )
   );
-
-const reportPinned = (tag: string, recorded: boolean) =>
-  Effect.gen(function* () {
-    const ui = yield* TerminalUI;
-
-    yield* recorded
-      ? ui.log.info(
-          `Pinned to ${tag}. Run \`composio upgrade\` without a version to resume automatic updates.`
-        )
-      : ui.log.warn(`Could not pin ${tag}. Set COMPOSIO_NO_AUTO_UPDATE=1 to keep this release.`);
-  });
 
 interface CandidateInput {
   readonly skipThrough: Option.Option<string>;
@@ -1301,6 +1292,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
     const currentPath = yield* getCurrentExecutablePath();
     const prerelease = options.prerelease ?? false;
     const explicitTag = options.tag;
+    const pinning = attended && explicitTag !== undefined && options.pin === true;
     const installDir = ctx.path.dirname(currentPath);
     const currentReleaseIdentifier = yield* resolveCurrentReleaseIdentifier(ctx, currentPath);
     const currentVersion = yield* provideFsAndPath(
@@ -1322,6 +1314,7 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
 
           yield* replaceBinary(ctx, upgradeTarget, currentPath, {
             releaseTag: explicitTag,
+            pin: pinning,
             currentVersion,
             lock,
           });
@@ -1335,11 +1328,9 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
       fetch: fetchSignedFileWith(ctx.httpClient),
       installDir,
     });
-    const pinning = attended && explicitTag !== undefined && options.pin === true;
     // An automatic update, a named version and `--beta` leave the policy as it was.
     const resuming = attended && explicitTag === undefined && !prerelease;
 
-    let pinRecorded = false;
     // Whether the lock that checked for, or made, the swap also resumed automatic updates.
     let resumed = Option.none<boolean>();
     const didUpgrade = yield* ui.useMakeSpinner('Checking for updates...', spinner =>
@@ -1488,18 +1479,15 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
               );
             }
 
-            // The policy is written under the swap's lock and in its uninterruptible step: an
-            // interruption can't keep the release without its policy, and a version another
-            // command chooses meanwhile waits for both.
+            // A plain upgrade resumes updates under the same lock as the swap.
             yield* Effect.uninterruptible(
               Effect.gen(function* () {
                 yield* replaceBinary(ctx, extractedBinary.binaryPath, currentPath, {
                   releaseTag: release.tag_name,
+                  pin: pinning,
                   currentVersion: left,
                   lock,
                 });
-
-                if (pinning) pinRecorded = yield* recordPin(ctx, lock);
 
                 if (resuming) resumed = Option.some(yield* resumeAutoUpdates(ctx, lock));
               })
@@ -1524,7 +1512,9 @@ const upgrade = (ctx: UpgradeBinaryContext, options: UpgradeOptions = {}) =>
     );
 
     if (pinning) {
-      yield* reportPinned(explicitTag, pinRecorded);
+      yield* ui.log.info(
+        `Pinned to ${explicitTag}. Run \`composio upgrade\` without a version to resume automatic updates.`
+      );
     } else if (resuming) {
       // Already the latest release, so no swap took the lock.
       const lifted = yield* Option.match(resumed, {

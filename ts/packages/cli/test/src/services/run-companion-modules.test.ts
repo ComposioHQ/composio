@@ -9,7 +9,7 @@ import * as BunPath from '@effect/platform-bun/BunPath';
 import { afterEach, describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Fiber, FileSystem, Layer } from 'effect';
 import * as TestClock from 'effect/testing/TestClock';
-import { INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE } from 'src/services/install-lock';
+import { INSTALL_LOCK_NAME, installLockOwnerFile } from 'src/services/install-lock';
 import { ReleaseKeys } from 'src/services/release-signature';
 import { SignedReleaseVerifiers } from 'src/services/signed-release';
 import { makeTestKey, manifestText, type TestSigningKey } from 'test/__utils__/release-signing';
@@ -812,7 +812,7 @@ describe('run companion repair and the installed version', () => {
         mockArchiveContents();
         fs.mkdirSync(lockDirectory);
         fs.writeFileSync(
-          path.join(lockDirectory, INSTALL_LOCK_OWNER_FILE),
+          path.join(lockDirectory, installLockOwnerFile('theirs')),
           'token theirs\npid 4242\nhost elsewhere\n'
         );
 
@@ -851,26 +851,27 @@ describe('run companion repair and the installed version', () => {
         const ownerFile = path.join(
           install.installDirectory,
           INSTALL_LOCK_NAME,
-          INSTALL_LOCK_OWNER_FILE
+          installLockOwnerFile('theirs')
         );
-        // Staging the first support file is where repair sleeps long enough to lose the lock.
+        // Simulate lock replacement while repair stages the first support file.
         const takenOverWhileStaging = Layer.effect(
           FileSystem.FileSystem,
           Effect.map(FileSystem.FileSystem, inner =>
             FileSystem.FileSystem.of({
               ...inner,
               copyFile: (from, to) =>
-                inner
-                  .copyFile(from, to)
-                  .pipe(
-                    Effect.tap(() =>
-                      to.includes('.composio-atomic-replace-')
-                        ? Effect.sync(() =>
-                            fs.writeFileSync(ownerFile, 'token theirs\npid 4242\nhost elsewhere\n')
-                          )
-                        : Effect.void
-                    )
-                  ),
+                inner.copyFile(from, to).pipe(
+                  Effect.tap(() =>
+                    to.includes('.composio-atomic-replace-')
+                      ? Effect.sync(() => {
+                          const dir = path.dirname(ownerFile);
+                          fs.rmSync(dir, { recursive: true });
+                          fs.mkdirSync(dir);
+                          fs.writeFileSync(ownerFile, 'token theirs\npid 4242\nhost elsewhere\n');
+                        })
+                      : Effect.void
+                  )
+                ),
             })
           )
         ).pipe(Layer.provide(BunServices.layer));
@@ -885,7 +886,7 @@ describe('run companion repair and the installed version', () => {
 
           expect(error.message).toContain('Another Composio CLI update took over');
           expect(listFilesRecursively(install.installDirectory)).toEqual([
-            `${INSTALL_LOCK_NAME}/${INSTALL_LOCK_OWNER_FILE}`,
+            `${INSTALL_LOCK_NAME}/${installLockOwnerFile('theirs')}`,
             'composio',
             RUN_COMPANION_RELEASE_TAG_FILENAME,
           ]);

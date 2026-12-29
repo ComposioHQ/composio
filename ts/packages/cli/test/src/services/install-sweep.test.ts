@@ -4,7 +4,7 @@ import { Clock, Effect, FileSystem, Layer, Path, PlatformError } from 'effect';
 import {
   acquireInstallLock,
   INSTALL_LOCK_NAME,
-  INSTALL_LOCK_OWNER_FILE,
+  installLockOwnerFile,
   SWAP_JOURNAL_FILENAME,
   type InstallLock,
   type SwapJournal,
@@ -267,9 +267,9 @@ describe('sweepInstall', () => {
         path.join(install.install, RELEASE_MANIFEST_FILENAME),
         JSON.stringify({ schemaVersion: 1, minimumUpgradeFrom: '0.1.26', companions: [] })
       );
-      yield* install.sweepAfter(() =>
+      yield* install.sweepAfter(lock =>
         fs.writeFileString(
-          path.join(install.install, INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE),
+          path.join(install.install, INSTALL_LOCK_NAME, installLockOwnerFile(lock.token)),
           'token theirs\npid 4242\nhost elsewhere\n'
         )
       );

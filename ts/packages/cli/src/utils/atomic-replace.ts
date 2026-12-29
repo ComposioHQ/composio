@@ -16,13 +16,7 @@ type AtomicReplaceFileOptions<E> = {
    * The install sweep deletes it once the process using it has exited.
    */
   readonly backupPath?: string;
-  /**
-   * Checked once the copy is staged, right before the first rename that touches `targetPath`
-   * (with `backupPath`, the rename aside, which the rename into place follows at once). When it
-   * fails, nothing is renamed and the replacement fails with its error. A writer paused between
-   * this check and the rename can still rename after the check would have failed: only a lock
-   * heartbeat could close that.
-   */
+  /** Checked before each rename, including retries and rollback. */
   readonly fence?: Effect.Effect<void, E>;
 };
 
@@ -67,31 +61,34 @@ export const atomicReplaceFile = <E = never>({
       };
     }).pipe(Effect.mapError(replaceFailed));
 
-    yield* fence;
+    const publish = fs.rename(stagedPath, targetPath).pipe(Effect.mapError(replaceFailed));
 
-    if (backupPath === undefined || !setAside) {
-      return yield* fs.rename(stagedPath, targetPath).pipe(Effect.mapError(replaceFailed));
-    }
+    if (backupPath === undefined || !setAside) return yield* Effect.andThen(fence, publish);
 
-    // A loaded Windows executable cannot be overwritten, but it can be renamed. Its old image
-    // stays under `backupPath` until the process using it has exited.
+    // Windows can briefly lock an executable after an upgrade. Check ownership on each retry.
+    const moveAside = Effect.andThen(
+      fence,
+      fs.rename(targetPath, backupPath).pipe(Effect.mapError(replaceFailed))
+    ).pipe(
+      Effect.retry({
+        times: 10,
+        schedule: Schedule.spaced('200 millis'),
+        while: error =>
+          error instanceof AtomicReplaceError &&
+          Predicate.hasProperty(error.cause, 'reason') &&
+          Predicate.isTagged(error.cause.reason, 'Busy'),
+      })
+    );
+
+    const restore = Effect.andThen(
+      fence,
+      fs.rename(backupPath, targetPath).pipe(Effect.mapError(replaceFailed))
+    );
+
     yield* Effect.uninterruptible(
-      fs.rename(targetPath, backupPath).pipe(
-        // Windows can briefly lock the new executable after a preceding upgrade.
-        Effect.retry({
-          times: 10,
-          schedule: Schedule.spaced('200 millis'),
-          while: error => Predicate.isTagged(error.reason, 'Busy'),
-        }),
-        Effect.andThen(
-          fs
-            .rename(stagedPath, targetPath)
-            .pipe(
-              Effect.catch(cause =>
-                fs.rename(backupPath, targetPath).pipe(Effect.andThen(Effect.fail(cause)))
-              )
-            )
-        )
+      moveAside.pipe(
+        Effect.andThen(fence),
+        Effect.andThen(publish.pipe(Effect.tapError(() => restore)))
       )
-    ).pipe(Effect.mapError(replaceFailed));
+    );
   });

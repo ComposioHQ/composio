@@ -11,7 +11,7 @@ import {
   type UpdateOutcome,
   writeOutcome,
 } from 'src/services/auto-update-outcome';
-import { INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE } from 'src/services/install-lock';
+import { INSTALL_LOCK_NAME, installLockOwnerFile } from 'src/services/install-lock';
 import { getTerminalCapabilities, type TerminalUI } from 'src/services/terminal-ui';
 
 const SUCCESS: UpdateOutcome = {
@@ -123,7 +123,7 @@ describe('showOutcomeNotice', () => {
 
       yield* fs.makeDirectory(lock);
       yield* fs.writeFileString(
-        path.join(lock, INSTALL_LOCK_OWNER_FILE),
+        path.join(lock, installLockOwnerFile('theirs')),
         'token theirs\npid 4242\nhost elsewhere\n'
       );
       yield* showOutcomeNotice(installDir, terminal(true, stderr));

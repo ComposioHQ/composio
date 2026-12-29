@@ -29,7 +29,7 @@ stat_inode() {
 
 assert_no_residue() {
   local install_dir=$1
-  if find "$install_dir" -maxdepth 1 \( -name '.composio-install.*' -o -name '.composio-aside.*' -o -name '.composio-update.lock*' \) -print -quit | grep -q .; then
+  if [[ -n $(find "$install_dir" -maxdepth 1 \( -name '.composio-install.*' -o -name '.composio-aside.*' -o -name '.composio-update.lock*' \) -print -quit) ]]; then
     fail "installer residue remains in $install_dir"
   fi
 }
@@ -134,80 +134,96 @@ chmod +x "$bundle/composio"
 EOF
 chmod +x "$fake_bin/unzip"
 
-cat >"$fake_bin/rm" <<'EOF'
+# Inject competing writers immediately before or after a filesystem operation.
+cat >"$fake_bin/intercept" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
 
-if [[ ${TEST_FAIL_ASIDE_CLEANUP:-} == 1 ]]; then
-  for arg in "$@"; do
-    case $arg in
-    */.composio-aside.acp-adapters) exit 23 ;;
-    esac
-  done
-fi
+lock_dir=$COMPOSIO_INSTALL_DIR/.composio-update.lock
+race=${TEST_LOCK_RACE:-}
+takeover=${TEST_LOCK_TAKE_OVER:-}
 
-exec /bin/rm "$@"
-EOF
-chmod +x "$fake_bin/rm"
+replace_owner() {
+  /bin/rm -f "$lock_dir"/owner-*
+  printf 'token %s\npid %s\nhost %s\n' "$1" "$2" "$3" >"$lock_dir/owner-$1"
+}
 
-# Stands in for other writers of the install lock, at the moments the installer renames:
-# TEST_LOCK_OWNER_CAPTURE copies the owner file the installer wrote, with the installer's pid;
-# TEST_LOCK_TAKE_OVER rewrites that owner while the installer publishes; TEST_LOCK_RACE has a
-# contender take a stale lock just before the installer renames it aside ("fresh"), and a third
-# writer take the path just before the installer gives that lock back ("third").
-# TEST_LOCK_TAKE_OVER=aside has another writer take the lock over right after the installer sets an
-# install directory aside; =recreate has it take the lock over and make the directory again just
-# before the installer renames the staged one onto it.
-cat >"$fake_bin/mv" <<'EOF'
-#!/usr/bin/env bash
-set -euo pipefail
-
-lock_name=.composio-update.lock
-for arg in "$@"; do
-  case $arg in
-  */$lock_name | */$lock_name.stale-*) lock_dir=${arg%/"$lock_name"*}/$lock_name ;;
-  */.composio-install.*/*) lock_dir=${arg%/.composio-install.*}/$lock_name ;;
-  esac
-done
-
-if [[ -n ${lock_dir:-} && -f $lock_dir/owner ]]; then
+case ${0##*/} in
+mkdir)
+  if [[ $race == claim && $1 == */.composio-update.lock ]]; then
+    /bin/mkdir "$@"
+    replace_owner racer 777 racer
+  else
+    exec /bin/mkdir "$@"
+  fi
+  ;;
+rm)
+  if [[ ${TEST_FAIL_ASIDE_CLEANUP:-} == 1 && $* == */.composio-aside.acp-adapters ]]; then
+    exit 23
+  fi
+  if [[ $race == fresh && $* == */.composio-update.lock/owner-dead ]]; then
+    replace_owner racer 777 racer
+  fi
+  if [[ $takeover == journals && $* == */.composio-upgrade-AAAAAA ]]; then
+    replace_owner theirs 4242 elsewhere
+  fi
+  exec /bin/rm "$@"
+  ;;
+rmdir)
+  if [[ ($race == third || $race == release) && $1 == */.composio-update.lock ]]; then
+    replace_owner third 888 third
+  fi
+  if [[ $takeover == sidecars && $1 == */.composio-install.* ]]; then
+    replace_owner theirs 4242 elsewhere
+    mkdir -p "$COMPOSIO_INSTALL_DIR/local-tools-binaries"
+    printf 'theirs\n' >"$COMPOSIO_INSTALL_DIR/local-tools-binaries/new.txt"
+  fi
+  exec /bin/rmdir "$@"
+  ;;
+mv)
+  if [[ $2 == */.composio-update.lock/owner-* ]]; then
+    [[ $race != fail-claim ]] || exit 23
+    exec /bin/mv "$@"
+  fi
   if [[ -n ${TEST_LOCK_OWNER_CAPTURE:-} && ! -e $TEST_LOCK_OWNER_CAPTURE ]]; then
-    /bin/cp "$lock_dir/owner" "$TEST_LOCK_OWNER_CAPTURE"
+    /bin/cp "$lock_dir"/owner-* "$TEST_LOCK_OWNER_CAPTURE"
     printf '%s\n' "$PPID" >"$TEST_LOCK_OWNER_CAPTURE.installer-pid"
   fi
-  if [[ ${TEST_LOCK_TAKE_OVER:-} == 1 && $1 == */.composio-install.*/* ]]; then
-    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+  if [[ $takeover == 1 && $1 == */.composio-install.*/* ]]; then
+    replace_owner theirs 4242 elsewhere
   fi
-  if [[ ${TEST_LOCK_TAKE_OVER:-} == aside && $# == 2 && $2 == */.composio-aside.* ]]; then
+  if [[ $takeover == aside && $2 == */.composio-aside.* ]]; then
     /bin/mv "$@"
-    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+    replace_owner theirs 4242 elsewhere
     exit 0
   fi
-  if [[ ${TEST_LOCK_TAKE_OVER:-} == recreate && $# == 2 && -d $1 && ! -e $2 &&
+  if [[ $takeover == recreate && -d $1 && ! -e $2 &&
     $1 == */.composio-install.*/* && $1 != */.composio-aside.* ]]; then
-    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+    replace_owner theirs 4242 elsewhere
     /bin/mkdir "$2"
     printf '%s\n' theirs >"$2/theirs.txt"
   fi
-fi
-
-race=${TEST_LOCK_RACE:-}
-if [[ -n $race && $# == 2 && $1 == */$lock_name && $2 == */$lock_name.stale-* ]]; then
-  printf 'token racer\npid 777\nhost racer\n' >"$1/owner"
-fi
-if [[ $race == third && $# == 2 && $1 == */$lock_name.stale-* && $2 == */$lock_name ]]; then
-  /bin/mkdir "$2"
-  printf 'token third\npid 888\nhost third\n' >"$2/owner"
-fi
-
-exec /bin/mv "$@"
+  if [[ $race == restore* && $2 == */acp-adapters ]]; then
+    if [[ $1 == */.composio-install.*/acp-adapters ]]; then
+      exit 23
+    elif [[ $race == restore-race && $1 == */.composio-aside.acp-adapters ]]; then
+      /bin/mkdir "$2"
+      printf '%s\n' theirs >"$2/theirs.txt"
+    fi
+  fi
+  exec /bin/mv "$@"
+  ;;
+esac
 EOF
-chmod +x "$fake_bin/mv"
+chmod +x "$fake_bin/intercept"
+for command in mkdir rm rmdir mv; do
+  ln -s intercept "$fake_bin/$command"
+done
 
 # The installer waits for another update's lock a second at a time; the test needn't.
 cat >"$fake_bin/sleep" <<'EOF'
 #!/usr/bin/env bash
-printf '%s\n' "$*" >>"$(dirname "$0")/sleeps.log"
+printf '%s\n' "$*" >>"${0%/*}/sleeps.log"
 EOF
 chmod +x "$fake_bin/sleep"
 
@@ -245,7 +261,8 @@ for interpreter in "${interpreters[@]}"; do
       "$interpreter" "$repo_root/install.sh" "$version"
   }
 
-  run_installer complete >/dev/null 2>&1
+  first_output=$(run_installer complete 2>&1)
+  [[ $first_output != *update-policy.txt* ]] || fail "$interpreter_name missing policy diagnostic: $first_output"
   [[ -x "$install_dir/composio" ]] || fail "$interpreter_name empty install executable"
   [[ -f "$install_dir/run-bun.mjs" ]] || fail "$interpreter_name empty install support file"
   [[ -f "$install_dir/services/example.txt" ]] || fail "$interpreter_name empty install service"
@@ -340,7 +357,7 @@ EOF
   rm -rf "$retained_stage"
   lock_dir="$install_dir/.composio-update.lock"
   mkdir "$lock_dir"
-  printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
+  printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner-theirs"
   binary_before=$(<"$install_dir/composio")
   rm -f "$fake_bin/sleeps.log"
   if locked_output=$(run_installer complete 2>&1); then
@@ -352,10 +369,26 @@ EOF
     fail "$interpreter_name live lock error"
   [[ $(<"$install_dir/composio") == "$binary_before" ]] ||
     fail "$interpreter_name install over a live lock changed the executable"
-  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner-theirs") == theirs ]] ||
     fail "$interpreter_name install over a live lock removed it"
 
-  touch -t 200001010000 "$lock_dir/owner"
+  touch -t 200001010000 "$lock_dir/owner-theirs" "$lock_dir"
+  if run_installer complete >/dev/null 2>&1 || [[ ! -f $lock_dir/owner-theirs ]]; then
+    fail "$interpreter_name install broke an old remote lock"
+  fi
+  host=$(uname -n)
+  printf 'token theirs\npid %s\nhost %s\n' "$$" "$host" >"$lock_dir/owner-theirs"
+  touch -t 200001010000 "$lock_dir/owner-theirs" "$lock_dir"
+  if run_installer complete >/dev/null 2>&1 || [[ ! -f $lock_dir/owner-theirs ]]; then
+    fail "$interpreter_name install broke an old live local lock"
+  fi
+  rm "$lock_dir/owner-theirs"
+
+  dead_owner() {
+    printf 'token dead\npid 999999999\nhost %s\n' "$host" >"$lock_dir/owner-dead"
+    touch -t 200001010000 "$lock_dir/owner-dead" "$lock_dir"
+  }
+  dead_owner
   run_installer complete >/dev/null 2>&1 || fail "$interpreter_name install over a stale lock failed"
 
   # A reinstall clears the records of CLI updates that stopped partway, so the CLI can update again.
@@ -390,6 +423,7 @@ EOF
 
   # Another writer takes the lock over mid-install: the installer stops before the executable.
   printf '%s\n' 'installed before the take-over' >"$install_dir/composio"
+  printf '%s\n' previous-adapter >"$install_dir/acp-adapters/current.txt"
   if take_over_output=$(TEST_LOCK_TAKE_OVER=1 run_installer complete 2>&1); then
     fail "$interpreter_name install after a lock take-over succeeded"
   fi
@@ -397,9 +431,12 @@ EOF
     fail "$interpreter_name lock take-over error: $take_over_output"
   [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
     fail "$interpreter_name install after a lock take-over changed the executable"
-  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner-theirs") == theirs ]] ||
     fail "$interpreter_name install after a lock take-over removed the other writer's lock"
-  rm -rf "$lock_dir"
+  retained_stage=$(find "$install_dir" -maxdepth 1 -type d -name '.composio-install.*' -print -quit)
+  [[ -n $retained_stage && $(<"$retained_stage/.composio-aside.acp-adapters/current.txt") == previous-adapter ]] ||
+    fail "$interpreter_name install removed the backup after losing the lock"
+  rm -rf "$lock_dir" "$retained_stage"
   assert_no_residue "$install_dir"
 
   # Another writer takes the lock over right after the installer sets a directory aside: the
@@ -419,7 +456,7 @@ EOF
     fail "$interpreter_name take-over after the aside move did not name the kept contents: $take_over_output"
   [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
     fail "$interpreter_name take-over after the aside move changed the executable"
-  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner-theirs") == theirs ]] ||
     fail "$interpreter_name take-over after the aside move removed the other writer's lock"
   rm -rf "$lock_dir" "$retained_stage"
   assert_no_residue "$install_dir"
@@ -440,7 +477,7 @@ EOF
     fail "$interpreter_name install changed the other writer's directory"
   [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
     fail "$interpreter_name install into a recreated directory changed the executable"
-  [[ $(sed -n 's/^token //p' "$lock_dir/owner") == theirs ]] ||
+  [[ $(sed -n 's/^token //p' "$lock_dir/owner-theirs") == theirs ]] ||
     fail "$interpreter_name install into a recreated directory removed the other writer's lock"
   retained_stage=$(find "$install_dir" -maxdepth 1 -type d -name '.composio-install.*' -print -quit)
   [[ -n $retained_stage && $(<"$retained_stage/.composio-aside.acp-adapters/current.txt") == previous-adapter ]] ||
@@ -450,27 +487,77 @@ EOF
   rm -rf "$lock_dir" "$retained_stage"
   assert_no_residue "$install_dir"
 
-  # A contender breaks a stale lock and takes it just before this installer renames it aside: the
-  # installer gives the contender its lock back and waits for it instead of breaking it.
-  for race in fresh third; do
-    mkdir "$lock_dir"
-    printf 'token theirs\npid 4242\nhost elsewhere\n' >"$lock_dir/owner"
-    touch -t 200001010000 "$lock_dir/owner"
-    if [[ $race == fresh ]]; then holder='process 777 on racer' token=racer; else holder='process 888 on third' token=third; fi
+  printf '%s\n' previous-adapter >"$install_dir/acp-adapters/current.txt"
+  if TEST_LOCK_RACE=restore run_installer complete >/dev/null 2>&1; then
+    fail "$interpreter_name failed publication succeeded"
+  fi
+  [[ $(<"$install_dir/acp-adapters/current.txt") == previous-adapter ]] ||
+    fail "$interpreter_name failed publication did not restore the previous directory"
+  assert_no_residue "$install_dir"
+
+  if restore_output=$(TEST_LOCK_RACE=restore-race run_installer complete 2>&1); then
+    fail "$interpreter_name failed publication with a recreated restore target succeeded"
+  fi
+  [[ $(<"$install_dir/acp-adapters/theirs.txt") == theirs ]] ||
+    fail "$interpreter_name restore changed the recreated directory"
+  [[ ! -e $install_dir/acp-adapters/.composio-aside.acp-adapters ]] ||
+    fail "$interpreter_name restore nested a backup in the recreated directory"
+  retained_stage=$(find "$install_dir" -maxdepth 1 -type d -name '.composio-install.*' -print -quit)
+  backup="$retained_stage/.composio-aside.acp-adapters"
+  [[ -n $retained_stage && $(<"$backup/current.txt") == previous-adapter && $restore_output == *"$backup"* ]] ||
+    fail "$interpreter_name restore lost the previous contents or their path: $restore_output"
+  rm -rf "$retained_stage"
+
+  if TEST_LOCK_RACE=fail-claim run_installer complete >/dev/null 2>&1; then
+    fail "$interpreter_name install continued after failing to write the lock owner"
+  fi
+  assert_no_residue "$install_dir"
+
+  # Compete before the stale owner is unlinked, before rmdir, or after a successful mkdir.
+  for race in fresh third claim; do
+    if [[ $race != claim ]]; then
+      mkdir "$lock_dir"
+      dead_owner
+    fi
+    if [[ $race == third ]]; then holder='process 888 on third' token=third; else holder='process 777 on racer' token=racer; fi
     if race_output=$(TEST_LOCK_RACE=$race run_installer complete 2>&1); then
       fail "$interpreter_name install that lost a stale-lock race ($race) succeeded"
     fi
-    grep -Fq "Another Composio CLI update ($holder) is changing" <<<"$race_output" ||
-      fail "$interpreter_name stale-lock race ($race) error: $race_output"
+    if [[ $race != claim ]]; then
+      grep -Fq "Another Composio CLI update ($holder) is changing" <<<"$race_output" ||
+        fail "$interpreter_name stale-lock race ($race) error: $race_output"
+    fi
     [[ $(<"$install_dir/composio") == 'installed before the take-over' ]] ||
       fail "$interpreter_name install that lost a stale-lock race ($race) changed the executable"
-    [[ $(sed -n 's/^token //p' "$lock_dir/owner") == "$token" ]] ||
+    [[ $(sed -n 's/^token //p' "$lock_dir/owner-$token") == "$token" ]] ||
       fail "$interpreter_name install that lost a stale-lock race ($race) did not keep the holder's lock"
-    [[ -z $(find "$lock_dir" -mindepth 1 ! -name owner -print -quit) ]] ||
-      fail "$interpreter_name stale-lock race ($race) left the aside inside the holder's lock"
+    [[ -z $(find "$lock_dir" -mindepth 1 ! -name "owner-$token" -print -quit) ]] ||
+      fail "$interpreter_name stale-lock race ($race) left debris inside the holder's lock"
     rm -rf "$lock_dir"
     assert_no_residue "$install_dir"
   done
+
+  TEST_LOCK_RACE=release run_installer complete >/dev/null 2>&1 ||
+    fail "$interpreter_name install failed when another writer claimed the lock at release"
+  [[ -f $lock_dir/owner-third ]] || fail "$interpreter_name release removed the next writer's lock"
+  rm -rf "$lock_dir"
+
+  mkdir "$install_dir/.composio-upgrade-AAAAAA" "$install_dir/.composio-upgrade-BBBBBB"
+  journal=.composio-swap-journal.json
+  touch "$install_dir/.composio-upgrade-AAAAAA/$journal" "$install_dir/.composio-upgrade-BBBBBB/$journal"
+  if TEST_LOCK_TAKE_OVER=journals run_installer complete >/dev/null 2>&1; then
+    fail "$interpreter_name install continued after losing the lock during journal cleanup"
+  fi
+  [[ -f $lock_dir/owner-theirs && -f $install_dir/.composio-upgrade-BBBBBB/$journal ]] ||
+    fail "$interpreter_name install removed the next writer's journal or lock"
+  rm -rf "$lock_dir" "$install_dir/.composio-upgrade-BBBBBB"
+
+  if TEST_LOCK_TAKE_OVER=sidecars run_installer complete >/dev/null 2>&1; then
+    fail "$interpreter_name install continued after losing the lock before sidecar cleanup"
+  fi
+  [[ -f $lock_dir/owner-theirs && $(<"$install_dir/local-tools-binaries/new.txt") == theirs ]] ||
+    fail "$interpreter_name install removed the next writer's sidecars or lock"
+  rm -rf "$lock_dir"
 
   # A writer that died before writing its owner file leaves only the directory, stale by its own age.
   mkdir "$lock_dir"

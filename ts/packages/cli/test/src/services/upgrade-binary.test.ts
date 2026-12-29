@@ -6,6 +6,7 @@ import {
   chmodSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   utimesSync,
@@ -50,9 +51,9 @@ import { NodeOs } from 'src/services/node-os';
 import {
   acquireInstallLock,
   INSTALL_LOCK_NAME,
-  INSTALL_LOCK_OWNER_FILE,
   InstallLockHeld,
   InstallLockLost,
+  installLockOwnerFile,
 } from 'src/services/install-lock';
 import { sweepInstall } from 'src/services/install-sweep';
 import {
@@ -132,6 +133,7 @@ const NodeOsTest = Layer.succeed(
   NodeOs,
   NodeOs.of({
     homedir: testHomedir,
+    hostname: 'test-host',
     tmpdir: '/tmp',
     platform: 'darwin',
     arch: 'arm64',
@@ -1111,7 +1113,7 @@ describe('UpgradeBinary installed files', () => {
       }).pipe(Effect.provide(TestPlatform))
     );
 
-    it.effect('keeps the previous update policy when the swap fails', () =>
+    it.effect('restores the previous update policy when the --pin swap fails', () =>
       Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
         const path = yield* Path.Path;
@@ -1121,14 +1123,33 @@ describe('UpgradeBinary installed files', () => {
         ]);
 
         yield* fs.writeFileString(path.join(install.installDir, UPDATE_POLICY_FILENAME), 'auto\n');
-        yield* runUpgrade(
+        const error = yield* runUpgrade(
           release.config,
-          { tag: releaseTag },
+          { tag: releaseTag, pin: true },
           failRenameTo(path.join(install.installDir, 'composio'))
         );
 
+        expect(error.message).toContain('Failed to replace binary');
         expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('auto\n');
         expect(yield* install.readInstalled('composio')).toBe('old-binary');
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect('leaves the install unchanged when --pin cannot write the policy', () =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
+        const release = yield* serveRelease([
+          { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+        ]);
+        const before = yield* snapshot(install);
+        const error = yield* runUpgrade(
+          release.config,
+          { tag: releaseTag, pin: true },
+          failRenameTo(join(install.installDir, UPDATE_POLICY_FILENAME))
+        );
+
+        expect(error.message).toContain('Could not pin');
+        expect(yield* snapshot(install)).toEqual(before);
       }).pipe(Effect.provide(TestPlatform))
     );
 
@@ -1357,22 +1378,32 @@ describe('UpgradeBinary installed files', () => {
         stillWanted,
       });
 
-      const lockPaths = (installDir: string) => ({
-        directory: join(installDir, INSTALL_LOCK_NAME),
-        owner: join(installDir, INSTALL_LOCK_NAME, INSTALL_LOCK_OWNER_FILE),
-      });
+      const currentOwnerPath = (installDir: string) => {
+        const directory = join(installDir, INSTALL_LOCK_NAME);
+        const owners = readdirSync(directory).filter(name => name.startsWith('owner-'));
+
+        expect(owners).toHaveLength(1);
+        return join(directory, owners[0]);
+      };
+
+      const writeOtherOwner = (installDir: string) =>
+        writeFileSync(
+          join(installDir, INSTALL_LOCK_NAME, installLockOwnerFile('theirs')),
+          'token theirs\npid 4242\nhost elsewhere\n'
+        );
 
       /** Another process holds the lock, as if it started a moment ago. */
       const holdLock = (installDir: string) =>
         Effect.sync(() => {
-          mkdirSync(lockPaths(installDir).directory);
-          writeFileSync(lockPaths(installDir).owner, 'token theirs\npid 4242\nhost elsewhere\n');
+          mkdirSync(join(installDir, INSTALL_LOCK_NAME));
+          writeOtherOwner(installDir);
         });
 
-      /** Another process breaks this writer's lock and takes it, as after this one slept. */
+      /** Simulate a replacement of the current writer's lock outside the normal protocol. */
       const takeLockOver = (installDir: string) =>
         Effect.sync(() => {
-          writeFileSync(lockPaths(installDir).owner, 'token theirs\npid 4242\nhost elsewhere\n');
+          rmSync(currentOwnerPath(installDir));
+          writeOtherOwner(installDir);
         });
 
       it.live('gives up at once on a live lock when unattended', () =>
@@ -1493,10 +1524,11 @@ describe('UpgradeBinary installed files', () => {
         }).pipe(Effect.provide(TestPlatform))
       );
 
-      /** The file system, running `afterFirst` once a file outside the lock is renamed into the install. */
+      /** Run once after a matching file is renamed into the install. */
       const afterFirstSwap = (
         installDir: string,
-        afterFirst: (target: string) => Effect.Effect<void>
+        afterFirst: (target: string) => Effect.Effect<void>,
+        filename?: string
       ) =>
         Layer.effect(
           FileSystem.FileSystem,
@@ -1514,6 +1546,10 @@ describe('UpgradeBinary installed files', () => {
 
                     if (newPath.includes('.composio-upgrade-')) return Effect.void;
 
+                    if (filename !== undefined && newPath !== join(installDir, filename)) {
+                      return Effect.void;
+                    }
+
                     first = false;
                     return afterFirst(newPath);
                   })
@@ -1522,34 +1558,62 @@ describe('UpgradeBinary installed files', () => {
           })
         ).pipe(Layer.provide(BunFileSystem.layer));
 
-      it.live('a writer that breaks the lock mid-swap puts the install back before its sweep', () =>
+      it.live(
+        'leaves legacy sidecars alone if the lock changes after publishing the executable',
+        () =>
+          Effect.gen(function* () {
+            const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+            const release = yield* serveRelease([
+              { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
+            ]);
+            const legacy = join(install.installDir, 'local-tools-binaries');
+
+            mkdirSync(legacy);
+            writeFileSync(join(legacy, 'tool'), 'keep');
+            const error = yield* runUpgrade(
+              release.config,
+              { tag: releaseTag },
+              afterFirstSwap(install.installDir, () => takeLockOver(install.installDir), 'composio')
+            );
+
+            expect(error).toBeInstanceOf(InstallLockLost);
+            expect(yield* install.readInstalled('composio')).toBe('new-binary');
+            expect(readFileSync(join(legacy, 'tool'), 'utf8')).toBe('keep');
+          }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('restores an unfinished --pin swap before sweeping after the writer exits', () =>
         Effect.gen(function* () {
           const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
           const release = yield* serveRelease([
             { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
           ]);
+          writeFileSync(join(install.installDir, UPDATE_POLICY_FILENAME), 'auto\n');
           const before = yield* snapshot(install);
-          // The holder sleeps past STALE_AFTER after its first rename; the worker's sweep, which
-          // only cleans up, then breaks the lock.
           const sweepOnlyHolder = Effect.gen(function* () {
             const lock = yield* acquireInstallLock(install.installDir);
 
             yield* sweepInstall(lock, join(testHomedir, '.composio'));
           }).pipe(Effect.scoped, Effect.provide(TestPlatform), Effect.provide(NodeOsTest));
 
-          const sleepThenSweep = (target: string) =>
+          const recoverThenSweep = (target: string) =>
             Effect.gen(function* () {
               const ago = new Date((yield* Clock.currentTimeMillis) - 3 * 60_000);
+              const owner = currentOwnerPath(install.installDir);
 
-              utimesSync(lockPaths(install.installDir).owner, ago, ago);
-              expect(readFileSync(target, 'utf8')).not.toBe('old-support');
+              writeFileSync(
+                owner,
+                readFileSync(owner, 'utf8').replace(/^pid \d+$/m, 'pid 2147483647')
+              );
+              utimesSync(owner, ago, ago);
+              expect(readFileSync(target, 'utf8')).toBe('pinned\n');
               yield* sweepOnlyHolder;
             }).pipe(Effect.orDie);
 
           const error = yield* runUpgrade(
             release.config,
-            { tag: releaseTag },
-            afterFirstSwap(install.installDir, sleepThenSweep)
+            { tag: releaseTag, pin: true },
+            afterFirstSwap(install.installDir, recoverThenSweep, UPDATE_POLICY_FILENAME)
           );
 
           expect(error).toBeInstanceOf(InstallLockLost);
@@ -1612,7 +1676,7 @@ describe('UpgradeBinary installed files', () => {
         }).pipe(Effect.provide(TestPlatform))
       );
 
-      it.live('records --pin under the lock the swap holds', () =>
+      it.live('records --pin under the swap lock before publishing the executable', () =>
         Effect.gen(function* () {
           const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
           const release = yield* serveRelease([
@@ -1620,6 +1684,7 @@ describe('UpgradeBinary installed files', () => {
           ]);
           const policyPath = join(install.installDir, UPDATE_POLICY_FILENAME);
           const execPath = join(install.installDir, 'composio');
+          writeFileSync(policyPath, 'auto\n');
           const holders = new Map<string, string>();
           const recordHolder = Layer.effect(
             FileSystem.FileSystem,
@@ -1631,9 +1696,12 @@ describe('UpgradeBinary installed files', () => {
                     Effect.sync(() => {
                       if (newPath !== policyPath && newPath !== execPath) return;
 
+                      if (newPath === execPath)
+                        expect(readFileSync(policyPath, 'utf8')).toBe('pinned\n');
+
                       holders.set(
                         newPath,
-                        readFileSync(lockPaths(install.installDir).owner, 'utf8')
+                        readFileSync(currentOwnerPath(install.installDir), 'utf8')
                       );
                     }),
                     fs.rename(oldPath, newPath)
@@ -1685,7 +1753,7 @@ describe('UpgradeBinary installed files', () => {
             Effect.sync(() => {
               if (target !== policyPath && target !== skipPath && target !== execPath) return;
 
-              holders.set(target, readFileSync(lockPaths(install.installDir).owner, 'utf8'));
+              holders.set(target, readFileSync(currentOwnerPath(install.installDir), 'utf8'));
             });
 
           const recordingFs = Layer.effect(

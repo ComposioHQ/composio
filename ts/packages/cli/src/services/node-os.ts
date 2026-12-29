@@ -11,6 +11,8 @@ export interface NodeOsShape {
   readonly hostname?: string;
 }
 
+export const localHostname = () => os.hostname();
+
 // Injectable operating-system details for testing purposes.
 export class NodeOs extends Context.Service<NodeOs, NodeOsShape>()('services/NodeOs') {
   static readonly Default: Layer.Layer<NodeOs> = Layer.sync(NodeOs, () => ({
@@ -18,7 +20,7 @@ export class NodeOs extends Context.Service<NodeOs, NodeOsShape>()('services/Nod
     tmpdir: os.tmpdir(),
     platform: os.platform(),
     arch: os.arch(),
-    hostname: os.hostname(),
+    hostname: localHostname(),
   }));
 }
 

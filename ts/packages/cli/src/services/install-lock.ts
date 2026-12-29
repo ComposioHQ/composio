@@ -15,36 +15,19 @@ import type { PlatformError } from 'effect/PlatformError';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
 import { isAlreadyExists } from 'src/utils/atomic-write';
-import { NodeOs } from './node-os';
+import { localHostname, NodeOs } from './node-os';
 
 /**
- * The lock every writer of an install takes before it changes the install's files: the background
- * updater, `composio upgrade`, companion repair, `install.sh` and `install.ps1`. It is a
- * directory next to the executable, because creating a directory is atomic in sh, PowerShell and
- * Bun alike, and it holds an `owner` file naming its holder. A writer stages everything first and
- * holds the lock only for its renames, so a lock whose owner file is older than `STALE_AFTER` was
- * left by a writer that died, and the next writer breaks it.
+ * Shared with install.sh and install.ps1. Each writer creates the directory, writes a unique
+ * owner file and checks that it is the only claimant. A delayed cleanup can only unlink its
+ * own file. Nonrecursive directory removal fails while another writer has a claim.
  *
- * Breaking a stale lock, the same in every writer:
- *
- * 1. Read the token from the lock's `owner` file (empty when there is no owner file) and judge
- *    the lock stale: its `owner` file, or the directory itself while it has none, is older than
- *    `STALE_AFTER`.
- * 2. Rename the lock directory to a new name of its own, `.composio-update.lock.stale-<unique>`.
- * 3. Read the token from the renamed directory's `owner` file the same way. When it equals the
- *    token read in step 1 and the renamed directory is still stale by the rule of step 1, it is
- *    the lock that was judged stale: delete it and take the lock by creating the directory again.
- * 4. Otherwise another writer broke the stale lock and took a fresh one between steps 1 and 2.
- *    Give it back: when nothing is at the lock path, rename the directory back there; then delete
- *    the renamed directory if it is still there. Do not take the lock in this attempt: treat it as
- *    held. Should the fresh holder have lost its lock all the same, it stops at its next fence.
- *
- * A writer that takes the lock first finishes what a writer that lost it left half done: the
- * CLI's swap keeps a journal (`SWAP_JOURNAL_FILENAME`) of what it replaced, and every CLI writer
- * restores a journal left under another token before it does its own work.
+ * Age alone cannot distinguish a crashed writer from a paused one. Only reclaim a local
+ * process's claim after the OS confirms it exited. A sleeping writer may already have passed
+ * the last ownership check before a rename.
  */
 export const INSTALL_LOCK_NAME = '.composio-update.lock';
-export const INSTALL_LOCK_OWNER_FILE = 'owner';
+export const installLockOwnerFile = (token: string) => `owner-${token}`;
 
 export const STALE_AFTER = Duration.minutes(2);
 
@@ -79,18 +62,15 @@ export class InstallLockLost extends Data.TaggedError('services/InstallLockLost'
 export interface InstallLock {
   readonly installDir: string;
   readonly token: string;
-  /**
-   * Fails when this writer no longer owns the lock, as after it slept long enough for another
-   * writer to break it. Checked before every rename; a writer that fails it stops without
-   * rolling back, because the install belongs to the new holder, which restores the swap's
-   * journal before its own work.
-   */
+  /** Stop if the owner file disappears or changes during publication. */
   readonly fence: Effect.Effect<void, InstallLockLost>;
 }
 
 interface LockOwner {
   readonly token: string | undefined;
   readonly description: string;
+  readonly pid: number;
+  readonly host: string;
 }
 
 const parseOwner = (text: string): LockOwner => {
@@ -113,6 +93,8 @@ const parseOwner = (text: string): LockOwner => {
 
   return {
     token: fields.get('token'),
+    host,
+    pid: Number(pid),
     description: `process ${pid} on ${host}, started at ${startedAt}`,
   };
 };
@@ -125,29 +107,31 @@ const ownerText = (token: string, host: string, startedAt: Date) =>
     `started_at ${startedAt.toISOString()}`,
   ].join('\n') + '\n';
 
-const lockPaths = (path: Path.Path, installDir: string) => {
-  const directory = path.join(installDir, INSTALL_LOCK_NAME);
-
-  return { directory, owner: path.join(directory, INSTALL_LOCK_OWNER_FILE) };
-};
-
 const readOwner = (fs: FileSystem.FileSystem, ownerPath: string) =>
   fs.readFileString(ownerPath).pipe(Effect.map(parseOwner), Effect.option);
 
-const tokenOf = (owner: Option.Option<LockOwner>) =>
-  Option.getOrElse(
-    Option.flatMapNullishOr(owner, ({ token }) => token),
-    () => ''
-  );
+const processExited = (owner: LockOwner, host: string) => {
+  if (
+    !host ||
+    owner.host !== host ||
+    !Number.isSafeInteger(owner.pid) ||
+    owner.pid <= 0 ||
+    owner.pid > 2_147_483_647
+  )
+    return false;
 
-/** Whether the lock directory at `directory` is older than `STALE_AFTER`, by its owner file. */
-const isStale = (fs: FileSystem.FileSystem, path: Path.Path, directory: string) =>
+  const probe = Result.try(() => process.kill(owner.pid, 0));
+
+  return (
+    Result.isFailure(probe) &&
+    Predicate.hasProperty(probe.failure, 'code') &&
+    probe.failure.code === 'ESRCH'
+  );
+};
+
+const isStale = (fs: FileSystem.FileSystem, target: string) =>
   Effect.gen(function* () {
-    const ownerPath = path.join(directory, INSTALL_LOCK_OWNER_FILE);
-    const stamped = (yield* fs.exists(ownerPath).pipe(Effect.orElseSucceed(() => false)))
-      ? ownerPath
-      : directory;
-    const info = yield* fs.stat(stamped).pipe(Effect.option);
+    const info = yield* fs.stat(target).pipe(Effect.option);
     const now = yield* Clock.currentTimeMillis;
 
     return Option.exists(
@@ -156,38 +140,10 @@ const isStale = (fs: FileSystem.FileSystem, path: Path.Path, directory: string) 
     );
   });
 
-/**
- * Steps 2 to 4 of breaking a stale lock (see the top of this file). True when the stale lock was
- * removed and the caller may take the lock; false when another writer holds it now.
- */
-const breakStaleLock = (installDir: string, staleToken: string) =>
+const removeClaim = (fs: FileSystem.FileSystem, directory: string, ownerPath: string) =>
   Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const paths = lockPaths(path, installDir);
-    const aside = path.join(installDir, `${INSTALL_LOCK_NAME}.stale-${crypto.randomUUID()}`);
-    const renamed = yield* fs.rename(paths.directory, aside).pipe(Effect.result);
-
-    // Gone already: its holder released it, or another writer broke it first.
-    if (Result.isFailure(renamed)) return true;
-
-    const asideToken = tokenOf(yield* readOwner(fs, path.join(aside, INSTALL_LOCK_OWNER_FILE)));
-
-    if (asideToken === staleToken && (yield* isStale(fs, path, aside))) {
-      yield* fs.remove(aside, { recursive: true, force: true }).pipe(Effect.ignore);
-      return true;
-    }
-
-    yield* Effect.logDebug(
-      `Another writer took the update lock in ${installDir} before it was broken; giving it back`
-    );
-
-    if (!(yield* fs.exists(paths.directory).pipe(Effect.orElseSucceed(() => true)))) {
-      yield* fs.rename(aside, paths.directory).pipe(Effect.ignore);
-    }
-
-    yield* fs.remove(aside, { recursive: true, force: true }).pipe(Effect.ignore);
-    return false;
+    yield* fs.remove(ownerPath).pipe(Effect.ignore);
+    yield* fs.remove(directory).pipe(Effect.ignore);
   });
 
 const heldBy = (installDir: string, owner: Option.Option<LockOwner>) => {
@@ -216,39 +172,55 @@ const tryAcquire = (
     const path = yield* Path.Path;
     const host = Option.getOrElse(
       Option.flatMapNullishOr(yield* Effect.serviceOption(NodeOs), os => os.hostname),
-      () => 'unknown host'
+      localHostname
     );
-    const paths = lockPaths(path, installDir);
-    const created = yield* fs.makeDirectory(paths.directory).pipe(Effect.result);
+    const directory = path.join(installDir, INSTALL_LOCK_NAME);
+    const created = yield* fs.makeDirectory(directory).pipe(Effect.result);
 
     if (Result.isSuccess(created)) {
       const token = crypto.randomUUID();
+      const name = installLockOwnerFile(token);
+      const ownerPath = path.join(directory, name);
       const now = new Date(yield* Clock.currentTimeMillis);
-      // Created, never replaced: a writer that paused here past `STALE_AFTER` may find that
-      // another broke this ownerless lock and wrote its own owner file, and that lock is theirs.
-      // On any failure the directory stays, since it may be another writer's by now; left
-      // without an owner, it goes stale and the next writer breaks it.
-      const written = yield* fs
-        .writeFileString(paths.owner, ownerText(token, host, now), { flag: 'wx' })
-        .pipe(Effect.result);
+      // A crash during the write must leave either an empty lock or a complete PID and host.
+      const written = yield* Effect.gen(function* () {
+        const stage = yield* fs.makeTempDirectoryScoped({
+          directory: installDir,
+          prefix: '.composio-atomic-replace-',
+        });
+        const stagedOwner = path.join(stage, name);
+        yield* fs.writeFileString(stagedOwner, ownerText(token, host, now), { flag: 'wx' });
+        yield* fs.rename(stagedOwner, ownerPath);
+      }).pipe(Effect.scoped, Effect.result);
 
       if (Result.isFailure(written)) {
-        // The owner file exists, or the directory is gone: another writer broke this lock.
         if (isAlreadyExists(written.failure) || isNotFound(written.failure)) {
-          return yield* heldBy(installDir, yield* readOwner(fs, paths.owner));
+          return yield* heldBy(installDir, Option.none());
         }
 
+        yield* removeClaim(fs, directory, ownerPath);
         return yield* new InstallLockError({
           message: `Couldn't lock ${installDir} for the update.`,
           cause: written.failure,
         });
       }
 
+      // Another writer may have reclaimed an empty directory while this writer was paused.
+      const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
+      if (names.length !== 1 || names[0] !== name) {
+        yield* removeClaim(fs, directory, ownerPath);
+        const other = names.find(entry => entry !== name);
+        return yield* heldBy(
+          installDir,
+          other === undefined ? Option.none() : yield* readOwner(fs, path.join(directory, other))
+        );
+      }
+
       return {
         installDir,
         token,
         fence: Effect.gen(function* () {
-          const owner = yield* readOwner(fs, paths.owner);
+          const owner = yield* readOwner(fs, ownerPath);
 
           if (Option.isSome(owner) && owner.value.token === token) return;
 
@@ -266,47 +238,48 @@ const tryAcquire = (
       });
     }
 
-    const owner = yield* readOwner(fs, paths.owner);
-    // A holder that has created the directory but not yet its owner file is as old as the directory.
-    const info = yield* fs
-      .stat(Option.isSome(owner) ? paths.owner : paths.directory)
-      .pipe(Effect.option);
-    const now = yield* Clock.currentTimeMillis;
-    const modifiedAt = Option.flatMap(info, stat => stat.mtime);
-    const stale = Option.match(modifiedAt, {
-      // Gone since the directory was found: its holder just released it.
-      onNone: () => true,
-      onSome: date => now - date.getTime() > Duration.toMillis(STALE_AFTER),
-    });
+    const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
+    let holder = Option.none<LockOwner>();
 
-    if (stale && breakStale) {
-      if (Option.isNone(info)) return yield* tryAcquire(installDir, false);
+    for (const name of names) {
+      if (!name.startsWith('owner-')) continue;
 
-      yield* Effect.logDebug(`Breaking the stale update lock in ${installDir}`);
+      const ownerPath = path.join(directory, name);
+      const owner = yield* readOwner(fs, ownerPath);
+      if (Option.isNone(owner)) continue;
 
-      if (yield* breakStaleLock(installDir, tokenOf(owner))) {
-        return yield* tryAcquire(installDir, false);
+      if (
+        breakStale &&
+        owner.value.token !== undefined &&
+        name === installLockOwnerFile(owner.value.token) &&
+        (yield* isStale(fs, ownerPath)) &&
+        processExited(owner.value, host)
+      ) {
+        yield* fs.remove(ownerPath).pipe(Effect.ignore);
+      } else {
+        holder = owner;
       }
     }
 
-    if (stale) return yield* heldBy(installDir, yield* readOwner(fs, paths.owner));
+    if (
+      breakStale &&
+      Option.isNone(holder) &&
+      (names.length > 0 || (yield* isStale(fs, directory)))
+    ) {
+      yield* fs.remove(directory).pipe(Effect.ignore);
+      return yield* tryAcquire(installDir, false);
+    }
 
-    return yield* heldBy(installDir, owner);
+    return yield* heldBy(installDir, holder);
   });
 
 const releaseLock = (lock: InstallLock) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const paths = lockPaths(path, lock.installDir);
-    const owner = yield* readOwner(fs, paths.owner);
-
-    if (Option.isNone(owner) || owner.value.token !== lock.token) {
-      return yield* Effect.logDebug(`The update lock in ${lock.installDir} has another owner now`);
-    }
-
-    yield* fs.remove(paths.directory, { recursive: true, force: true });
-  }).pipe(Effect.ignore);
+    const directory = path.join(lock.installDir, INSTALL_LOCK_NAME);
+    yield* removeClaim(fs, directory, path.join(directory, installLockOwnerFile(lock.token)));
+  });
 
 /**
  * Sits in the swap's `.composio-upgrade-*` backup folder in the install directory while a swap
@@ -466,6 +439,7 @@ export const restoreSwap = (installDir: string, folder: string, fence: InstallLo
 
     if (!restored) return false;
 
+    yield* fence;
     yield* fs.remove(folder, { recursive: true, force: true });
     return true;
   });
@@ -536,15 +510,7 @@ const restoreLeftSwaps = (lock: InstallLock) =>
   }).pipe(
     // Another writer broke this lock while the swap was restored: it holds the install now.
     Effect.catchTag('services/InstallLockLost', () =>
-      Effect.gen(function* () {
-        const fs = yield* FileSystem.FileSystem;
-        const path = yield* Path.Path;
-
-        return yield* heldBy(
-          lock.installDir,
-          yield* readOwner(fs, lockPaths(path, lock.installDir).owner)
-        );
-      })
+      Effect.fail(heldBy(lock.installDir, Option.none()))
     )
   );
 
@@ -562,34 +528,32 @@ export interface AcquireOptions {
  * finishes any swap another writer left half done (`restoreSwap`).
  */
 export const acquireInstallLock = (installDir: string, options: AcquireOptions = {}) =>
-  Effect.acquireRelease(
-    Effect.gen(function* () {
-      const attempt = tryAcquire(installDir, true).pipe(
-        // A writer that lost the lock, or died, partway through a swap left its journal. A swap
-        // that could not be put back keeps every writer out until one can.
+  Effect.gen(function* () {
+    const attempt = Effect.acquireRelease(
+      tryAcquire(installDir, true).pipe(
         Effect.tap(lock => restoreLeftSwaps(lock).pipe(Effect.onError(() => releaseLock(lock))))
-      );
-      const { wait } = options;
+      ),
+      releaseLock
+    );
+    const { wait } = options;
 
-      if (wait === undefined) return yield* attempt;
+    if (wait === undefined) return yield* attempt;
 
-      let notified = false;
+    let notified = false;
 
-      return yield* attempt.pipe(
-        Effect.tapError(error => {
-          if (!isLockHeld(error) || notified) return Effect.void;
+    return yield* attempt.pipe(
+      Effect.tapError(error => {
+        if (!isLockHeld(error) || notified) return Effect.void;
 
-          notified = true;
-          return wait.onWait(error.holder);
-        }),
-        Effect.retry({
-          while: isLockHeld,
-          schedule: Schedule.spaced(RETRY_EVERY).pipe(Schedule.upTo({ duration: LOCK_WAIT })),
-        })
-      );
-    }),
-    releaseLock
-  );
+        notified = true;
+        return wait.onWait(error.holder);
+      }),
+      Effect.retry({
+        while: isLockHeld,
+        schedule: Schedule.spaced(RETRY_EVERY).pipe(Schedule.upTo({ duration: LOCK_WAIT })),
+      })
+    );
+  });
 
 /** Runs `effect` under the install lock, released when it ends. */
 export const withInstallLock = <A, E, R>(

@@ -588,69 +588,66 @@ resolve_directory() {
     (cd "$resolve_directory_value" && pwd -P)
 }
 
-# The lock every writer of an install takes for its renames: this installer, install.ps1 and the
-# CLI (composio upgrade, its background updater and its support-file repair). A lock whose owner
-# file is more than 2 minutes old was left by a writer that died, and is broken.
-read_install_lock_token() {
-    install_lock_token=
-    IFS= read -r install_lock_token 2>/dev/null <"${1:-$install_lock_dir}/owner" || :
-    install_lock_token=${install_lock_token#token }
-}
-
-# Whether the lock at $1 is stale: its owner file, or the directory itself while it has none, is
-# more than 2 minutes old.
-install_lock_is_stale() {
-    install_lock_stamped=$1/owner
-    [ -f "$install_lock_stamped" ] || install_lock_stamped=$1
-    [ -n "$(find "$install_lock_stamped" -prune -mmin +2 2>/dev/null)" ]
-}
-
+# Shared with install.ps1 and the CLI. A unique owner file lets a delayed cleanup
+# unlink only its own claim. rmdir fails while a successor has a claim.
 install_lock_holder() {
-    printf 'process %s on %s' \
-        "$(sed -n 's/^pid //p' "$install_lock_dir/owner" 2>/dev/null || :)" \
-        "$(sed -n 's/^host //p' "$install_lock_dir/owner" 2>/dev/null || :)"
+    for holder in "$install_lock_dir"/owner-*; do
+        [ -f "$holder" ] || continue
+        printf 'process %s on %s' \
+            "$(sed -n 's/^pid //p' "$holder" 2>/dev/null || :)" \
+            "$(sed -n 's/^host //p' "$holder" 2>/dev/null || :)"
+        return
+    done
+    printf 'a process that is starting'
 }
 
-# A random number, so the tokens and aside names of two writers that start in the same second differ.
-install_lock_nonce() {
-    od -An -N4 -tu4 /dev/urandom 2>/dev/null | tr -d ' \n' || :
+install_lock_is_stale() {
+    [ -n "$(find "$1" -prune -mmin +2 2>/dev/null)" ]
 }
 
-# Breaks the stale lock just inspected. Another writer can break it and take the lock between that
-# inspection and the rename, so the lock is renamed aside and checked there: only the stale lock
-# it inspected is removed. A fresh holder renamed aside by mistake gets its lock back while the
-# path is still free; once a third writer took the path, that holder stops at its next fence.
+# A paused writer can already have passed the last check before a rename.
+# Only ESRCH proves it cannot resume. Leave remote or unreadable claims alone.
+install_lock_owner_exited() {
+    {
+        IFS= read -r owner_token &&
+            IFS= read -r owner_pid &&
+            IFS= read -r owner_host
+    } 2>/dev/null <"$1" || return 1
+    [ "$owner_token" = "token ${1##*/owner-}" ] || return 1
+    [ -n "$install_lock_host" ] && [ "$owner_host" = "host $install_lock_host" ] || return 1
+    case $owner_pid in
+        'pid '*) owner_pid=${owner_pid#pid } ;;
+        *) return 1 ;;
+    esac
+    case $owner_pid in
+        '' | 0* | *[!0-9]*) return 1 ;;
+    esac
+    probe_error=$(LC_ALL=C kill -0 "$owner_pid" 2>&1) && return 1
+    case $probe_error in
+        *'No such process') return 0 ;;
+        *) return 1 ;;
+    esac
+}
+
 break_stale_install_lock() {
-    read_install_lock_token
-    stale_lock_token=$install_lock_token
-    stale_lock_aside=$install_lock_dir.stale-$$-$(install_lock_nonce)
-    mv "$install_lock_dir" "$stale_lock_aside" 2>/dev/null || return 0
-    read_install_lock_token "$stale_lock_aside"
-    if [ "$install_lock_token" = "$stale_lock_token" ] && install_lock_is_stale "$stale_lock_aside"; then
-        rm -rf "$stale_lock_aside"
-        return 0
-    fi
-    debug "another writer took the update lock before it was broken; giving it back"
-    if [ ! -e "$install_lock_dir" ] && [ ! -L "$install_lock_dir" ] &&
-        mv "$stale_lock_aside" "$install_lock_dir" 2>/dev/null; then
-        # A writer that made the lock after that check had the aside moved inside its lock; it
-        # keeps the lock, and the aside goes.
-        stale_lock_nested=$install_lock_dir/${stale_lock_aside##*/}
-        [ ! -e "$stale_lock_nested" ] || rm -rf "$stale_lock_nested"
-        return 0
-    fi
-    rm -rf "$stale_lock_aside"
+    [ -d "$install_lock_dir" ] && [ ! -L "$install_lock_dir" ] || return 1
+    removed_claim=0
+    for claim in "$install_lock_dir"/owner-*; do
+        [ -f "$claim" ] && [ ! -L "$claim" ] || continue
+        install_lock_is_stale "$claim" && install_lock_owner_exited "$claim" || return 1
+        rm -f "$claim" 2>/dev/null || return 1
+        removed_claim=1
+    done
+    [ "$removed_claim" = 1 ] || install_lock_is_stale "$install_lock_dir" || return 1
+    rmdir "$install_lock_dir" 2>/dev/null
 }
 
 acquire_install_lock() {
     install_lock_dir=$resolved_install_dir/.composio-update.lock
+    install_lock_host=$(uname -n 2>/dev/null || :)
     install_lock_waited=0
-    install_lock_broken=0
     until mkdir "$install_lock_dir" 2>/dev/null; do
-        if [ "$install_lock_broken" = 0 ] && install_lock_is_stale "$install_lock_dir"; then
-            install_lock_broken=1
-            debug "breaking the stale update lock $install_lock_dir"
-            break_stale_install_lock
+        if break_stale_install_lock; then
             continue
         fi
         if [ "$install_lock_waited" -ge 120 ]; then
@@ -661,37 +658,41 @@ acquire_install_lock() {
         sleep 1
         install_lock_waited=$((install_lock_waited + 1))
     done
-    install_lock_held=1
-    install_lock_value=install-sh-$$-$(date +%s)-$(install_lock_nonce)
-    # noclobber: an owner file already there belongs to a writer that took the lock over.
+    install_lock_value=install-sh-$$-$(date +%s)-${stage##*.}
+    install_lock_owner=$install_lock_dir/owner-$install_lock_value
+    staged_owner=$stage/.owner-$install_lock_value
+    # A crash while writing the record must leave an empty, reclaimable lock.
     (
         set -C
         printf 'token %s\npid %s\nhost %s\nstarted_at %s\n' \
-            "$install_lock_value" "$$" "$(uname -n 2>/dev/null || :)" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            >"$install_lock_dir/owner"
+            "$install_lock_value" "$$" "$install_lock_host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            >"$staged_owner" || exit 1
+        mv "$staged_owner" "$install_lock_owner"
     ) 2>/dev/null || error "Failed to lock \"$resolved_install_dir\" for the install"
+    # A pause after mkdir can let another writer reclaim the empty directory.
+    other_claim=$(find "$install_lock_dir" -mindepth 1 -maxdepth 1 ! -name "owner-$install_lock_value" -print -quit) ||
+        error "Failed to inspect the update lock in \"$resolved_install_dir\"."
+    [ -z "$other_claim" ] || error "Another Composio CLI update claimed \"$resolved_install_dir\"."
+    install_lock_fence
 }
 
-install_lock_lost() {
-    read_install_lock_token
-    [ "$install_lock_token" != "$install_lock_value" ]
-}
-
-# Fails once another writer took the lock over; called before every rename into the install.
 install_lock_fence() {
-    if install_lock_lost; then
-        install_lock_held=0
+    install_lock_token=
+    IFS= read -r install_lock_token 2>/dev/null <"$install_lock_owner" || :
+    if [ "$install_lock_token" != "token $install_lock_value" ]; then
+        if [ -n "${1:-}" ]; then
+            preserve_stage=1
+            warn "Previous contents of $publish_target retained at $1"
+        fi
         error "Another Composio CLI update took over \"$resolved_install_dir\"; the install stopped without changing anything more."
     fi
 }
 
-# Once another writer took the lock over, the install is its own: the entry set aside stays in the
-# staging directory rather than going back over what that writer put in place.
-keep_aside_if_lock_lost() {
-    install_lock_lost || return 0
-    preserve_stage=1
-    warn "Previous contents of $publish_target retained at $publish_aside"
-    install_lock_fence
+release_install_lock() {
+    [ -n "${install_lock_owner:-}" ] || return 0
+    rm -f "$install_lock_owner" || :
+    rmdir "$install_lock_dir" 2>/dev/null || :
+    install_lock_owner=
 }
 
 entry_inode() {
@@ -704,7 +705,7 @@ entry_inode() {
 # keeping any entry it set aside in the staging directory since the target is no longer its own.
 move_staged_entry() {
     move_inode=$(entry_inode "$publish_source")
-    install_lock_fence
+    install_lock_fence "$publish_aside"
     mv "$publish_source" "$publish_target" || return 1
     move_nested=$publish_target/$publish_name
     if [ -n "$move_inode" ] && [ "$(entry_inode "$publish_target")" != "$move_inode" ] &&
@@ -719,11 +720,24 @@ move_staged_entry() {
     fi
 }
 
-release_install_lock() {
-    [ "${install_lock_held:-0}" = 1 ] || return 0
-    install_lock_held=0
-    read_install_lock_token
-    [ "$install_lock_token" != "$install_lock_value" ] || rm -rf "$install_lock_dir"
+# mv can move a backup inside a directory recreated during rollback.
+# Only move it back out when its inode still identifies our backup.
+restore_install_entry() {
+    restore_inode=$(entry_inode "$publish_aside")
+    install_lock_fence "$publish_aside"
+    if [ -n "$restore_inode" ] && [ ! -e "$publish_target" ] && [ ! -L "$publish_target" ] &&
+        mv "$publish_aside" "$publish_target"; then
+        if [ "$(entry_inode "$publish_target")" = "$restore_inode" ]; then
+            error "Failed to publish install entry: $publish_target"
+        fi
+        restore_nested=$publish_target/${publish_aside##*/}
+        if [ "$(entry_inode "$restore_nested")" = "$restore_inode" ]; then
+            mv "$restore_nested" "$publish_aside" ||
+                error "Failed to restore $publish_target. Recover it from $restore_nested"
+        fi
+    fi
+    preserve_stage=1
+    error "Failed to publish install entry and restore the previous entry. Recover it from $publish_aside"
 }
 
 publish_staged_entry() {
@@ -738,20 +752,14 @@ publish_staged_entry() {
         publish_aside=$stage/.composio-aside.$publish_name
         mv "$publish_target" "$publish_aside" ||
             error "Failed to move existing install entry aside: $publish_target"
-        keep_aside_if_lock_lost
         if move_staged_entry; then
+            install_lock_fence "$publish_aside"
             rm -rf "$publish_aside" ||
                 warn "Published install entry; previous contents retained at $publish_aside"
             return 0
         fi
 
-        keep_aside_if_lock_lost
-        if mv "$publish_aside" "$publish_target"; then
-            error "Failed to publish install entry: $publish_target"
-        fi
-
-        preserve_stage=1
-        error "Failed to publish install entry and restore the previous entry. Recover it from $publish_aside"
+        restore_install_entry
     fi
 
     move_staged_entry || error "Failed to publish install entry: $publish_target"
@@ -785,7 +793,7 @@ install_bundle() {
     acquire_install_lock
     # Read by the CLI's background updater: a requested version stays installed, and
     # `composio upgrade --auto off` stays off. Read under the lock, which that command takes too.
-    current_policy=$(tr -d '[:space:]' <"$resolved_install_dir/update-policy.txt" 2>/dev/null || :)
+    current_policy=$(tr -d '[:space:]' 2>/dev/null <"$resolved_install_dir/update-policy.txt" || :)
     if [ "$current_policy" = off ]; then
         update_policy=off
     elif [ -n "$requested_version" ]; then
@@ -818,9 +826,9 @@ install_bundle() {
     # A full install replaces every file, so records of earlier updates that stopped partway
     # are obsolete; removing them lets the CLI update again. A folder without a record may hold
     # another update's download, staged before it takes the lock; the CLI removes those later.
-    install_lock_fence
     for leftover_swap in "$resolved_install_dir"/.composio-upgrade-??????; do
         [ -f "$leftover_swap/.composio-swap-journal.json" ] || continue
+        install_lock_fence
         rm -rf "$leftover_swap" || warn "Could not remove $leftover_swap"
     done
     rmdir "$stage" || warn "Published CLI; retained recovery staging directory at $stage"
@@ -828,6 +836,7 @@ install_bundle() {
 
     # Remove legacy sidecars only when the selected release omits them.
     if [ ! -d "$install_bundle_dir/local-tools-binaries" ]; then
+        install_lock_fence
         rm -rf "$resolved_install_dir/local-tools-binaries" ||
             warn "Could not remove obsolete $resolved_install_dir/local-tools-binaries"
     fi
@@ -1164,6 +1173,7 @@ main() {
     fi
 
     tmpdir=$(mktemp -d) || error 'Failed to create a temporary directory'
+    install_lock_owner=
     trap cleanup 0
     trap 'cleanup_on_signal 1' 1
     trap 'cleanup_on_signal 2' 2
