@@ -23,6 +23,29 @@ OpenAITool: t.TypeAlias = ChatCompletionToolParam
 OpenAIToolCollection: t.TypeAlias = t.List[OpenAITool]
 
 
+def _function_calls(response: ChatCompletion) -> list[ChatCompletionMessageToolCall]:
+    # Only the first choice feeds the next assistant turn. Executing alternative
+    # choices could repeat actions and leave their tool call IDs unanswered.
+    if not response.choices:
+        return []
+
+    # Validate the entire batch before dispatch. Skipping calls would break the
+    # positional mapping between results and tool call IDs.
+    calls = list(response.choices[0].message.tool_calls or ())
+    for call in calls:
+        # OpenAI-compatible backends can omit `type` on a function call.
+        call_type = getattr(call, "type", None)
+        if (
+            call_type not in ("function", None, "")
+            or getattr(call, "function", None) is None
+        ):
+            raise ValueError(
+                "OpenAIProvider only supports function tool calls. "
+                "Handle custom tools separately. No tools were executed."
+            )
+    return t.cast(list[ChatCompletionMessageToolCall], calls)
+
+
 class OpenAIProvider(
     NonAgenticProvider[OpenAITool, OpenAIToolCollection], name="openai"
 ):
@@ -131,29 +154,20 @@ class OpenAIProvider(
                 "Direct execution modifiers cannot be used with a Tool Router session"
             )
         outputs = []
-        # Only the first choice is actionable: its tool results feed back into a
-        # single assistant turn. With n > 1, iterating every choice would run each
-        # tool call once per choice and orphan the tool_call_ids belonging to the
-        # alternative completions.
-        choice = response.choices[0] if response.choices else None
-        # A single assistant message can carry several tool calls (parallel tool
-        # calls, on by default); each one needs its own tool result.
-        if choice is not None and choice.message.tool_calls is not None:
-            for tool_call in choice.message.tool_calls:
-                call = t.cast(ChatCompletionMessageToolCall, tool_call)
-                result = (
-                    self.execute_tool_call(
-                        session=session,
-                        tool_call=call,
-                    )
-                    if session is not None
-                    else self.execute_tool_call(
-                        user_id=t.cast(str, user_id),
-                        tool_call=call,
-                        modifiers=modifiers,
-                    )
+        for call in _function_calls(response):
+            result = (
+                self.execute_tool_call(
+                    session=session,
+                    tool_call=call,
                 )
-                outputs.append(result)
+                if session is not None
+                else self.execute_tool_call(
+                    user_id=t.cast(str, user_id),
+                    tool_call=call,
+                    modifiers=modifiers,
+                )
+            )
+            outputs.append(result)
         return outputs
 
     @t.overload
@@ -242,27 +256,18 @@ class OpenAIProvider(
                 "Direct execution modifiers cannot be used with a Tool Router session"
             )
         outputs = []
-        # Only the first choice is actionable: its tool results feed back into a
-        # single assistant turn. With n > 1, iterating every choice would run each
-        # tool call once per choice and orphan the tool_call_ids belonging to the
-        # alternative completions.
-        choice = response.choices[0] if response.choices else None
-        # A single assistant message can carry several tool calls (parallel tool
-        # calls, on by default); each one needs its own tool result.
-        if choice is not None and choice.message.tool_calls is not None:
-            for tool_call in choice.message.tool_calls:
-                call = t.cast(ChatCompletionMessageToolCall, tool_call)
-                result = (
-                    await self.aexecute_tool_call(
-                        session=session,
-                        tool_call=call,
-                    )
-                    if session is not None
-                    else await self.aexecute_tool_call(
-                        user_id=t.cast(str, user_id),
-                        tool_call=call,
-                        modifiers=modifiers,
-                    )
+        for call in _function_calls(response):
+            result = (
+                await self.aexecute_tool_call(
+                    session=session,
+                    tool_call=call,
                 )
-                outputs.append(result)
+                if session is not None
+                else await self.aexecute_tool_call(
+                    user_id=t.cast(str, user_id),
+                    tool_call=call,
+                    modifiers=modifiers,
+                )
+            )
+            outputs.append(result)
         return outputs

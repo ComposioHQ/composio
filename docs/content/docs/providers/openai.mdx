@@ -275,6 +275,9 @@ Passing a session to `handle_tool_calls` / `handleToolCalls` requires `composio`
 {/* code-example: no-api reason="OpenAI Chat Completions agent loop with the Composio OpenAI provider" */}
 <Tabs groupId="language" items={["Python", "TypeScript"]} persist>
 <Tab value="Python">
+
+`handle_tool_calls()` and `ahandle_tool_calls()` execute only function calls. If the first choice includes an unsupported tool call, both handlers raise `ValueError` before executing any tools. If you use custom tools, route those calls through your own code.
+
 <Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
 <Tab value="Async">
 ```python
