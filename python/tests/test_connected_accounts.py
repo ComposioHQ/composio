@@ -140,8 +140,9 @@ class TestConnectionRequestPolling:
 
     @staticmethod
     def _clock(monkeypatch):
-        clock = {"now": 0.0}
-        monkeypatch.setattr(time, "time", lambda: clock["now"])
+        clock = {"now": 0.0, "wall_offset": 0.0}
+        monkeypatch.setattr(time, "monotonic", lambda: clock["now"])
+        monkeypatch.setattr(time, "time", lambda: clock["now"] + clock["wall_offset"])
         monkeypatch.setattr(
             time, "sleep", lambda s: clock.__setitem__("now", clock["now"] + s)
         )
@@ -184,6 +185,22 @@ class TestConnectionRequestPolling:
 
     def test_polls_one_last_time_at_the_deadline(self, monkeypatch):
         assert self._poll_times(monkeypatch, 3.0) == [0.0, 1.0, 2.5, 3.0]
+
+    @pytest.mark.parametrize("jump", [-60.0, 60.0])
+    def test_a_system_clock_jump_does_not_change_the_timeout(self, monkeypatch, jump):
+        clock = self._clock(monkeypatch)
+        client = Mock()
+
+        def retrieve(nanoid):
+            if clock["now"] > 0:
+                clock["wall_offset"] = jump
+            return Mock(status="PENDING")
+
+        client.connected_accounts.retrieve.side_effect = retrieve
+        with pytest.raises(exceptions.ComposioSDKTimeoutError):
+            self._request(client).wait_for_connection(timeout=3.0)
+
+        assert clock["now"] == 3.0
 
     def test_waits_as_long_as_a_429_asks_then_keeps_polling(self, monkeypatch):
         clock = self._clock(monkeypatch)
