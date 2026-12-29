@@ -1,0 +1,23 @@
+---
+title: "CLI 0.6.10"
+date: "2026-12-29"
+cliRelease: "0.6.10"
+---
+
+### Minor Changes
+
+- The CLI now updates itself to the latest stable release in the background. It installs only releases signed with the Composio release key, waits 48 hours after a release is published, and doesn't retry a release that failed to install for 24 hours. The next command you run in a terminal says which version it installed, or why the update failed.
+
+  Run `composio upgrade --auto off` to turn background updates off for an install, and `--auto on` to turn them back on. `composio upgrade <version> --pin` stays on a release. `composio upgrade <older-version>` goes back without turning updates off: the updater skips the release you left. Set `COMPOSIO_NO_AUTO_UPDATE=1` to turn updates off for one shell. Updates are off by default in CI and containers. Set `COMPOSIO_NO_AUTO_UPDATE=0` to allow them there. Updates don't run for beta releases, inside `composio run` scripts, or in directories with a `.env` file.
+
+  The installers, `composio upgrade`, and the background updater take turns changing an install. If a CLI upgrade stops partway, the next CLI update restores the previous files. The CLI also removes old files, including Windows executables set aside as `composio.exe.old-*`.
+
+- CLI releases now publish a signed manifest, `cli-release-manifest.txt` and `cli-release-manifest.txt.sig`, that records the version, channel, and each archive's SHA-256 and size. `composio upgrade`, `install.sh`, and `install.ps1` verify it with the public keys they carry and refuse a release whose manifest doesn't verify or names another version or channel. They take the latest stable release from a signed index, so a withdrawn release stops being installed as latest. Releases published before signing still install by exact version on their `checksums.txt` checksum. On Linux and macOS, `install.sh` needs `openssl` to install a signed release.
+
+### Patch Changes
+
+- `composio link gmial` now suggests `gmail` without retrying the link. The CLI suggests a spelling only when both names have at least four characters and a single edit points to one clear match. For example, `otion` could mean either `motion` or `notion`, so the CLI shows how to browse toolkits instead.
+
+  The same typo hints appear in `dev connected-accounts link`, `dev toolkits info`, and `dev toolkits version`. `composio tools info` checks the available tool slugs for a typo before suggesting prefix matches.
+
+[GitHub release notes](https://github.com/ComposioHQ/composio/releases/tag/%40composio%2Fcli%400.6.10)
