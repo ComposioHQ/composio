@@ -19,7 +19,7 @@
     "convex-helpers": "^0.1.138"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.12",
     "tsx": "catalog:",
     "typescript": "catalog:"
   },
