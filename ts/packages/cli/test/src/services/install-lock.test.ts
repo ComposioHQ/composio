@@ -124,6 +124,37 @@ layer(TestServices)('acquireInstallLock', it => {
     })
   );
 
+  it.effect('recognizes the same machine after a rename and a reused PID', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, age, ownerToken } = yield* setUp;
+      const writer = yield* acquireInstallLock(installDir);
+      const file = otherWriter(installDir).currentOwner();
+      const claim = (yield* fs.readFileString(file)).replace('host test-host', 'host old-name');
+
+      expect(claim).toMatch(/^machine [a-f0-9]{64}$/mu);
+      const reused = claim.replace(/^birth .+$/mu, 'birth ' + '0'.repeat(64));
+      const remote = reused.replace(/^machine .+$/mu, 'machine ' + '0'.repeat(64));
+      const invalid = claim.replace(/^birth .+$/mu, 'birth corrupt');
+
+      yield* Effect.forEach([claim, remote, invalid], live =>
+        Effect.gen(function* () {
+          yield* fs.writeFileString(file, live);
+          yield* age(3 * 60_000);
+          expect(yield* Effect.flip(acquireInstallLock(installDir))).toBeInstanceOf(
+            InstallLockHeld
+          );
+          yield* writer.fence;
+        })
+      );
+
+      yield* fs.writeFileString(file, reused);
+      yield* age(3 * 60_000);
+      const next = yield* acquireInstallLock(installDir);
+
+      expect(yield* ownerToken).toBe(next.token);
+    })
+  );
+
   it.effect('interrupts a waiting writer without releasing the holder', () =>
     Effect.gen(function* () {
       const { installDir, lockedBySomeoneElse, ownerToken } = yield* setUp;
@@ -254,34 +285,27 @@ layer(TestServices)('breaking a stale lock', it => {
     })
   );
 
-  it.effect("leaves the lock to a writer that wrote its owner file before this one's", () =>
+  it.effect('publishes the whole claim at once and cannot overwrite a racing writer', () =>
     Effect.gen(function* () {
-      const { fs, path, installDir, lockDir, ownerToken } = yield* setUp;
-      const pausedAfterCreating = FileSystem.FileSystem.of({
+      const { fs, installDir, lockDir, ownerToken, lockedBySomeoneElse } = yield* setUp;
+      const racingFs = FileSystem.FileSystem.of({
         ...fs,
-        makeDirectory: (target, options) =>
-          fs
-            .makeDirectory(target, options)
-            .pipe(
-              Effect.tap(() =>
-                target === lockDir
-                  ? fs.writeFileString(
-                      path.join(lockDir, installLockOwnerFile('fresh')),
-                      'token fresh\npid 5151\nhost elsewhere\n'
-                    )
-                  : Effect.void
-              )
-            ),
+        rename: (from, to) =>
+          Effect.gen(function* () {
+            if (to === lockDir) {
+              expect(yield* fs.readDirectory(from)).toEqual([expect.stringMatching(/^owner-/)]);
+              yield* lockedBySomeoneElse();
+            }
+
+            yield* fs.rename(from, to);
+          }),
       });
       const error = yield* Effect.flip(
-        acquireInstallLock(installDir).pipe(
-          Effect.provideService(FileSystem.FileSystem, pausedAfterCreating)
-        )
+        acquireInstallLock(installDir).pipe(Effect.provideService(FileSystem.FileSystem, racingFs))
       );
 
       expect(error).toBeInstanceOf(InstallLockHeld);
-      expect(error.message).toContain('process 5151 on elsewhere');
-      expect(yield* ownerToken).toBe('fresh');
+      expect(yield* ownerToken).toBe('theirs');
       expect(yield* fs.readDirectory(installDir)).toEqual([INSTALL_LOCK_NAME]);
     })
   );
@@ -360,31 +384,44 @@ layer(TestServices)('a swap journal left in the install', it => {
     })
   );
 
-  it.effect('recovers the Windows installer backup before a sweep can delete it', () =>
+  it.effect('recovers an interrupted Windows install but keeps a completed one', () =>
     Effect.gen(function* () {
       const { fs, path, installDir } = yield* setUp;
       const folder = path.join(installDir, '.composio-upgrade-ABC123');
       const executableAside = 'composio.exe.old-1767225600000-abcdef12';
+      const binary = path.join(installDir, 'composio.exe');
+      const tag = path.join(installDir, 'release-tag.txt');
+      const prepare = Effect.gen(function* () {
+        yield* fs.makeDirectory(folder);
+        yield* fs.writeFileString(path.join(installDir, executableAside), 'previous executable');
+        yield* fs.writeFileString(tag, 'new');
+        yield* fs.writeFileString(path.join(folder, '0'), 'previous');
+        yield* fs.writeFileString(
+          path.join(folder, SWAP_JOURNAL_FILENAME),
+          JSON.stringify({
+            token: 'install-ps1-123',
+            executable: 'composio.exe',
+            executableBefore: null,
+            executableAside,
+            executableMovedFirst: true,
+            entries: [{ target: 'release-tag.txt', backup: '0' }],
+          } satisfies SwapJournal)
+        );
+      });
 
-      yield* fs.makeDirectory(folder);
-      yield* fs.writeFileString(path.join(installDir, executableAside), 'previous executable');
-      yield* fs.writeFileString(
-        path.join(folder, SWAP_JOURNAL_FILENAME),
-        JSON.stringify({
-          token: 'install-ps1-123',
-          executable: 'composio.exe',
-          executableBefore: null,
-          executableAside,
-          entries: [],
-        } satisfies SwapJournal)
-      );
-
+      yield* prepare;
       yield* Effect.scoped(acquireInstallLock(installDir));
+      expect(yield* fs.readFileString(binary)).toBe('previous executable');
+      expect(yield* fs.readFileString(tag)).toBe('previous');
+      expect(yield* fs.exists(folder)).toBe(false);
 
-      expect(yield* fs.readFileString(path.join(installDir, 'composio.exe'))).toBe(
-        'previous executable'
-      );
-      expect(yield* fs.readDirectory(installDir)).toEqual(['composio.exe']);
+      yield* prepare;
+      // A retry can finish before it has cleaned up the first install's journal.
+      yield* fs.writeFileString(binary, 'new executable');
+      yield* Effect.scoped(acquireInstallLock(installDir));
+      expect(yield* fs.readFileString(binary)).toBe('new executable');
+      expect(yield* fs.readFileString(tag)).toBe('new');
+      expect(yield* fs.exists(folder)).toBe(false);
     })
   );
 

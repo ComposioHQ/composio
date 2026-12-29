@@ -12,15 +12,16 @@ import {
   Schema,
 } from 'effect';
 import type { PlatformError } from 'effect/PlatformError';
+import { ChildProcess, ChildProcessSpawner } from 'effect/process';
+import { readSha256, sha256Hex } from 'src/utils/checksums';
 import { ExpectedFailure } from 'src/effects/expected-failure';
 import { atomicReplaceFile, type AtomicReplaceError } from 'src/utils/atomic-replace';
-import { isAlreadyExists } from 'src/utils/atomic-write';
 import { localHostname, NodeOs } from './node-os';
 
 /**
- * Shared with install.sh and install.ps1. Each writer creates the directory, writes a unique
- * owner file and checks that it is the only claimant. A delayed cleanup can only unlink its
- * own file. Nonrecursive directory removal fails while another writer has a claim.
+ * Shared with install.sh and install.ps1. Rename a directory that already contains its
+ * unique owner file. A delayed cleanup can neither unlink that file by an old name nor
+ * remove the nonempty directory. There is no empty lock between creation and publication.
  *
  * Age alone cannot distinguish a crashed writer from a paused one. Only reclaim a local
  * process's claim after the OS confirms it exited. A sleeping writer may already have passed
@@ -47,9 +48,6 @@ export class InstallLockHeld extends Data.TaggedError('services/InstallLockHeld'
 
 const isLockHeld = Predicate.isTagged('services/InstallLockHeld');
 
-const isNotFound = (error: unknown) =>
-  Predicate.hasProperty(error, 'reason') && Predicate.isTagged(error.reason, 'NotFound');
-
 export class InstallLockError extends Data.TaggedError('services/InstallLockError')<{
   readonly message: string;
   readonly cause?: unknown;
@@ -71,6 +69,8 @@ interface LockOwner {
   readonly description: string;
   readonly pid: number;
   readonly host: string;
+  readonly machine: string | undefined;
+  readonly birth: string | undefined;
 }
 
 const parseOwner = (text: string): LockOwner => {
@@ -93,41 +93,123 @@ const parseOwner = (text: string): LockOwner => {
 
   return {
     token: fields.get('token'),
+    machine: fields.get('machine'),
+    birth: readSha256(fields.get('birth')),
     host,
     pid: Number(pid),
     description: `process ${pid} on ${host}, started at ${startedAt}`,
   };
 };
 
+// Salt the machine identifier per claim. A hostname can change, and the same PID
+// can later name a different process. Never put a stable device ID in a shared install.
+const writerIdentity = (pid: number, token: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const spawner = yield* Effect.serviceOption(ChildProcessSpawner.ChildProcessSpawner);
+
+    const optionalText = <E>(source: Effect.Effect<string, E>) =>
+      source.pipe(
+        Effect.map(value => value.trim()),
+        Effect.orElseSucceed(() => '')
+      );
+
+    const read = (file: string) => optionalText(fs.readFileString(file));
+
+    const run = (command: string, args: string[]) => {
+      if (Option.isNone(spawner)) return Effect.succeed('');
+
+      const child = ChildProcess.make(command, args, {
+        extendEnv: true,
+        env: { LC_ALL: 'C', TZ: 'UTC0' },
+      });
+
+      return optionalText(spawner.value.string(child).pipe(Effect.timeout('5 seconds')));
+    };
+
+    let id: string | undefined;
+    let birth: string | undefined;
+
+    if (process.platform === 'win32') {
+      const result = yield* run('powershell.exe', [
+        '-NoProfile',
+        '-NonInteractive',
+        '-Command',
+        String.raw`[Microsoft.Win32.Registry]::GetValue('HKEY_LOCAL_MACHINE\SOFTWARE\Microsoft\Cryptography','MachineGuid',''); try { [Diagnostics.Process]::GetProcessById(${pid}).StartTime.ToUniversalTime().Ticks } catch {}`,
+      ]);
+
+      id = /^[a-f0-9-]{36}$/imu.exec(result)?.[0];
+      birth = /^\d+$/mu.exec(result)?.[0];
+    } else if (process.platform === 'darwin') {
+      const device = yield* run('/usr/sbin/ioreg', ['-rd1', '-c', 'IOPlatformExpertDevice']);
+
+      id = /"IOPlatformUUID"\s*=\s*"([a-f0-9-]+)"/iu.exec(device)?.[1];
+      birth = yield* run('/bin/ps', ['-p', String(pid), '-o', 'lstart=']);
+    } else {
+      const stat = yield* read(`/proc/${pid}/stat`);
+      // Field 22, after the parenthesized comm (which can itself contain spaces and ')').
+      const ticks = stat
+        .slice(stat.lastIndexOf(')') + 1)
+        .trim()
+        .split(/\s+/u)[19];
+      const boot = yield* read('/proc/sys/kernel/random/boot_id');
+      const machineId = (yield* read('/etc/machine-id')) || boot;
+      // A shared mount can span containers whose PIDs refer to different processes.
+      const namespace = yield* fs
+        .readLink('/proc/self/ns/pid')
+        .pipe(Effect.orElseSucceed(() => ''));
+
+      if (machineId) id = machineId + ':' + namespace;
+
+      if (ticks && boot) birth = boot + '/' + ticks;
+    }
+
+    const fingerprint = (value: string | undefined) =>
+      value
+        ? Effect.promise(() => sha256Hex(new TextEncoder().encode(token + ':' + value)))
+        : Effect.succeed(undefined);
+
+    return { machine: yield* fingerprint(id), birth: yield* fingerprint(birth) };
+  });
+
 const ownerText = (token: string, host: string, startedAt: Date) =>
-  [
-    `token ${token}`,
-    `pid ${process.pid}`,
-    `host ${host}`,
-    `started_at ${startedAt.toISOString()}`,
-  ].join('\n') + '\n';
+  Effect.gen(function* () {
+    const { machine, birth } = yield* writerIdentity(process.pid, token);
+
+    return (
+      [
+        `token ${token}`,
+        `pid ${process.pid}`,
+        `host ${host}`,
+        `started_at ${startedAt.toISOString()}`,
+        `machine ${machine ?? ''}`,
+        `birth ${birth ?? ''}`,
+      ].join('\n') + '\n'
+    );
+  });
 
 const readOwner = (fs: FileSystem.FileSystem, ownerPath: string) =>
   fs.readFileString(ownerPath).pipe(Effect.map(parseOwner), Effect.option);
 
-const processExited = (owner: LockOwner, host: string) => {
-  if (
-    !host ||
-    owner.host !== host ||
-    !Number.isSafeInteger(owner.pid) ||
-    owner.pid <= 0 ||
-    owner.pid > 2_147_483_647
-  )
-    return false;
+const processExited = (owner: LockOwner, host: string) =>
+  Effect.gen(function* () {
+    const { pid, token } = owner;
 
-  const probe = Result.try(() => process.kill(owner.pid, 0));
+    if (!token || !Number.isSafeInteger(pid) || pid <= 0 || pid > 2_147_483_647) return false;
 
-  return (
-    Result.isFailure(probe) &&
-    Predicate.hasProperty(probe.failure, 'code') &&
-    probe.failure.code === 'ESRCH'
-  );
-};
+    const current = yield* writerIdentity(pid, token);
+
+    if (owner.machine ? owner.machine !== current.machine : !host || owner.host !== host)
+      return false;
+
+    const probe = Result.try(() => process.kill(pid, 0));
+
+    if (Result.isFailure(probe)) {
+      return Predicate.hasProperty(probe.failure, 'code') && probe.failure.code === 'ESRCH';
+    }
+
+    return Boolean(owner.birth && current.birth && current.birth !== owner.birth);
+  });
 
 const isStale = (fs: FileSystem.FileSystem, target: string) =>
   Effect.gen(function* () {
@@ -175,47 +257,34 @@ const tryAcquire = (
       localHostname
     );
     const directory = path.join(installDir, INSTALL_LOCK_NAME);
-    const created = yield* fs.makeDirectory(directory).pipe(Effect.result);
 
-    if (Result.isSuccess(created)) {
+    if (!(yield* fs.exists(directory).pipe(Effect.orElseSucceed(() => false)))) {
       const token = crypto.randomUUID();
       const name = installLockOwnerFile(token);
       const ownerPath = path.join(directory, name);
-      const now = new Date(yield* Clock.currentTimeMillis);
-      // A crash during the write must leave either an empty lock or a complete PID and host.
-      const written = yield* Effect.gen(function* () {
+      const published = yield* Effect.gen(function* () {
         const stage = yield* fs.makeTempDirectoryScoped({
           directory: installDir,
           prefix: '.composio-atomic-replace-',
         });
-        const stagedOwner = path.join(stage, name);
+        const now = new Date(yield* Clock.currentTimeMillis);
 
-        yield* fs.writeFileString(stagedOwner, ownerText(token, host, now), { flag: 'wx' });
-        yield* fs.rename(stagedOwner, ownerPath);
+        yield* fs.writeFileString(path.join(stage, name), yield* ownerText(token, host, now), {
+          flag: 'wx',
+        });
+        yield* fs.rename(stage, directory);
       }).pipe(Effect.scoped, Effect.result);
 
-      if (Result.isFailure(written)) {
-        if (isAlreadyExists(written.failure) || isNotFound(written.failure)) {
+      if (Result.isFailure(published)) {
+        // A nonempty destination can report ENOTEMPTY, EEXIST or EPERM depending on the OS.
+        if (yield* fs.exists(directory).pipe(Effect.orElseSucceed(() => false))) {
           return yield* heldBy(installDir, Option.none());
         }
 
-        yield* removeClaim(fs, directory, ownerPath);
         return yield* new InstallLockError({
           message: `Couldn't lock ${installDir} for the update.`,
-          cause: written.failure,
+          cause: published.failure,
         });
-      }
-
-      // Another writer may have reclaimed an empty directory while this writer was paused.
-      const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
-
-      if (names.length !== 1 || names[0] !== name) {
-        yield* removeClaim(fs, directory, ownerPath);
-        const other = names.find(entry => entry !== name);
-
-        if (other === undefined) return yield* heldBy(installDir, Option.none());
-
-        return yield* heldBy(installDir, yield* readOwner(fs, path.join(directory, other)));
       }
 
       return {
@@ -231,13 +300,6 @@ const tryAcquire = (
           });
         }),
       };
-    }
-
-    if (!isAlreadyExists(created.failure)) {
-      return yield* new InstallLockError({
-        message: `Couldn't lock ${installDir} for the update.`,
-        cause: created.failure,
-      });
     }
 
     const names = yield* fs.readDirectory(directory).pipe(Effect.orElseSucceed(() => []));
@@ -257,7 +319,7 @@ const tryAcquire = (
         owner.value.token !== undefined &&
         name === installLockOwnerFile(owner.value.token) &&
         (yield* isStale(fs, ownerPath)) &&
-        processExited(owner.value, host)
+        (yield* processExited(owner.value, host))
       ) {
         yield* fs.remove(ownerPath).pipe(Effect.ignore);
       } else {
@@ -312,6 +374,8 @@ export const SwapJournal = Schema.Struct({
     Schema.Struct({ target: Schema.String, backup: Schema.NullOr(Schema.String) })
   ),
   executableAside: Schema.optional(Schema.String),
+  // PowerShell changes support files only while the executable is set aside.
+  executableMovedFirst: Schema.optional(Schema.Literal(true)),
 });
 export type SwapJournal = typeof SwapJournal.Type;
 
@@ -361,45 +425,21 @@ export const restoreSwap = (installDir: string, folder: string, fence: InstallLo
       onSome: file => fileIdentity(fs, file).pipe(Effect.option),
     });
     const before = journal.executableBefore;
-    const finished =
-      before !== null &&
-      Option.exists(
-        now,
-        identity =>
-          identity.size !== before.size ||
-          identity.mtimeMs !== before.mtimeMs ||
-          identity.ino !== before.ino
-      );
+    const finished = journal.executableMovedFirst
+      ? Option.isSome(now)
+      : before !== null &&
+        Option.exists(
+          now,
+          identity =>
+            identity.size !== before.size ||
+            identity.mtimeMs !== before.mtimeMs ||
+            identity.ino !== before.ino
+        );
 
     let restored = true;
 
     if (!finished) {
       yield* Effect.logDebug(`Undoing the unfinished swap recorded in ${folder}`);
-
-      // A Windows swap renames the executable aside, then the new one into place. A writer that
-      // died between the two left no executable: the one set aside goes back first.
-      const aside =
-        journal.executableAside === undefined
-          ? Option.none<string>()
-          : insideOf(path, installDir, journal.executableAside);
-
-      if (
-        Option.isSome(executable) &&
-        Option.isNone(now) &&
-        Option.isSome(aside) &&
-        (yield* fs.exists(aside.value).pipe(Effect.orElseSucceed(() => false)))
-      ) {
-        yield* fence;
-        restored = yield* fs.rename(aside.value, executable.value).pipe(
-          Effect.as(true),
-          Effect.catch(cause =>
-            Effect.as(
-              Effect.logDebug(`Could not restore ${executable.value}: ${String(cause)}`),
-              false
-            )
-          )
-        );
-      }
 
       for (const { target, backup } of [...journal.entries].reverse()) {
         const targetPath = insideOf(path, installDir, target);
@@ -439,6 +479,26 @@ export const restoreSwap = (installDir: string, folder: string, fence: InstallLo
                   )
             )
           )) && restored;
+      }
+
+      // Restore the Windows executable last. Its presence tells the next writer that
+      // PowerShell finished publishing or rolling back the whole bundle.
+      const aside =
+        journal.executableAside === undefined
+          ? Option.none<string>()
+          : insideOf(path, installDir, journal.executableAside);
+
+      if (restored && Option.isSome(executable) && Option.isNone(now) && Option.isSome(aside)) {
+        yield* fence;
+        restored = yield* fs.rename(aside.value, executable.value).pipe(
+          Effect.as(true),
+          Effect.catch(cause =>
+            Effect.as(
+              Effect.logDebug(`Could not restore ${executable.value}: ${String(cause)}`),
+              false
+            )
+          )
+        );
       }
     }
 

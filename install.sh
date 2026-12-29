@@ -605,8 +605,27 @@ install_lock_is_stale() {
     [ -n "$(find "$1" -prune -mmin +2 2>/dev/null)" ]
 }
 
+# Match the CLI's process identity. Salt the machine ID per lock so a shared
+# install contains no persistent device identifier.
+install_lock_fingerprint() {
+    [ -n "$2" ] || return 0
+    printf '%s:%s' "$1" "$2" | (compute_sha256 -; printf '%s' "$sha256_value")
+}
+
+install_lock_birth() {
+    case $target in
+        darwin-*) LC_ALL=C TZ=UTC0 /bin/ps -p "$1" -o lstart= 2>/dev/null | sed 's/^ *//;s/ *$//' ;;
+        linux-*)
+            # Field 22 follows the parenthesized process name, which can contain spaces.
+            boot=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) || return 0
+            ticks=$(sed 's/^.*) //' "/proc/$1/stat" 2>/dev/null | awk '{ print $20 }')
+            [ -z "$ticks" ] || printf '%s/%s' "$boot" "$ticks"
+            ;;
+    esac
+}
+
 # A paused writer can already have passed the last check before a rename.
-# Only ESRCH proves it cannot resume. Leave remote or unreadable claims alone.
+# Reclaim a claim on this host only after process exit or PID reuse.
 install_lock_owner_exited() {
     {
         IFS= read -r owner_token &&
@@ -614,7 +633,12 @@ install_lock_owner_exited() {
             IFS= read -r owner_host
     } 2>/dev/null <"$1" || return 1
     [ "$owner_token" = "token ${1##*/owner-}" ] || return 1
-    [ -n "$install_lock_host" ] && [ "$owner_host" = "host $install_lock_host" ] || return 1
+    owner_machine=$(sed -n 's/^machine //p' "$1" 2>/dev/null) || return 1
+    if [ -n "$owner_machine" ]; then
+        [ "$owner_machine" = "$(install_lock_fingerprint "${owner_token#token }" "$install_machine_id")" ] || return 1
+    else
+        [ -n "$install_lock_host" ] && [ "$owner_host" = "host $install_lock_host" ] || return 1
+    fi
     case $owner_pid in
         'pid '*) owner_pid=${owner_pid#pid } ;;
         *) return 1 ;;
@@ -622,7 +646,14 @@ install_lock_owner_exited() {
     case $owner_pid in
         '' | 0* | *[!0-9]*) return 1 ;;
     esac
-    probe_error=$(LC_ALL=C kill -0 "$owner_pid" 2>&1) && return 1
+    [ "$owner_pid" -le 2147483647 ] 2>/dev/null || return 1
+    if probe_error=$(LC_ALL=C kill -0 "$owner_pid" 2>&1); then
+        owner_birth=$(sed -n 's/^birth //p' "$1" 2>/dev/null) || return 1
+        printf '%s\n' "$owner_birth" | grep -Eq '^[0-9a-f]{64}$' || return 1
+        current_birth=$(install_lock_fingerprint "${owner_token#token }" "$(install_lock_birth "$owner_pid")")
+        [ -n "$current_birth" ] && [ "$current_birth" != "$owner_birth" ]
+        return
+    fi
     case $probe_error in
         *'No such process') return 0 ;;
         *) return 1 ;;
@@ -645,8 +676,33 @@ break_stale_install_lock() {
 acquire_install_lock() {
     install_lock_dir=$resolved_install_dir/.composio-update.lock
     install_lock_host=$(uname -n 2>/dev/null || :)
+    install_machine_id=
+    case $target in
+        darwin-*) install_machine_id=$(/usr/sbin/ioreg -rd1 -c IOPlatformExpertDevice 2>/dev/null | awk -F '"' '/"IOPlatformUUID"/ {print $4}') ;;
+        linux-*)
+            install_machine_id=$(cat /etc/machine-id 2>/dev/null || :)
+            [ -n "$install_machine_id" ] || install_machine_id=$(cat /proc/sys/kernel/random/boot_id 2>/dev/null || :)
+            if [ -n "$install_machine_id" ]; then
+                install_machine_id="$install_machine_id:$(readlink /proc/self/ns/pid 2>/dev/null || :)"
+            fi
+            ;;
+    esac
     install_lock_waited=0
-    until mkdir "$install_lock_dir" 2>/dev/null; do
+    install_lock_value=install-sh-$$-$(date +%s)-${stage##*.}
+    # Move the populated directory into its parent. A competing claim is never
+    # empty, so neither this rename nor a delayed rmdir can displace it.
+    staged_lock=$stage/.composio-update.lock
+    mkdir "$staged_lock" || error "Failed to stage the update lock."
+    printf 'token %s\npid %s\nhost %s\nstarted_at %s\nmachine %s\nbirth %s\n' \
+        "$install_lock_value" "$$" "$install_lock_host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+        "$(install_lock_fingerprint "$install_lock_value" "$install_machine_id")" \
+        "$(install_lock_fingerprint "$install_lock_value" "$(install_lock_birth "$$")")" \
+        >"$staged_lock/owner-$install_lock_value" || error "Failed to write the update lock."
+    while :; do
+        if [ ! -e "$install_lock_dir" ]; then
+            if mv "$staged_lock" "$resolved_install_dir/" 2>/dev/null; then break; fi
+            [ -d "$install_lock_dir" ] || error "Failed to lock \"$resolved_install_dir\" for the install"
+        fi
         if break_stale_install_lock; then
             continue
         fi
@@ -658,21 +714,7 @@ acquire_install_lock() {
         sleep 1
         install_lock_waited=$((install_lock_waited + 1))
     done
-    install_lock_value=install-sh-$$-$(date +%s)-${stage##*.}
     install_lock_owner=$install_lock_dir/owner-$install_lock_value
-    staged_owner=$stage/.owner-$install_lock_value
-    # A crash while writing the record must leave an empty, reclaimable lock.
-    (
-        set -C
-        printf 'token %s\npid %s\nhost %s\nstarted_at %s\n' \
-            "$install_lock_value" "$$" "$install_lock_host" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            >"$staged_owner" || exit 1
-        mv "$staged_owner" "$install_lock_owner"
-    ) 2>/dev/null || error "Failed to lock \"$resolved_install_dir\" for the install"
-    # A pause after mkdir can let another writer reclaim the empty directory.
-    other_claim=$(find "$install_lock_dir" -mindepth 1 -maxdepth 1 ! -name "owner-$install_lock_value" -print -quit) ||
-        error "Failed to inspect the update lock in \"$resolved_install_dir\"."
-    [ -z "$other_claim" ] || error "Another Composio CLI update claimed \"$resolved_install_dir\"."
     install_lock_fence
 }
 

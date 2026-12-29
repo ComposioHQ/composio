@@ -149,14 +149,6 @@ replace_owner() {
 }
 
 case ${0##*/} in
-mkdir)
-  if [[ $race == claim && $1 == */.composio-update.lock ]]; then
-    /bin/mkdir "$@"
-    replace_owner racer 777 racer
-  else
-    exec /bin/mkdir "$@"
-  fi
-  ;;
 rm)
   if [[ ${TEST_FAIL_ASIDE_CLEANUP:-} == 1 && $* == */.composio-aside.acp-adapters ]]; then
     exit 23
@@ -181,8 +173,12 @@ rmdir)
   exec /bin/rmdir "$@"
   ;;
 mv)
-  if [[ $2 == */.composio-update.lock/owner-* ]]; then
+  if [[ $1 == */.composio-update.lock ]]; then
     [[ $race != fail-claim ]] || exit 23
+    if [[ $race == claim ]]; then
+      /bin/mkdir "$lock_dir"
+      replace_owner racer 777 racer
+    fi
     exec /bin/mv "$@"
   fi
   if [[ -n ${TEST_LOCK_OWNER_CAPTURE:-} && ! -e $TEST_LOCK_OWNER_CAPTURE ]]; then
@@ -216,7 +212,7 @@ mv)
 esac
 EOF
 chmod +x "$fake_bin/intercept"
-for command in mkdir rm rmdir mv; do
+for command in rm rmdir mv; do
   ln -s intercept "$fake_bin/$command"
 done
 
@@ -421,6 +417,15 @@ EOF
     fail "$interpreter_name lock owner token does not name the installer: $(<"$owner_capture")"
   assert_no_residue "$install_dir"
 
+  # Reuse the captured claim with this live PID but a different start time and hostname.
+  captured_token=$(sed -n 's/^token //p' "$owner_capture")
+  mkdir "$lock_dir"
+  sed "s/^pid .*/pid $$/" "$owner_capture" |
+    sed "s/^host .*/host prior-name/;s/^birth .*/birth $(printf '%064d' 0)/" >"$lock_dir/owner-$captured_token"
+  touch -t 200001010000 "$lock_dir/owner-$captured_token"
+  run_installer complete >/dev/null 2>&1 || fail "$interpreter_name did not reclaim a reused PID after rename"
+  assert_no_residue "$install_dir"
+
   # Losing the lock at any point in directory publication must preserve the backup.
   printf '%s\n' 'installed before the take-over' >"$install_dir/composio"
   adapters="$install_dir/acp-adapters"
@@ -481,7 +486,7 @@ EOF
   fi
   assert_no_residue "$install_dir"
 
-  # Compete before the stale owner is unlinked, before rmdir, or after a successful mkdir.
+  # Compete before the stale owner is unlinked, before rmdir, or just before publishing a claim.
   for race in fresh third claim; do
     if [[ $race != claim ]]; then
       mkdir "$lock_dir"
@@ -527,7 +532,7 @@ EOF
     fail "$interpreter_name install removed the next writer's sidecars or lock"
   rm -rf "$lock_dir"
 
-  # A writer that died before writing its owner file leaves only the directory, stale by its own age.
+  # A writer that died after removing its claim can leave an empty directory.
   mkdir "$lock_dir"
   touch -t 200001010000 "$lock_dir"
   run_installer complete >/dev/null 2>&1 || fail "$interpreter_name install over an owner-less stale lock failed"

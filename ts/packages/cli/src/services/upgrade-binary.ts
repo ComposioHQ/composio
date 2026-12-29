@@ -1163,6 +1163,7 @@ const provideLockServices = <A, E, R>(
  */
 const lockInstall = (ctx: UpgradeBinaryContext, installDir: string, options: AcquireOptions) =>
   provideLockServices(ctx, acquireInstallLock(installDir, options)).pipe(
+    Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, ctx.spawner),
     Effect.mapError(error =>
       error instanceof InstallLockError
         ? new UpgradeBinaryError({ cause: error.cause, message: error.message })

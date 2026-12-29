@@ -212,7 +212,7 @@ The CLI doesn't update itself when:
 
 The installers, `composio upgrade`, and the background updater share a lock in the `.composio-update.lock` folder beside the executable. If another update holds the lock, the background updater stops. The installers and `composio upgrade` name the process holding the lock and wait up to two minutes. You can press Ctrl+C to stop waiting.
 
-A paused process keeps its lock. After two minutes, another update can remove an empty lock or one whose local process has exited. If another machine holds the lock, remove it manually only after you confirm that the update on that machine has stopped.
+A paused process keeps its lock. After two minutes, another update can remove an empty lock or one whose local process has exited. When available, the updater checks the machine identity and process start time, so it can recognize a stale lock after a hostname change or process ID reuse. If it can't identify the owner, remove the lock manually only after you confirm that no update is running on any machine that shares the install.
 
 If an update fails while it replaces files, the CLI puts back the files it already replaced, so the install keeps one release. After an update, it removes what earlier updates left behind: executables set aside on Windows (`composio.exe.old-*`), unfinished downloads, and support files the installed release no longer lists.
 
