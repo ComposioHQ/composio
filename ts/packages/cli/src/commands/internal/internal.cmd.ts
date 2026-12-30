@@ -2,7 +2,7 @@ import { Command } from 'effect/cli';
 import { withRegisteredSubcommands } from 'src/commands/registration';
 import { withCommandMeta } from 'src/invocation/command-identity';
 import { hookCmd } from './hook/hook.cmd';
-import { internalCmd$ProxyGate } from './proxy-gate/internal.proxy-gate.cmd';
+import { internalCmd$Proxy } from './proxy/internal.proxy.cmd';
 
 /**
  * Commands other programs run on the CLI's behalf, not people: left out of help, and not meant
@@ -27,5 +27,5 @@ export const internalCmd = Command.make('internal').pipe(
       backgroundUpdateCheck: false,
     },
   }),
-  withRegisteredSubcommands([hookCmd, internalCmd$ProxyGate])
+  withRegisteredSubcommands([hookCmd, internalCmd$Proxy])
 );
