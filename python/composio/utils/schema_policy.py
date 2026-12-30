@@ -44,6 +44,9 @@ class _Walk(t.NamedTuple):
     predicate: bool = False
     draft: SchemaDraft = "7"
     literal: bool = False
+    # An enclosing schema of the same instance states ``unevaluatedProperties``,
+    # which any property this policy adds would count as evaluated.
+    rest_stated: bool = False
 
 
 def _dialect_profile(schema: dict) -> t.Tuple[SchemaDraft, bool]:
@@ -487,6 +490,13 @@ def prepare_json_schema_object_policy(
                     ),
                 )
 
+        rest = (
+            value.get("unevaluatedProperties")
+            if position == "schema"
+            and keyword_is_active("unevaluatedProperties", state.draft)
+            else None
+        )
+        rest_stated = state.rest_stated or rest not in (None, True)
         result = {}
         for key, child in value.items():
             same_scope = position == "schema" and key in _SAME_INSTANCE
@@ -500,15 +510,17 @@ def prepare_json_schema_object_policy(
                     else same_scope,
                     predicate=state.predicate
                     or (position == "schema" and key in _PREDICATES),
+                    rest_stated=rest_stated and (same_scope or position != "schema"),
                     literal=state.literal
                     or (position == "schema" and key in LITERAL_DATA_KEYWORDS),
                 ),
             )
         if position == "schema":
             promoted.add(id(result))
+        if position != "schema" or rest_stated:
+            return result
         if (
-            position == "schema"
-            and not state.in_composition
+            not state.in_composition
             and not state.predicate
             and "$ref" not in value
             and (
@@ -517,6 +529,7 @@ def prepare_json_schema_object_policy(
             )
         ):
             names, patterns, infer, open_scope = scope(value, state.draft)
+            open_scope = open_scope or rest is True
             if (
                 names
                 and infer
@@ -548,11 +561,9 @@ def prepare_json_schema_object_policy(
             ):
                 result["additionalProperties"] = True
         elif (
-            position == "schema"
-            and (state.predicate or state.in_composition)
+            (state.predicate or state.in_composition)
             and isinstance(value.get("properties"), dict)
-            # An explicit `True` would count every property as evaluated.
-            and "unevaluatedProperties" not in value
+            and value["properties"]
         ):
             result.setdefault("additionalProperties", True)
         return result

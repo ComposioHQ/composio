@@ -796,7 +796,8 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
     predicate = false,
     references: ReadonlySet<string> = new Set(),
     path: readonly string[] = [],
-    literal = false
+    literal = false,
+    restStated = false
   ): JsonNode => {
     spend();
 
@@ -811,7 +812,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
       return value as JsonNode;
     }
 
-    const cacheKey = `${position}:${deferred}:${predicate}`;
+    const cacheKey = `${position}:${deferred}:${predicate}:${restStated}`;
 
     let cache = caches.get(cacheKey);
 
@@ -844,7 +845,8 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
               predicate,
               references,
               [...path, String(index)],
-              literal
+              literal,
+              restStated
             )
           )
         );
@@ -905,7 +907,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
 
         contexts.set(reference, source);
         contexts.set(combined, source);
-        return copy(combined, position, deferred, predicate, references, path);
+        return copy(combined, position, deferred, predicate, references, path, false, restStated);
       }
 
       if (
@@ -929,13 +931,20 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
           contexts.set(expanded, source);
           const next = new Set(references).add(source.$ref);
 
-          return copy(expanded, 'schema', true, predicate, next, path);
+          return copy(expanded, 'schema', true, predicate, next, path, false, restStated);
         }
       }
 
       const output: SchemaObject = {};
 
       cache.set(value, output);
+
+      const rest =
+        position === 'schema' && !inactiveKeyword('unevaluatedProperties', draft)
+          ? source.unevaluatedProperties
+          : undefined;
+      // Any property this policy adds would count as evaluated.
+      const statesRest = restStated || (rest !== undefined && rest !== true);
 
       for (const [key, child] of Object.entries(source)) {
         const childPosition = schemaChildPosition(position, key, child, draft);
@@ -960,7 +969,8 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             nextPredicate,
             sameLocation ? references : new Set(),
             [...path, key],
-            literal || (position === 'schema' && literalKeywords.has(key))
+            literal || (position === 'schema' && literalKeywords.has(key)),
+            nextDeferred && statesRest
           ),
         });
       }
@@ -972,20 +982,16 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
       const composed = compositions.some(keyword => Array.isArray(source[keyword]));
 
       if (deferred || predicate) {
-        // An explicit `true` would count every property as evaluated.
-        if (
-          named &&
-          source.additionalProperties === undefined &&
-          source.unevaluatedProperties === undefined
-        )
+        if (named && !statesRest && source.additionalProperties === undefined)
           output.additionalProperties = true;
       } else if (
+        !statesRest &&
         source.$ref === undefined &&
         source.additionalProperties === undefined &&
         group.names.size > 0 &&
         group.implicit
       ) {
-        if (group.open) {
+        if (group.open || rest === true) {
           if (named) output.additionalProperties = true;
         } else {
           output.properties = {
