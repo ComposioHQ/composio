@@ -1,4 +1,5 @@
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import nox
 
@@ -118,19 +119,27 @@ def tst(session: Session):
     session.install("./providers/llamaindex")
     # The free-form argument matrix fails, rather than skips, for these.
     env = {"COMPOSIO_EXPECTED_PROVIDERS": " ".join(TST_MATRIX_PROVIDERS)}
-    if session.posargs:
-        session.run("pytest", *session.posargs, "-v", "--tb=short", env=env)
-        return
     # Separate runs: the provider packages' `test_provider.py` files share a
     # basename with tests/, which pytest cannot collect in a single session.
-    for test_path in (
-        "tests/",
-        "providers/openai_agents/tests",
-        "providers/claude_agent_sdk/tests",
-        "providers/anthropic/tests",
-        "providers/gemini/tests",
-    ):
-        session.run("pytest", test_path, "-v", "--tb=short", env=env)
+    runs = (
+        [session.posargs]
+        if session.posargs
+        else [
+            ["tests/"],
+            ["providers/openai_agents/tests"],
+            ["providers/claude_agent_sdk/tests"],
+            ["providers/anthropic/tests"],
+            ["providers/gemini/tests"],
+        ]
+    )
+    # The home directory guard in tests/conftest.py fails the running test when
+    # anything adds an entry to `$HOME`, so use one that no other program writes to.
+    with TemporaryDirectory() as home:
+        env["HOME"] = home
+        for args in runs:
+            # `python -m` puts this directory on `sys.path`, so provider tests
+            # can import the shared fixtures in `tests/`.
+            session.run("python", "-m", "pytest", *args, "-v", "--tb=short", env=env)
 
 
 @nox.session

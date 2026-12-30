@@ -127,7 +127,7 @@ Prefer to work in code? Flip the **JSON** toggle to edit the theme as a single o
 
 ### Language
 
-The Connect Link shows English by default. To show it in your user's language, add a `locale` parameter to the Connect Link URL before you send it to the user. The Connect Link supports these languages:
+The Connect Link shows English by default. To change the language, add a `locale` parameter to the URL before you send it to the user. For example, add `?locale=ar` to show the Connect Link in Arabic with a right-to-left layout.
 
 | Language | `locale` value |
 |----------|----------------|
@@ -140,8 +140,9 @@ The Connect Link shows English by default. To show it in your user's language, a
 | Korean | `ko` |
 | Simplified Chinese | `zh-CN` |
 | Traditional Chinese | `zh-TW` |
+| Arabic | `ar` |
 
-Use these values exactly as written. Any other value, including variants such as `es-MX`, `de-DE` or `zh-tw`, shows English. The language stays the same for the whole flow, including the success or failure screen after the user returns from the OAuth provider.
+Use these values exactly as written. Any other value, including variants such as `ar-SA`, `es-MX`, or `zh-tw`, shows English. The success and failure screens keep the same language and layout when the user returns from the OAuth provider.
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
@@ -202,7 +203,7 @@ echo "$REDIRECT_URL?locale=es"
 </Tab>
 </Tabs>
 
-The `locale` parameter changes only the Connect Link's own text. Field names and help text on API key forms, error details from the provider, and the provider's own sign-in and consent screens keep their original language.
+The `locale` parameter applies only to the Connect Link. Field names and help text on API key forms, error details from the provider, and the provider's own sign-in and consent screens keep their original language.
 
 <Callout type="warn" title="Troubleshooting">
 - **The provider consent screen still shows Composio:** configure [your own OAuth app](#using-your-own-oauth-apps), and confirm the connection uses that auth config.

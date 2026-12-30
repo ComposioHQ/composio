@@ -83,7 +83,7 @@ export const powerUserExamplesReference: ReferenceDocument = {
     {
       title: 'Use `proxy()` For Raw API Access',
       body: [
-        '`proxy(toolkit)` returns a fetch-compatible function bound to the connected account. Name it like `fetch` if that keeps the script clearer. It returns a real `Response`, so call `.json()` or `.text()`.',
+        '`proxy(toolkit)` returns a fetch-compatible function bound to the connected account. Name it like `fetch` if that keeps the script clearer. It returns a real `Response`, so call `.json()` or `.text()`. Each request goes through the same permission check as `composio proxy`. When the toolkit has several connected accounts, pass one: `proxy("gmail", { account: "work" })`.',
       ],
       commands: [
         {

@@ -1,8 +1,9 @@
 """Test tool execution with toolkit versions and argument serialization."""
 
+import asyncio
 import json
 import typing as t
-from unittest.mock import Mock, patch
+from unittest.mock import AsyncMock, Mock, patch
 
 import httpx
 import pytest
@@ -14,10 +15,11 @@ from pydantic import BaseModel, Field, RootModel
 
 from composio.client import HttpClient
 from composio.client.types import Tool, tool_list_response
+from composio.core.models._async_tools import AsyncTools
 from composio.core.models.base import allow_tracking
 from composio.core.models.tools import Tools, _needs_serialization, _serialize_arguments
 from composio.core.provider._openai import OpenAIProvider
-from composio.exceptions import ToolVersionRequiredError
+from composio.exceptions import ErrorFetchingResource, ToolVersionRequiredError
 from tests.conftest import mock_http_client
 
 
@@ -86,6 +88,46 @@ class TestToolExecution:
             limit=500,
             cursor="next_page",
         )
+
+    @pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
+    @pytest.mark.parametrize("cursors", [["a", "a"], ["a", "b", "a"]])
+    def test_get_raw_tool_router_meta_tools_rejects_repeated_cursor(
+        self, cursors, is_async
+    ):
+        """Pagination stops with an error when the API repeats a cursor."""
+        pages = [Mock(items=[], next_cursor=cursor) for cursor in cursors]
+        client = mock_http_client()
+
+        with pytest.raises(ErrorFetchingResource, match="repeated"):
+            if is_async:
+                client.tool_router.session.tools = AsyncMock(side_effect=pages)
+                async_tools = AsyncTools(client=client, provider=Mock())
+                asyncio.run(async_tools.get_raw_tool_router_meta_tools("session_123"))
+            else:
+                client.tool_router.session.tools.side_effect = pages
+                tools = Tools(client=client, provider=Mock())
+                tools.get_raw_tool_router_meta_tools("session_123")
+
+        requests = client.tool_router.session.tools.call_args_list
+        assert [r.kwargs["cursor"] for r in requests] == [omit, *cursors[:-1]]
+
+    @pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
+    def test_get_raw_tool_router_meta_tools_stops_after_max_pages(self, is_async):
+        """Pagination stops with an error when the API keeps sending new cursors."""
+        pages = [Mock(items=[], next_cursor=f"c-{page}") for page in range(1, 101)]
+        client = mock_http_client()
+
+        with pytest.raises(ErrorFetchingResource, match="more than 100 pages"):
+            if is_async:
+                client.tool_router.session.tools = AsyncMock(side_effect=pages)
+                async_tools = AsyncTools(client=client, provider=Mock())
+                asyncio.run(async_tools.get_raw_tool_router_meta_tools("session_123"))
+            else:
+                client.tool_router.session.tools.side_effect = pages
+                tools = Tools(client=client, provider=Mock())
+                tools.get_raw_tool_router_meta_tools("session_123")
+
+        assert client.tool_router.session.tools.call_count == 100
 
     def test_tool_router_modifiers_handle_tool_without_toolkit(self):
         """Tool Router modifier fallbacks match TypeScript in each phase."""

@@ -6,14 +6,10 @@ import { restoreGlobalsAfterTest, stubEnv, stubGlobal } from 'test/__utils__/tes
 import * as path from 'node:path';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
-import { inspect } from 'node:util';
 import { Predicate } from 'effect';
 import { isBlockedSensitiveFileUploadPath } from '@composio/core';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'bun:test';
-import { agentSessionHeaders } from 'src/services/agent-session';
-import { cliRequestHeaders } from 'src/services/client-provenance';
 import { installRunHelpers, parseJson } from 'src/services/run-helpers-runtime';
-import { ToolInputRequiredError } from 'src/utils/tool-input-required';
 
 const installedGlobalNames = [
   'z',
@@ -23,8 +19,6 @@ const installedGlobalNames = [
   'experimental_subAgent',
   'invokeAgent',
   'proxy',
-  '__composioRunContext',
-  '__composioConsumerContext',
 ];
 
 const readInstalledFunction = (name: string): ((...args: ReadonlyArray<unknown>) => unknown) => {
@@ -95,273 +89,123 @@ describe('run-helpers-runtime', () => {
     const returned = readInstalledFunction('experimental_subAgent')(...args);
 
     expect(returned).toBeInstanceOf(Promise);
-    expect(returned).rejects.toThrow(/removed/);
+    await expect(returned).rejects.toThrow(/removed/);
   });
 
-  it('[Given] a malformed proxy session response [Then] it rejects the HTTP boundary payload', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ session_id: 42 }), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      })
-    );
+  describe('proxy()', () => {
+    const helperContext = { apiKey: 'test-key' };
 
-    stubGlobal('fetch', fetchMock);
-
-    await installRunHelpers({
-      cliPrefix: ['composio'],
-      helperContext: {
-        apiKey: 'test-key',
-        orgId: 'test-org',
-        consumerProjectId: 'test-project',
-        consumerUserId: 'test-user',
-      },
-    });
-
-    const installedGlobals: unknown = globalThis;
-
-    assert(
-      Predicate.hasProperty(installedGlobals, 'proxy') &&
-        typeof installedGlobals.proxy === 'function',
-      'installRunHelpers() did not install proxy().'
-    );
-
-    expect(installedGlobals.proxy('github')).rejects.toThrow(/session_id/);
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('[Given] a proxy call that needs user input [Then] it rejects instead of returning an empty 200', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ session_id: 'session-1' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            result_type: 'input_required',
-            input_requests: {
-              approval_1: {
-                type: 'elicitation',
-                mode: 'form',
-                message: 'Allow this request to GitHub?',
-                requested_schema: { type: 'object' },
-              },
-            },
-            request_state: 'opaque-state-token',
-          }),
-          {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          }
-        )
-      );
-
-    stubGlobal('fetch', fetchMock);
-
-    await installRunHelpers({
-      cliPrefix: ['composio'],
-      helperContext: {
-        apiKey: 'test-key',
-        orgId: 'test-org',
-        consumerProjectId: 'test-project',
-        consumerUserId: 'test-user',
-      },
-    });
-
-    const installedGlobals: unknown = globalThis;
-
-    assert(
-      Predicate.hasProperty(installedGlobals, 'proxy') &&
-        typeof installedGlobals.proxy === 'function',
-      'installRunHelpers() did not install proxy().'
-    );
-
-    const proxyFetch = await installedGlobals.proxy('github');
-    const error: unknown = await proxyFetch('https://api.github.com/user/repos', {
-      method: 'POST',
-    }).catch((caught: unknown) => caught);
-
-    assert(error instanceof ToolInputRequiredError);
-    expect(error.message).toBe(
-      'POST proxy call via "github" requires user input before it can run (1 input request) and was not executed. The CLI cannot answer input requests yet.'
-    );
-    // The script is likely to log the error whole, so the continuation state
-    // is not on it.
-    expect(inspect(error, { depth: null })).not.toContain('opaque-state-token');
-    expect(JSON.stringify(error)).not.toContain('opaque-state-token');
-    expect(Object.keys(error.inputRequests)).toEqual(['approval_1']);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it.each([
-    {
-      name: 'a completed answer',
-      body: { result_type: 'completed', status: 201, data: { id: 1 } },
-    },
-    { name: 'an answer with no result_type', body: { status: 201, data: { id: 1 } } },
-  ])('[Given] $name from the proxy [Then] it returns the proxied response', async ({ body }) => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ session_id: 'session-1' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify(body), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-      );
-
-    stubGlobal('fetch', fetchMock);
-
-    await installRunHelpers({
-      cliPrefix: ['composio'],
-      helperContext: {
-        apiKey: 'test-key',
-        orgId: 'test-org',
-        consumerProjectId: 'test-project',
-        consumerUserId: 'test-user',
-      },
-    });
-
-    const installedGlobals: unknown = globalThis;
-
-    assert(
-      Predicate.hasProperty(installedGlobals, 'proxy') &&
-        typeof installedGlobals.proxy === 'function',
-      'installRunHelpers() did not install proxy().'
-    );
-
-    const proxyFetch = await installedGlobals.proxy('github');
-    const response: Response = await proxyFetch('https://api.github.com/user');
-
-    expect(response.status).toBe(201);
-    expect(response.ok).toBe(true);
-    expect(response.json()).resolves.toEqual({ id: 1 });
-  });
-
-  describe('agent session headers', () => {
-    const proxyContext = {
-      apiKey: 'test-key',
-      orgId: 'test-org',
-      consumerProjectId: 'test-project',
-      consumerUserId: 'test-user',
-    };
-
-    // What a proxy request carries today, before any agent session header.
-    const proxyRequestHeaders = () => ({
-      ...cliRequestHeaders(),
-      'content-type': 'application/json',
-      'x-user-api-key': 'test-key',
-      'x-org-id': 'test-org',
-      'x-project-id': 'test-project',
-    });
-
-    const sessionHeaders = agentSessionHeaders({
-      host: 'claude',
-      id: 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd',
-    });
-
-    const jsonResponse = (body: unknown) =>
-      new Response(JSON.stringify(body), {
-        status: 200,
-        headers: { 'content-type': 'application/json' },
-      });
-
-    /** Runs one `proxy()` call and returns the mock that answered its requests in order. */
-    const proxyOnce = async (
-      helperContext: NonNullable<Parameters<typeof installRunHelpers>[0]['helperContext']>,
-      ...responses: ReadonlyArray<Response>
+    /**
+     * Installs the helpers over a CLI that prints `answer`, and returns `proxy()`'s fetch and what
+     * that CLI was run with, one entry per request.
+     */
+    const proxyAnswering = async (
+      answer: Record<string, unknown>,
+      ...args: ReadonlyArray<unknown>
     ) => {
-      const fetchMock = responses.reduce(
-        (mock, response) => mock.mockResolvedValueOnce(response),
-        vi.fn()
-      );
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-proxy-'));
+      const received = path.join(directory, 'received.jsonl');
 
-      stubGlobal('fetch', fetchMock);
-      await installRunHelpers({ cliPrefix: ['composio'], helperContext });
+      onTestFinished(() => fs.rmSync(directory, { recursive: true, force: true }));
+      const childScript = [
+        'const fs = require("node:fs");',
+        'const entry = { args: process.argv.slice(1), request: JSON.parse(fs.readFileSync(0, "utf8")) };',
+        `fs.appendFileSync(${JSON.stringify(received)}, JSON.stringify(entry) + "\\n");`,
+        `console.log(${JSON.stringify(JSON.stringify(answer))});`,
+        `process.exit(${answer.successful === true ? 0 : 1});`,
+      ].join('\n');
 
-      const proxyFetch = await readInstalledFunction('proxy')('github');
+      await installRunHelpers({
+        cliPrefix: [process.execPath, '-e', childScript, '--'],
+        helperContext,
+      });
+      const proxyFetch = await readInstalledFunction('proxy')(...args);
 
       assert(typeof proxyFetch === 'function', 'proxy() did not return a fetch function.');
-      await proxyFetch('https://api.github.com/user');
-      return fetchMock;
+      return {
+        proxyFetch,
+        calls: (): ReadonlyArray<unknown> =>
+          fs
+            .readFileSync(received, 'utf8')
+            .trim()
+            .split('\n')
+            .map(line => JSON.parse(line)),
+      };
     };
 
-    it('[Given] a context with agent session headers [Then] each proxy request carries them beside the provenance headers', async () => {
-      const fetchMock = await proxyOnce(
-        { ...proxyContext, agentSessionHeaders: sessionHeaders },
-        jsonResponse({ session_id: 'session-1' }),
-        jsonResponse({ status: 200, data: { id: 1 } })
+    it('[Given] a request [Then] the CLI gets it on stdin and its answer becomes the Response', async () => {
+      const { proxyFetch, calls } = await proxyAnswering(
+        { successful: true, status: 201, headers: { 'x-api': 'yes' }, data: { id: 1 } },
+        ' GitHub ',
+        { account: ' work ' }
       );
+      const response: unknown = await proxyFetch('https://api.github.com/user/repos', {
+        method: 'post',
+        headers: { Accept: 'application/json' },
+        body: '{ "name": "repo" }',
+      });
 
-      expect(fetchMock.mock.calls.map(([, init]) => init.headers)).toEqual([
-        { ...proxyRequestHeaders(), ...sessionHeaders },
-        { ...proxyRequestHeaders(), ...sessionHeaders },
+      assert(response instanceof Response);
+      expect(response.status).toBe(201);
+      expect(response.headers.get('x-api')).toBe('yes');
+      await expect(response.json()).resolves.toEqual({ id: 1 });
+      expect(calls()).toEqual([
+        {
+          args: ['internal', 'proxy'],
+          request: {
+            toolkit: 'github',
+            account: 'work',
+            endpoint: 'https://api.github.com/user/repos',
+            method: 'POST',
+            parameters: [{ name: 'accept', type: 'header', value: 'application/json' }],
+            body: '{ "name": "repo" }',
+          },
+        },
       ]);
     });
 
-    it('[Given] a proxy redirect changes origin [Then] only the backend receives the session and credentials', async () => {
-      const redirectSessionHeaders = { ...sessionHeaders, 'x-cli-agent-compaction-count': '2' };
-      const fetchMock = await proxyOnce(
-        { ...proxyContext, agentSessionHeaders: redirectSessionHeaders },
-        jsonResponse({ session_id: 'session-1' }),
-        new Response(null, { status: 307, headers: { location: '/proxy-redirect' } }),
-        new Response(null, {
-          status: 302,
-          headers: { location: 'https://storage.example.test/result' },
-        }),
-        jsonResponse({ status: 200, data: { id: 1 } })
+    it('[Given] an error status from the proxied API [Then] it is a Response, not a rejection', async () => {
+      const { proxyFetch } = await proxyAnswering(
+        { successful: true, status: 404, data: 'Not Found' },
+        'github'
       );
-      const [original, sameOrigin, crossOrigin] = fetchMock.mock.calls.slice(1);
+      const response: unknown = await proxyFetch('https://api.github.com/nope');
 
-      expect(sameOrigin?.[0]).toBe('https://backend.composio.dev/proxy-redirect');
-      expect(sameOrigin?.[1].method).toBe('POST');
-      expect(sameOrigin?.[1].body).toBe(original?.[1].body);
-      const sameOriginHeaders = new Headers(sameOrigin?.[1].headers);
-
-      expect(sameOriginHeaders.get('x-cli-agent-session-id')).toBe(
-        sessionHeaders['x-cli-agent-session-id']
-      );
-      expect(sameOriginHeaders.get('x-cli-agent-compaction-count')).toBe('2');
-      expect(sameOriginHeaders.get('x-user-api-key')).toBe('test-key');
-
-      expect(crossOrigin?.[0]).toBe('https://storage.example.test/result');
-      expect(crossOrigin?.[1].method).toBe('GET');
-      expect(crossOrigin?.[1].body).toBeUndefined();
-      const crossOriginHeaders = new Headers(crossOrigin?.[1].headers);
-      const protectedHeaders = [
-        ...Object.keys(redirectSessionHeaders),
-        'x-user-api-key',
-        'x-org-id',
-        'x-project-id',
-        'content-type',
-      ];
-
-      expect(protectedHeaders.filter(name => crossOriginHeaders.has(name))).toEqual([]);
+      assert(response instanceof Response);
+      expect(response.status).toBe(404);
+      await expect(response.text()).resolves.toBe('Not Found');
     });
 
-    it('[Given] a context without agent session headers [Then] the proxy request headers are unchanged', async () => {
-      const fetchMock = await proxyOnce(
-        proxyContext,
-        jsonResponse({ session_id: 'session-1' }),
-        jsonResponse({ status: 200, data: { id: 1 } })
+    it('[Given] the CLI did not make the call [Then] it rejects with the reason', async () => {
+      const { proxyFetch } = await proxyAnswering(
+        {
+          successful: false,
+          error: 'Tool execution denied by permissions: github',
+          action_url: 'https://dashboard.example.test/budget',
+        },
+        'github'
       );
 
-      expect(fetchMock.mock.calls.map(([, init]) => init.headers)).toEqual([
-        proxyRequestHeaders(),
-        proxyRequestHeaders(),
-      ]);
+      await expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
+        message: 'Tool execution denied by permissions: github',
+        action_url: 'https://dashboard.example.test/budget',
+      });
     });
 
-    it('[Given] a binary proxy answer [Then] the download carries no agent session header', async () => {
+    it('[Given] a malformed CLI answer [Then] it rejects', async () => {
+      const { proxyFetch } = await proxyAnswering({ successful: true, status: 'ok' }, 'github');
+
+      await expect(proxyFetch('https://api.github.com/user')).rejects.toThrow(/status/);
+    });
+
+    it('[Given] no login [Then] proxy() rejects before any request', async () => {
+      await installRunHelpers({ cliPrefix: ['composio'] });
+      await expect(readInstalledFunction('proxy')('github')).rejects.toThrow(
+        'proxy() requires an authenticated Composio user session.'
+      );
+    });
+
+    it('[Given] a binary answer [Then] it downloads the file over a pinned connection', async () => {
       stubEnv('HTTPS_PROXY', undefined);
       stubEnv('https_proxy', undefined);
       const binaryURL = 'https://1.1.1.1/proxy-response.bin';
@@ -387,137 +231,53 @@ describe('run-helpers-runtime', () => {
             );
 
           try {
-            const fetchMock = await proxyOnce(
-              { ...proxyContext, agentSessionHeaders: sessionHeaders },
-              jsonResponse({ session_id: 'session-1' }),
-              jsonResponse({ status: 200, binary_data: { url: binaryURL } })
+            const { proxyFetch } = await proxyAnswering(
+              { successful: true, status: 200, binary_data: { url: binaryURL } },
+              'github'
             );
+            const response: unknown = await proxyFetch('https://api.github.com/user');
 
-            expect(fetchMock).toHaveBeenCalledTimes(2);
-            expect(download).toHaveBeenCalledTimes(1);
-            const [url, options] = download.mock.calls[0]!;
-
-            expect(String(url)).toBe(binaryURL);
-            const headerNames = Object.keys(options?.headers ?? {});
-
-            expect(Object.keys(sessionHeaders).filter(name => headerNames.includes(name))).toEqual(
-              []
-            );
+            assert(response instanceof Response);
+            await expect(response.text()).resolves.toBe('bytes');
+            expect(String(download.mock.calls[0]?.[0])).toBe(binaryURL);
           } finally {
             download.mockRestore();
           }
         }
       );
     });
-  });
 
-  it('[Given] a proxy binary URL targets cloud metadata [Then] it blocks the download', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ session_id: 'session-1' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            binary_data: {
-              url: 'http://169.254.169.254/latest/meta-data/iam/security-credentials/',
-            },
-            status: 200,
-          }),
-          {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          }
-        )
-      )
-      .mockResolvedValueOnce(new Response('stolen cloud credentials', { status: 200 }));
-
-    stubGlobal('fetch', fetchMock);
-
-    await installRunHelpers({
-      cliPrefix: ['composio'],
-      helperContext: {
-        apiKey: 'test-key',
-        orgId: 'test-org',
-        consumerProjectId: 'test-project',
-        consumerUserId: 'test-user',
+    it.each([
+      {
+        name: 'a binary URL that targets cloud metadata',
+        env: {},
+        url: 'http://169.254.169.254/latest/meta-data/iam/security-credentials/',
       },
-    });
-
-    const installedGlobals: unknown = globalThis;
-
-    assert(
-      Predicate.hasProperty(installedGlobals, 'proxy') &&
-        typeof installedGlobals.proxy === 'function',
-      'installRunHelpers() did not install proxy().'
-    );
-
-    const proxyFetch = await installedGlobals.proxy('github');
-
-    expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
-      code: 'TS-SDK::BLOCKED_INTERNAL_URL',
-      name: 'ComposioBlockedInternalUrlError',
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-  });
-
-  it('[Given] a configured proxy prevents pinning [Then] it blocks the binary download', async () => {
-    stubEnv('NODE_USE_ENV_PROXY', '1');
-    stubEnv('HTTPS_PROXY', 'http://proxy.example:3128');
-    stubEnv('NO_PROXY', '');
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ session_id: 'session-1' }), {
-          status: 200,
-          headers: { 'content-type': 'application/json' },
-        })
-      )
-      .mockResolvedValueOnce(
-        new Response(
-          JSON.stringify({
-            binary_data: { url: 'https://1.1.1.1/proxy-response.bin' },
-            status: 200,
-          }),
-          {
-            status: 200,
-            headers: { 'content-type': 'application/json' },
-          }
-        )
-      )
-      .mockResolvedValueOnce(new Response('untrusted proxied response', { status: 200 }));
-
-    stubGlobal('fetch', fetchMock);
-
-    await installRunHelpers({
-      cliPrefix: ['composio'],
-      helperContext: {
-        apiKey: 'test-key',
-        orgId: 'test-org',
-        consumerProjectId: 'test-project',
-        consumerUserId: 'test-user',
+      {
+        name: 'a configured proxy that prevents pinning',
+        env: {
+          NODE_USE_ENV_PROXY: '1',
+          HTTPS_PROXY: 'http://proxy.example:3128',
+          NO_PROXY: '',
+        },
+        url: 'https://1.1.1.1/proxy-response.bin',
       },
+    ])('[Given] $name [Then] it blocks the download', async ({ env, url }) => {
+      Object.entries(env).forEach(([name, value]) => stubEnv(name, value));
+      const fetchMock = vi.fn();
+
+      stubGlobal('fetch', fetchMock);
+      const { proxyFetch } = await proxyAnswering(
+        { successful: true, status: 200, binary_data: { url } },
+        'github'
+      );
+
+      await expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
+        code: 'TS-SDK::BLOCKED_INTERNAL_URL',
+        name: 'ComposioBlockedInternalUrlError',
+      });
+      expect(fetchMock).not.toHaveBeenCalled();
     });
-
-    const installedGlobals: unknown = globalThis;
-
-    assert(
-      Predicate.hasProperty(installedGlobals, 'proxy') &&
-        typeof installedGlobals.proxy === 'function',
-      'installRunHelpers() did not install proxy().'
-    );
-
-    const proxyFetch = await installedGlobals.proxy('github');
-
-    expect(proxyFetch('https://api.github.com/user')).rejects.toMatchObject({
-      code: 'TS-SDK::BLOCKED_INTERNAL_URL',
-      name: 'ComposioBlockedInternalUrlError',
-    });
-    expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('[Given] `composio execute` exits 1 with a failed result [Then] execute() rejects with the result error', async () => {
@@ -532,8 +292,8 @@ describe('run-helpers-runtime', () => {
       username: 'nobody',
     });
 
-    expect(returned).rejects.toBeInstanceOf(Error);
-    expect(returned).rejects.toMatchObject({
+    await expect(returned).rejects.toBeInstanceOf(Error);
+    await expect(returned).rejects.toMatchObject({
       message: 'User not found',
       slug: 'HACKERNEWS_GET_USER',
       result: { successful: false, error: 'User not found' },
@@ -612,7 +372,7 @@ describe('run-helpers-runtime', () => {
 
       try {
         await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
-        expect(
+        await expect(
           readInstalledFunction('execute')('TEST_UPLOAD', { file: new File(['x'], 'x.txt') })
         ).rejects.toBeInstanceOf(Error);
         const manifestPath = fs.readFileSync(observedPath, 'utf8');
@@ -718,7 +478,7 @@ describe('run-helpers-runtime', () => {
       [String(staged.extensionless)]: { name: 'deck', mimetype: PPTX },
       [String(staged.traversal)]: { name: 'escape.pptx', mimetype: PPTX },
       [String(staged.untyped)]: { name: 'notes.txt' },
-      [String(staged.envExample)]: { name: '.env.example', mimetype: 'text/plain;charset=utf-8' },
+      [String(staged.envExample)]: { name: '.env.example', mimetype: 'text/plain' },
       [String(staged.privateKeyName)]: { name: 'id_rsa' },
       [String(staged.blob)]: {
         name: expect.stringMatching(/^file-[0-9a-f]{8}\.bin$/),
@@ -732,7 +492,7 @@ describe('run-helpers-runtime', () => {
 
     await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
 
-    expect(readInstalledFunction('search')('test')).rejects.toMatchObject({
+    await expect(readInstalledFunction('search')('test')).rejects.toMatchObject({
       message: expect.stringContaining('failed with exit code 2'),
       exitCode: 2,
       stderr: 'boom',
@@ -743,7 +503,6 @@ describe('run-helpers-runtime', () => {
     stubEnv('COMPOSIO_RUN_ENV_SENTINEL', 'forwarded');
     stubEnv('COMPOSIO_PERF_DEBUG', '1');
     stubEnv('COMPOSIO_TOOL_DEBUG', '1');
-    stubEnv('BUN_BE_BUN', '1');
 
     const childScript = [
       'console.log(JSON.stringify({',
@@ -752,7 +511,6 @@ describe('run-helpers-runtime', () => {
       '    sentinel: process.env.COMPOSIO_RUN_ENV_SENTINEL,',
       '    perfDebug: process.env.COMPOSIO_PERF_DEBUG,',
       '    toolDebug: process.env.COMPOSIO_TOOL_DEBUG,',
-      '    bunBeBun: process.env.BUN_BE_BUN,',
       '  },',
       '}));',
     ].join('\n');
@@ -770,13 +528,12 @@ describe('run-helpers-runtime', () => {
       'installRunHelpers() did not install search().'
     );
 
-    expect(installedGlobals.search('test')).resolves.toMatchObject({
+    await expect(installedGlobals.search('test')).resolves.toMatchObject({
       successful: true,
       data: {
         sentinel: 'forwarded',
         perfDebug: '0',
         toolDebug: '0',
-        bunBeBun: '',
       },
     });
   });

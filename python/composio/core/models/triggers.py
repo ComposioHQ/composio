@@ -1241,9 +1241,9 @@ class _SubcriptionBuilder(WithLogger):
         # ``reconnect_interval`` until ``disconnect`` is called, so a plain
         # raise would leak a websocket thread (and, if it eventually connects,
         # silently subscribe a forgotten channel) for the life of the process.
-        deadline = time.time() + timeout
+        deadline = time.monotonic() + timeout
         try:
-            while time.time() < deadline:
+            while time.monotonic() < deadline:
                 self.subscription._raise_on_connection_error()  # pylint: disable=protected-access
                 if not self.subscription.is_alive():
                     time.sleep(0.5)

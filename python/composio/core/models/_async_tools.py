@@ -24,6 +24,7 @@ from composio.core.models.custom_tool_types import (
     InlineCustomToolsWirePayload,
 )
 from composio.core.models.tools import (
+    TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES,
     TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT,
     ToolExecutionResponse,
     _normalize_tool,
@@ -47,6 +48,7 @@ from composio.core.provider.base import AsyncExecuteToolFn, BaseProvider
 from composio.core.provider.none_agentic import NonAgenticProvider
 from composio.core.types import ToolkitVersionParam
 from composio.exceptions import (
+    ErrorFetchingResource,
     InvalidParams,
     ToolNotFoundError,
     ToolVersionRequiredError,
@@ -202,6 +204,8 @@ class AsyncTools(AsyncResource, t.Generic[TTool, TToolCollection]):
         """Fetches the tools exposed by a tool router session."""
         tools_list: t.List[Tool] = []
         cursor: t.Optional[str] = None
+        seen_cursors: t.Set[str] = set()
+        pages = 0
         while True:
             tools_response = await self._client.tool_router.session.tools(
                 session_id=session_id,
@@ -209,9 +213,20 @@ class AsyncTools(AsyncResource, t.Generic[TTool, TToolCollection]):
                 limit=TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT,
             )
             tools_list.extend((_normalize_tool(item) for item in tools_response.items))
+            pages += 1
             cursor = getattr(tools_response, "next_cursor", None)
             if not cursor:
                 break
+            if cursor in seen_cursors:
+                raise ErrorFetchingResource(
+                    "Could not list session tools: the API repeated a pagination cursor"
+                )
+            if pages >= TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES:
+                raise ErrorFetchingResource(
+                    "Could not list session tools: the API returned more than "
+                    f"{TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES} pages"
+                )
+            seen_cursors.add(cursor)
         return _prepare_tool_schemas(tools_list, self._tool_schemas, modifiers)
 
     async def _get(

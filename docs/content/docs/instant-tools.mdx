@@ -107,7 +107,7 @@ flowchart TD
 
 Only calls through an Instant account incur an Instant charge. Your provider may separately bill calls made with your own account. A failed connected-account call does not fall back to Instant. Tools that don't support Instant use the normal connection flow.
 
-Instant uses shared provider accounts, so tools exposing account history or other customers' data are excluded. Arbitrary proxy requests are not supported. Connect your own account for private data or account-specific actions. Inputs still go to the provider; Instant does not imply [zero data retention](/docs/security/zero-data-retention).
+Instant uses shared provider accounts, so tools exposing account history or other customers' data are excluded. Arbitrary proxy requests are not supported. Connect your own account for private data or account-specific actions. Inputs still go to the provider, which may keep them under its own policy. [Zero Data Retention](/docs/security/zero-data-retention#what-zdr-does-not-cover) (ZDR) does not cover Instant calls on any plan, so Composio may store their request and response payloads even when ZDR is on.
 
 ### Inspect or explicitly select an Instant account
 

@@ -211,8 +211,8 @@ export const resolveAgentSession: Effect.Effect<
 });
 
 /**
- * The request headers that carry an agent session. Only the backend client, the Dashboard
- * execution client, and the `composio run` proxy helper send them.
+ * The request headers that carry an agent session. Only the backend client and the Dashboard
+ * execution client send them.
  */
 export const agentSessionHeaders = (session: AgentSession): Record<string, string> => ({
   'x-cli-agent-session-host': session.host,
