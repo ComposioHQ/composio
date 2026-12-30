@@ -665,6 +665,6 @@ export const withInstallLock = <A, E, R>(
   options: AcquireOptions = {}
 ) => Effect.scoped(Effect.andThen(acquireInstallLock(installDir, options), effect));
 
-/** What `composio upgrade` and companion repair print while they wait for another writer. */
+/** What `composio upgrade` prints while it waits for another writer. */
 export const waitingForWriterMessage = (holder: string, purpose = '') =>
   `Waiting up to ${Duration.toMinutes(LOCK_WAIT)} minutes for another Composio CLI update (${holder}) to finish${purpose}...`;

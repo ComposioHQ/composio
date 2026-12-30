@@ -506,7 +506,7 @@ describe('run-helpers-runtime', () => {
     await installRunHelpers({ cliPrefix: [process.execPath, '-e', childScript] });
 
     await expect(readInstalledFunction('search')('test')).rejects.toMatchObject({
-      message: expect.stringContaining('failed with exit code 2'),
+      message: expect.stringContaining('failed with exit code 2: boom'),
       exitCode: 2,
       stderr: 'boom',
     });

@@ -194,6 +194,33 @@ describe.concurrent('composio run contract', () => {
       expect(diagnostics(result)).toContain('unhandled');
     });
 
+    it('delivers all output to a slow reader when the script fails', async () => {
+      const result = await run('console.log("x".repeat(500000)); throw new Error("late")');
+
+      expect(result.code).toBe(1);
+      expect(result.stdout).toHaveLength(500_001);
+      expect(result.stderr).toContain('error: late');
+    });
+
+    it('ends at once when a timer callback throws or rejects', async () => {
+      const [thrown, rejected] = await Promise.all([
+        run('setInterval(() => {}, 20); setTimeout(() => { throw new Error("tick") }, 5)'),
+        run('setInterval(async () => { throw new Error("async tick") }, 5)'),
+      ]);
+
+      expect(thrown.code).toBe(1);
+      expect(thrown.stderr).toContain('error: tick');
+      expect(rejected.code).toBe(1);
+      expect(rejected.stderr).toContain('error: async tick');
+    });
+
+    it('prints a thrown value that is not an error', async () => {
+      const result = await run('throw { code: 7 }');
+
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain('"code": 7');
+    });
+
     it('exits 1 for a syntax error and runs nothing', async () => {
       const result = await run('console.log("ran"); const = ;');
 
@@ -223,6 +250,30 @@ describe.concurrent('composio run contract', () => {
       expect(
         (await run('const n: number = 5; const f = (x: number): number => x * 2; f(n)')).stdout
       ).toBe('10\n');
+    });
+
+    it('formats numbers for a locale', async () => {
+      const result = await run(
+        '[(1234.5).toLocaleString("en-US", { style: "currency", currency: "USD" }), (0.256).toLocaleString("en-US", { style: "percent" }), (1234.5).toLocaleString("de-DE")].join(" ")'
+      );
+
+      expect(result.stdout).toBe('$1,234.50 26% 1.234,5\n');
+    });
+
+    it('sorts without a comparator as strings', async () => {
+      expect((await run('[10, 9, 1].sort().join()')).stdout).toBe('1,10,9\n');
+    });
+
+    it('prints console.table as a table, and errors without CLI frames', async () => {
+      const result = await run(
+        'console.table([{ a: 1 }]); console.dir({ b: 2 }, { depth: 1 }); console.error(new TypeError("bad"))'
+      );
+
+      expect(result.stdout).toContain('│');
+      expect(result.stdout).toContain('{ b: 2 }');
+      expect(result.stdout).not.toContain('depth');
+      expect(result.stderr).toContain('TypeError: bad');
+      expect(result.stderr).not.toContain('bunfs');
     });
 
     it('supports top-level await and Promise.all', async () => {

@@ -28,9 +28,20 @@ const __composioError = (data) => {
   }
   return error;
 };
+const __composioThrown = (error) => (error !== null && typeof error === 'object' && typeof error.message === 'string'
+  ? { name: error.name === undefined ? '' : String(error.name), message: error.message, stack: typeof error.stack === 'string' ? error.stack : '' }
+  : { name: '', message: __composioStringify(error), stack: '' });
 const __composioReport = (error) => {
-  __composioUncaught(error !== null && typeof error === 'object' ? { name: String(error.name), message: String(error.message), stack: typeof error.stack === 'string' ? error.stack : '' } : { name: '', message: String(error), stack: '' });
+  __composioUncaught(__composioThrown(error));
   throw error;
+};
+const __composioCall = (callback, args) => {
+  if (typeof callback !== 'function') return;
+  const crash = (error) => { __composioCrash(__composioThrown(error)); };
+  try {
+    const result = callback(...args);
+    if (result instanceof Promise) result.catch(crash);
+  } catch (error) { crash(error); }
 };
 const __composioUnwrap = (outcome) => {
   if (outcome.ok) return outcome.value;
@@ -58,7 +69,7 @@ const setTimeout = (callback, ms, ...args) => {
   const id = ++__composioTimerSeq;
   __composioTimers.add(id);
   __composioSleep(id, Number(ms) || 0).then((fired) => {
-    if (fired && __composioTimers.delete(id) && typeof callback === 'function') callback(...args);
+    if (fired && __composioTimers.delete(id)) __composioCall(callback, args);
   });
   return id;
 };
@@ -67,7 +78,7 @@ const setInterval = (callback, ms, ...args) => {
   __composioTimers.add(id);
   const tick = () => __composioSleep(id, Number(ms) || 0).then((fired) => {
     if (!fired || !__composioTimers.has(id)) return;
-    if (typeof callback === 'function') callback(...args);
+    __composioCall(callback, args);
     if (__composioTimers.has(id)) tick();
   });
   tick();
@@ -79,7 +90,7 @@ const clearTimeout = (id) => {
 const clearInterval = clearTimeout;
 const setImmediate = (callback, ...args) => setTimeout(callback, 0, ...args);
 const clearImmediate = clearTimeout;
-const queueMicrotask = (callback) => { Promise.resolve().then(() => callback()); };
+const queueMicrotask = (callback) => { Promise.resolve().then(() => __composioCall(callback, [])); };
 const __composioExitListeners = { exit: [], beforeExit: [] };
 const __composioWarned = new Set();
 const __composioOn = (event, listener) => {
@@ -142,7 +153,7 @@ class Blob {
   }
   async text() { return __composioBlobText(this.__composioBlob); }
   async bytes() { return __composioBlobBytes(this.__composioBlob); }
-  async arrayBuffer() { return (await this.bytes()).buffer; }
+  async arrayBuffer() { return this.bytes(); }
 }
 class File extends Blob {
   constructor(parts, name, options) {
@@ -152,13 +163,13 @@ class File extends Blob {
     this.__composioBlob = { ...this.__composioBlob, name: this.name };
   }
 }
-const execute = async (slug, data, options) => __composioAttachPrompt(__composioUnwrap(await __composioHelper('execute', [slug, data === undefined ? {} : data, options === undefined ? {} : options])));
-const search = async (query, options) => __composioAttachPrompt(__composioUnwrap(await __composioHelper('search', [query, options === undefined ? {} : options])));
+const execute = async (slug, data, options) => __composioAttachPrompt(__composioUnwrap(await __composioHelper('execute', [slug, data === undefined ? {} : data, options === undefined ? {} : options], process.env)));
+const search = async (query, options) => __composioAttachPrompt(__composioUnwrap(await __composioHelper('search', [query, options === undefined ? {} : options], process.env)));
 const proxy = async (toolkit, options) => {
-  const session = __composioUnwrap(await __composioHelper('proxy', [toolkit, options === undefined ? {} : options]));
+  const session = __composioUnwrap(await __composioHelper('proxy', [toolkit, options === undefined ? {} : options], process.env));
   const proxyFetch = async (input, init) => {
     const request = input instanceof URL ? input.toString() : input;
-    return __composioUnwrap(await __composioProxyFetch(session.handle, request, init === undefined ? {} : init));
+    return __composioUnwrap(await __composioProxyFetch(session.handle, request, init === undefined ? {} : init, process.env));
   };
   Object.defineProperty(proxyFetch, 'toolkit', { value: session.toolkit });
   return proxyFetch;
@@ -203,7 +214,7 @@ const __composioEnd = () => {
 const zod = z;
 const globalThis = {
   console, process, setTimeout, setInterval, clearTimeout, clearInterval, setImmediate, clearImmediate,
-  queueMicrotask, fetch, Blob, File, execute, search, proxy, experimental_subAgent, invokeAgent, z, zod,
+  queueMicrotask, JSON, Math, crypto, fetch, Blob, File, execute, search, proxy, experimental_subAgent, invokeAgent, z, zod,
 };
 `;
 

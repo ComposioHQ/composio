@@ -45,9 +45,14 @@ export type RunHelperContext = {
   readonly runLogFilePath?: string;
 };
 
+/** Environment variables set, or with `undefined` removed, for a child process. */
+type EnvironmentChanges = Readonly<Record<string, string | undefined>>;
+
 type RunHelpersInstallParams = {
   readonly cliPrefix: ReadonlyArray<string>;
   readonly helperContext?: RunHelperContext;
+  /** What the script has changed in its `process.env`, for the CLI processes it starts. */
+  readonly environmentChanges?: () => EnvironmentChanges;
 };
 
 type RunCliResult = Schema.Json | undefined;
@@ -494,6 +499,7 @@ type RunCliOptions = {
 type RunCliJson = (args: ReadonlyArray<string>, options?: RunCliOptions) => Promise<RunCliResult>;
 
 const createCliRunner = (params: {
+  readonly environmentChanges: () => EnvironmentChanges;
   readonly cliPrefix: ReadonlyArray<string>;
   readonly helperContext: RunHelperContext;
   readonly sharedRunOutputDir: string | null;
@@ -504,6 +510,7 @@ const createCliRunner = (params: {
   const { cliPrefix, helperContext, sharedRunOutputDir, perfDebugEnabled, toolDebugEnabled } =
     params;
   const { perfDebugLog, helperDebugLog } = params.loggers;
+  const { environmentChanges } = params;
 
   let perfDebugSeq = 0;
 
@@ -587,7 +594,7 @@ const createCliRunner = (params: {
       Effect.scoped(
         Effect.gen(function* () {
           const child = yield* Command.make(executable, commandArgs, {
-            env: { ...env, ...options.env },
+            env: { ...environmentChanges(), ...env, ...options.env },
             extendEnv: true,
             stdin:
               options.stdin === undefined
@@ -627,9 +634,13 @@ const createCliRunner = (params: {
         exitCode,
         stderr: stderr.trim() || undefined,
       });
-      const error = new Error(`composio ${args.join(' ')} failed with exit code ${exitCode}`);
+      const details = stderr.trim();
+      const suffix = details ? `: ${details}` : '';
+      const error = new Error(
+        `composio ${args.join(' ')} failed with exit code ${exitCode}${suffix}`
+      );
 
-      Object.assign(error, { exitCode, result, stderr: stderr.trim() || undefined });
+      Object.assign(error, { exitCode, result, stderr: details || undefined });
       throw error;
     }
 
@@ -833,7 +844,11 @@ const createProxyHelper = (params: {
 /** The globals a `composio run` script gets, built for one run's context. */
 export type RunHelpers = ReturnType<typeof createRunHelpers>;
 
-export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersInstallParams) => {
+export const createRunHelpers = ({
+  cliPrefix,
+  helperContext = {},
+  environmentChanges = () => ({}),
+}: RunHelpersInstallParams) => {
   // The helpers run outside the CLI's Effect runtime: resolve the live services once at that
   // boundary and keep all writes centralized.
   const terminal = Effect.runSync(TerminalUI.pipe(Effect.provide(TerminalUILive)));
@@ -864,6 +879,7 @@ export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersIn
   const materializeExecutePayload = createExecutePayloadMaterializer(path);
   const runCliJson = createCliRunner({
     cliPrefix,
+    environmentChanges,
     helperContext,
     sharedRunOutputDir,
     perfDebugEnabled,
@@ -907,22 +923,46 @@ export type RunScriptWithHelpersParams = Omit<RunScriptParams, 'helpers' | 'env'
     readonly envOverrides: Readonly<Record<string, string>>;
   };
 
+/** What turns `before` into `after`: new values, and `undefined` for a removed variable. */
+const environmentDifference = (
+  before: Readonly<Record<string, string>>,
+  after: Readonly<Record<string, string>>
+): EnvironmentChanges =>
+  Object.fromEntries([
+    ...Object.keys(before).flatMap(name => (name in after ? [] : [[name, undefined]])),
+    ...Object.entries(after).filter(([name, value]) => before[name] !== value),
+  ]);
+
+/** Resolves when `signal` aborts. */
+const aborted = (signal: AbortSignal) =>
+  new Promise<void>(resolve => {
+    if (signal.aborted) resolve();
+    else signal.addEventListener('abort', () => resolve(), { once: true });
+  });
+
 /**
  * Runs a `composio run` script in the confined runtime with this run's helpers. The CLI loads it
  * from its bundled runtime and awaits it in its own process.
  */
-export const runScriptWithHelpers = ({
+export const runScriptWithHelpers = async ({
   cliPrefix,
   helperContext,
   envOverrides,
   ...params
 }: RunScriptWithHelpersParams): Promise<RunScriptOutcome> => {
-  const helpers = createRunHelpers({ cliPrefix, helperContext });
+  const initialEnv = { ...scriptEnvironment(), ...envOverrides };
 
-  return runScriptProgram({
+  let changes: EnvironmentChanges = {};
+
+  const io = scriptOutputStreams();
+  const helpers = createRunHelpers({ cliPrefix, helperContext, environmentChanges: () => changes });
+  const outcome = await runScriptProgram({
     ...params,
-    env: { ...scriptEnvironment(), ...envOverrides },
-    io: scriptOutputStreams(),
+    env: initialEnv,
+    onEnvironment: env => {
+      changes = environmentDifference(initialEnv, env);
+    },
+    io,
     helpers: {
       execute: (slug, data, options, signal) =>
         helpers.execute(slug, data, Predicate.isObject(options) ? options : {}, signal),
@@ -940,4 +980,10 @@ export const runScriptWithHelpers = ({
       removedSubAgentMessage: REMOVED_SUB_AGENT_MESSAGE,
     },
   });
+
+  // A failing run exits as soon as it returns, which would cut off output a slow reader has not
+  // taken yet. A signal still ends the wait.
+  await Promise.race([io.drain(), ...(params.signal ? [aborted(params.signal)] : [])]);
+
+  return outcome;
 };

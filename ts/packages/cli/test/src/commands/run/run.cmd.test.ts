@@ -185,9 +185,12 @@ describe('CLI: composio run', () => {
 
           scriptRuns.mockImplementation(
             params =>
-              new Promise(() => {
-                assertDefined(params.signal);
-                Deferred.doneUnsafe(started, Effect.succeed(params.signal));
+              new Promise((_, reject) => {
+                const { signal } = params;
+
+                assertDefined(signal);
+                signal.addEventListener('abort', () => reject(signal.reason));
+                Deferred.doneUnsafe(started, Effect.succeed(signal));
               })
           );
 

@@ -31,12 +31,12 @@ Use `composio execute <slug> --get-schema` to print the tool's input schema as J
 
 The commands you'll reach for most:
 
-| Command | Use it for |
-|---------|------------|
-| `composio search` | Find relevant tools by natural language |
-| `composio execute` | Execute a known tool slug |
-| `composio link` | Connect an app account |
-| `composio proxy` | Call provider APIs with Composio-managed auth |
+| Command            | Use it for                                    |
+| ------------------ | --------------------------------------------- |
+| `composio search`  | Find relevant tools by natural language       |
+| `composio execute` | Execute a known tool slug                     |
+| `composio link`    | Connect an app account                        |
+| `composio proxy`   | Call provider APIs with Composio-managed auth |
 
 Use `composio proxy` when the agent already knows the provider's API endpoint and just needs Composio to inject auth from your connected account:
 
@@ -107,6 +107,15 @@ composio run --file ./workflow.ts -- --repo composiohq/composio
 Use `execute()`, `search()`, `proxy()`, and `fetch()` for tool calls and HTTP requests. The runtime provides `console`, timers, `File`, `Blob`, and a subset of `process` that includes `argv`, `env`, `cwd()`, `loadEnvFile()`, and `exit()`. The `zod`, `zod/v4`, `process`, and `node:process` imports bind to built-in shims. Zod schemas support `parse()` and `safeParse()`. Methods that take JavaScript callbacks, such as `refine()` and `transform()`, are unsupported.
 
 Earlier versions ran scripts in Bun with access to its JavaScript, Node.js, and Bun APIs. The current script runtime rejects local files and npm packages as runtime imports, and limits Node.js imports to the `process` shim. It cannot read stdin, spawn processes, or handle signals from a script. JSX, decorators, private class members, `Intl`, `AbortController`, `eval()`, and direct `Symbol()` calls are unsupported.
+
+These common patterns also behave differently:
+
+- `String(date)` and `${date}` give ISO 8601 text, such as `2026-01-31T09:00:00.000Z`.
+- When a promise you don't await rejects, the script keeps running and exits `1` at the end. Await each `execute()` call that a later step depends on. An error in a timer callback stops the script at once.
+- Objects can't contain circular references, and values can nest at most 32 levels.
+- `performance`, `Response`, `FormData`, `ArrayBuffer`, `Reflect`, `Proxy`, `process.nextTick()`, `console.time()`, and `console.group()` are not available.
+- `new` works only with classes, and a class can extend only other classes and errors.
+- CPU-heavy code runs several times slower than in Bun.
 
 ## Listen to trigger events
 

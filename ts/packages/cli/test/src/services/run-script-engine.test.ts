@@ -8,6 +8,7 @@ import { prepareRunProgram } from 'src/commands/run-source-transforms';
 import {
   runScriptProgram,
   type RunScriptHelpers,
+  type RunScriptParams,
   type RunScriptIo,
 } from 'src/services/run-script/engine';
 
@@ -44,6 +45,12 @@ const SentFiles = z.object({
   extra: z.array(z.instanceof(Blob)),
 });
 
+/** A helper call that ends only when it is aborted, as a CLI child process does. */
+const untilAborted = (signal: AbortSignal) =>
+  new Promise<never>((_, reject) => {
+    signal.addEventListener('abort', () => reject(signal.reason));
+  });
+
 /** Runs `source` as `composio run` would, and returns its exit code and output. */
 const runScript = async (
   source: string,
@@ -54,6 +61,7 @@ const runScript = async (
     readonly fileName?: string;
     readonly signal?: AbortSignal;
     readonly tty?: boolean;
+    readonly onEnvironment?: RunScriptParams['onEnvironment'];
   } = {}
 ) => {
   const io = captureIo(options.tty);
@@ -67,6 +75,7 @@ const runScript = async (
     helpers: fakeHelpers(options.helpers),
     io,
     signal: options.signal,
+    onEnvironment: options.onEnvironment,
   });
 
   return { exitCode, ...io.captured };
@@ -349,6 +358,30 @@ describe('runScriptProgram', () => {
       );
 
       expect(result.stdout).toBe('shell from file\nENOENT\n');
+    });
+
+    it('[Given] changed environment variables [Then] each helper call is preceded by the current ones', async () => {
+      const onEnvironment = vi.fn();
+
+      await runScript(
+        [
+          'process.env.ADDED = 1; delete process.env.REMOVED; await execute("FIRST");',
+          'process.env.KEEP = "2"; const gh = await proxy("github"); await gh("/user");',
+        ].join('\n'),
+        {
+          env: { KEEP: '1', REMOVED: 'x' },
+          onEnvironment,
+          helpers: {
+            execute: () => Promise.resolve({ successful: true }),
+            proxy: () => Promise.resolve(() => Promise.resolve(new Response('ok'))),
+          },
+        }
+      );
+      expect(onEnvironment.mock.calls).toEqual([
+        [{ KEEP: '1', ADDED: '1' }],
+        [{ KEEP: '2', ADDED: '1' }],
+        [{ KEEP: '2', ADDED: '1' }],
+      ]);
     });
 
     it('[Given] a script that sets an environment variable [Then] it only changes its own view', async () => {
@@ -677,7 +710,7 @@ describe('runScriptProgram', () => {
 
       const execute = (_slug: string, _data: unknown, _options: unknown, signal: AbortSignal) => {
         helperStarted(signal);
-        return new Promise(() => {});
+        return untilAborted(signal);
       };
 
       const run = runScript('await execute("SLOW"); console.log("never")', {
@@ -693,12 +726,31 @@ describe('runScriptProgram', () => {
       expect(helperSignal.aborted).toBe(true);
     });
 
+    it('[Given] a helper call that takes time to stop [Then] the run ends after it has stopped', async () => {
+      const controller = new AbortController();
+      const stopped = vi.fn();
+
+      const execute = (_slug: string, _data: unknown, _options: unknown, signal: AbortSignal) => {
+        setTimeout(() => controller.abort(new Error('SIGINT')), 5);
+
+        return untilAborted(signal).catch(async () => {
+          await Bun.sleep(30);
+          stopped();
+        });
+      };
+
+      await expect(
+        runScript('await execute("SLOW")', { helpers: { execute }, signal: controller.signal })
+      ).rejects.toMatchObject({ name: 'AbortError' });
+      expect(stopped).toHaveBeenCalledTimes(1);
+    });
+
     it('[Given] process.exit while an execute() is in flight [Then] the helper call is aborted', async () => {
       let helperSignal: AbortSignal | undefined;
 
       const execute = (_slug: string, _data: unknown, _options: unknown, signal: AbortSignal) => {
         helperSignal = signal;
-        return new Promise(() => {});
+        return untilAborted(signal);
       };
 
       const result = await runScript(
@@ -745,7 +797,7 @@ describe('runScriptProgram', () => {
       const proxy = () =>
         Promise.resolve((_input: unknown, _init: unknown, signal: AbortSignal) => {
           requestStarted(signal);
-          return new Promise<never>(() => {});
+          return untilAborted(signal);
         });
 
       const run = runScript('const gh = await proxy("github"); await gh("/user")', {

@@ -513,6 +513,8 @@ export type ScriptOutputStreams = {
   readonly stderr: (chunk: string) => void;
   readonly stdoutIsTTY: boolean;
   readonly stderrIsTTY: boolean;
+  /** Resolves once everything written so far reached the reader, or the reader went away. */
+  readonly drain: () => Promise<void>;
 };
 
 /**
@@ -522,7 +524,18 @@ export type ScriptOutputStreams = {
  */
 export const scriptOutputStreams = (): ScriptOutputStreams => {
   let stdoutClosed = false;
+  let unwritten = 0;
+  let waiting: Array<() => void> = [];
   const stdout = process.stdout;
+
+  const written = () => {
+    unwritten--;
+
+    if (unwritten > 0) return;
+
+    waiting.forEach(resolve => resolve());
+    waiting = [];
+  };
 
   stdout.on('error', error => {
     if (isBrokenPipe(error)) stdoutClosed = true;
@@ -530,14 +543,20 @@ export const scriptOutputStreams = (): ScriptOutputStreams => {
   return {
     stdout: chunk => {
       if (!stdoutClosed) {
+        unwritten++;
         stdout.write(chunk, error => {
+          written();
+
           if (error !== null && error !== undefined && isBrokenPipe(error)) stdoutClosed = true;
         });
       }
     },
     stderr: chunk => {
-      process.stderr.write(chunk);
+      unwritten++;
+      process.stderr.write(chunk, written);
     },
+    drain: () =>
+      unwritten === 0 ? Promise.resolve() : new Promise(resolve => waiting.push(resolve)),
     stdoutIsTTY: stdout.isTTY === true,
     stderrIsTTY: process.stderr.isTTY === true,
   };

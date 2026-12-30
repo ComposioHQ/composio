@@ -100,8 +100,7 @@ export const POSTHOG_ENABLED: boolean = true;
 
 /**
  * The first stable CLI release that must carry a signed manifest. Once set, `composio upgrade`
- * and companion repair refuse a release at or above it that has no manifest, and refuse a
- * "latest" answer older than it. Unset while unsigned releases are still current.
+ * refuses a release at or above it that has no manifest, and refuses a "latest" answer older than it. Unset while unsigned releases are still current.
  */
 export const CLI_SIGNING_FLOOR: string | undefined = undefined;
 

@@ -1,4 +1,5 @@
 import { CommandInputError } from 'src/commands/errors';
+import type { RunScriptOutcome } from 'src/services/run-script/engine';
 import process from 'node:process';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
@@ -267,9 +268,11 @@ export const runScript = ({
     const program = prepareRunProgram(script.source, script.fileName);
     const { runScriptWithHelpers } = yield* loadRunHelpersRuntime;
     // The script runs in this process. Interrupting the run (a signal) aborts it and every helper
-    // call it has in flight, and the runner exits 128 + the signal's number.
-    const outcome = yield* Effect.promise(signal =>
-      runScriptWithHelpers({
+    // call it has in flight, waits for them to stop, and the runner exits 128 + the signal's
+    // number.
+    const outcome = yield* Effect.callback<RunScriptOutcome>(resume => {
+      const abort = new AbortController();
+      const run = runScriptWithHelpers({
         program,
         source: script.source,
         displayName: script.displayName,
@@ -281,11 +284,22 @@ export const runScript = ({
         cwd: path.resolve('.'),
         cliPrefix,
         helperContext: { ...helperContext, ...artifacts },
-        signal,
-      })
-    );
-    // The process ends the way the script did: with the code it exited with.
+        signal: abort.signal,
+      });
 
+      run.then(
+        ended => resume(Effect.succeed(ended)),
+        error => resume(Effect.die(error))
+      );
+
+      return Effect.promise(() => {
+        abort.abort();
+
+        return Promise.allSettled([run]);
+      });
+    });
+
+    // The process ends the way the script did: with the code it exited with.
     if (outcome.exitCode !== 0) {
       return yield* new ChildProcessExited({ code: outcome.exitCode });
     }

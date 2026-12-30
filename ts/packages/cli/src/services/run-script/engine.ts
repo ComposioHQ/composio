@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import * as path from 'node:path';
 import { formatWithOptions, parseEnv } from 'node:util';
 import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Result } from 'effect';
 import { Host, Runtime, StreamingResponse } from 'psychoscript';
 import { SourceMapConsumer } from 'source-map-js';
@@ -66,6 +67,8 @@ export type RunScriptParams = {
   readonly helpers: RunScriptHelpers;
   readonly io: RunScriptIo;
   readonly signal?: AbortSignal;
+  /** Told the script's `process.env` before each helper call, which runs with it. */
+  readonly onEnvironment?: (env: Readonly<Record<string, string>>) => void;
 };
 
 /** How a script ended. */
@@ -79,9 +82,21 @@ const EPILOGUE = [
   '__composioFinish(process.exitCode);',
 ].join(' ');
 
+/** A script's error without its stack, which names the CLI's frames instead of the script's. */
+const withoutHostStack = (value: unknown) => {
+  if (value instanceof Error) value.stack = `${value.name}: ${value.message}`;
+
+  return value;
+};
+
 /** Each line of a console call, formatted the way Node and Bun print them. */
 const formatConsoleArgs = (args: ReadonlyArray<unknown>, colors: boolean): string =>
-  `${formatWithOptions({ colors, depth: 4 }, ...args)}\n`;
+  `${formatWithOptions({ colors, depth: 4 }, ...args.map(withoutHostStack))}\n`;
+
+const formatConsoleTable = ([data, columns]: ReadonlyArray<unknown>, colors: boolean): string =>
+  isRecord(data)
+    ? Bun.inspect.table(data, Array.isArray(columns) ? columns.map(String) : undefined, { colors })
+    : formatConsoleArgs([data], colors);
 
 /** An error from host code, as data the prelude turns back into an `Error`. */
 const errorData = (error: unknown) => {
@@ -220,6 +235,69 @@ const hostFetch = (track: <A>(promise: Promise<A>) => Promise<A>) =>
     { type: 'async' }
   );
 
+/** How long, in milliseconds, a stopped run waits for its helper calls to stop. */
+const HELPER_STOP_DEADLINE = 5_000;
+
+/**
+ * The helper calls of one run. A stopped run waits for those still working, so the CLI processes
+ * they started are gone before this one is.
+ */
+const createHelperCalls = (
+  live: () => boolean,
+  onEnvironment: RunScriptParams['onEnvironment']
+) => {
+  const working = new Set<Promise<unknown>>();
+
+  const start = <A>(run: () => Promise<A>, env: unknown, signal: AbortSignal) => {
+    if (!live()) return new Promise<never>(() => {});
+
+    if (isRecord(env)) {
+      onEnvironment?.(
+        Object.fromEntries(Object.entries(env).map(([name, value]) => [name, String(value)]))
+      );
+    }
+
+    const call = settle(run);
+
+    working.add(call);
+
+    return call.then(outcome => {
+      working.delete(call);
+
+      return signal.aborted ? new Promise<never>(() => {}) : outcome;
+    });
+  };
+
+  return {
+    start,
+    pending: () => working.size > 0,
+    settled: () =>
+      Promise.race([Promise.all(working), delay(HELPER_STOP_DEADLINE, undefined, { ref: false })]),
+  };
+};
+
+/** The script's `console`, over the run's output streams. */
+const consoleGlobals = (
+  write: (stream: 'stdout' | 'stderr', chunk: string) => void,
+  io: RunScriptIo
+) => {
+  const method = (stream: 'stdout' | 'stderr') =>
+    Host.fn(args => {
+      write(stream, formatConsoleArgs(args, stream === 'stdout' ? io.stdoutIsTTY : io.stderrIsTTY));
+    });
+
+  return {
+    log: method('stdout'),
+    info: method('stdout'),
+    debug: method('stdout'),
+    dir: Host.fn(([value]) => write('stdout', formatConsoleArgs([value], io.stdoutIsTTY))),
+    table: Host.fn(args => write('stdout', formatConsoleTable(args, io.stdoutIsTTY))),
+    warn: method('stderr'),
+    error: method('stderr'),
+    trace: method('stderr'),
+  };
+};
+
 /** Runs `code`, unless the run was aborted before it could start. */
 const execute = (runtime: Runtime, code: string, signal: AbortSignal) =>
   signal.aborted
@@ -241,6 +319,17 @@ type ScriptError = {
   readonly message: string;
   readonly location?: { readonly line: number; readonly column: number };
 };
+
+type ThrownError = { readonly name: string; readonly message: string; readonly stack: string };
+
+const thrownError = (error: unknown): ThrownError | undefined =>
+  isRecord(error)
+    ? {
+        name: fieldText(error.name),
+        message: fieldText(error.message),
+        stack: fieldText(error.stack),
+      }
+    : undefined;
 
 /**
  * Where an error is in the user's script, from its place in the program the VM ran: the first
@@ -355,8 +444,9 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
   let exitRequested: number | undefined;
   let finishedWith: number | undefined;
   // The script's uncaught error, as it reported it: the VM's own report carries no location.
-  let uncaught:
-    { readonly name: string; readonly message: string; readonly stack: string } | undefined;
+  let uncaught: ThrownError | undefined;
+  // An error no script code can catch, thrown by a timer callback: it ends the run at once.
+  let crash: ThrownError | undefined;
 
   const live = () => exitRequested === undefined;
 
@@ -379,6 +469,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
     });
   };
 
+  const helperCalls = createHelperCalls(live, params.onEnvironment);
   const sleeps = new Map<
     number,
     { readonly timer: ReturnType<typeof setTimeout>; readonly resolve: (fired: boolean) => void }
@@ -398,24 +489,10 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
     else io.stderr(chunk);
   };
 
-  const consoleMethod = (stream: 'stdout' | 'stderr') =>
-    Host.fn(args => {
-      write(stream, formatConsoleArgs(args, stream === 'stdout' ? io.stdoutIsTTY : io.stderrIsTTY));
-    });
-
   const runtime = Runtime.make({
     translate: { functions: 'drop', promises: 'await' },
     globals: () => ({
-      console: {
-        log: consoleMethod('stdout'),
-        info: consoleMethod('stdout'),
-        debug: consoleMethod('stdout'),
-        dir: consoleMethod('stdout'),
-        table: consoleMethod('stdout'),
-        warn: consoleMethod('stderr'),
-        error: consoleMethod('stderr'),
-        trace: consoleMethod('stderr'),
-      },
+      console: consoleGlobals(write, io),
       fetch: hostFetch(track),
       __composioProcess: {
         argv: [...params.argv],
@@ -445,13 +522,14 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
         throw Host.fail(EXIT_FAILURE_KIND, 'process.exit() was called.');
       }),
       __composioUncaught: Host.fn(([error]) => {
-        if (isRecord(error)) {
-          uncaught = {
-            name: fieldText(error.name),
-            message: fieldText(error.message),
-            stack: fieldText(error.stack),
-          };
-        }
+        uncaught = thrownError(error);
+      }),
+      __composioCrash: Host.fn(([error]) => {
+        if (!live()) return;
+
+        crash = thrownError(error);
+        exitRequested = 1;
+        stop.abort(new Error('uncaught error'));
       }),
       __composioFinish: Host.fn(([code]) => {
         finishedWith = code === undefined || code === null ? 0 : Number(code) || 0;
@@ -497,53 +575,59 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
         { type: 'async' }
       ),
       __composioHelper: Host.fn(
-        ([name, args], call) =>
+        ([name, args, env], call) =>
           track(
-            settle(async () => {
-              const [first, second, third] = Array.isArray(args) ? args : [];
+            helperCalls.start(
+              async () => {
+                const [first, second, third] = Array.isArray(args) ? args : [];
 
-              if (!live()) return new Promise(() => {});
+                switch (name) {
+                  case 'execute':
+                    return helpers.execute(String(first), reviveBlobs(second), third, call.signal);
+                  case 'search':
+                    return helpers.search(String(first), second, call.signal);
+                  case 'proxy': {
+                    const proxyFetch = await helpers.proxy(String(first), second);
 
-              switch (name) {
-                case 'execute':
-                  return helpers.execute(String(first), reviveBlobs(second), third, call.signal);
-                case 'search':
-                  return helpers.search(String(first), second, call.signal);
-                case 'proxy': {
-                  const proxyFetch = await helpers.proxy(String(first), second);
+                    proxyFetches.push(proxyFetch);
 
-                  proxyFetches.push(proxyFetch);
+                    const toolkit = 'toolkit' in proxyFetch ? proxyFetch.toolkit : undefined;
 
-                  const toolkit = 'toolkit' in proxyFetch ? proxyFetch.toolkit : undefined;
-
-                  return {
-                    handle: proxyFetches.length - 1,
-                    toolkit: typeof toolkit === 'string' ? toolkit : String(first).trim(),
-                  };
+                    return {
+                      handle: proxyFetches.length - 1,
+                      toolkit: typeof toolkit === 'string' ? toolkit : String(first).trim(),
+                    };
+                  }
+                  default:
+                    throw new Error(`Unknown helper ${String(name)}`);
                 }
-                default:
-                  throw new Error(`Unknown helper ${String(name)}`);
-              }
-            }).then(outcome => (call.signal.aborted ? new Promise(() => {}) : outcome))
+              },
+              env,
+              call.signal
+            )
           ),
         { type: 'async' }
       ),
       __composioProxyFetch: Host.fn(
-        ([handle, input, init], call) =>
+        ([handle, input, init, env], call) =>
           track(
-            settle(async () => {
-              const proxyFetch = proxyFetches[Number(handle)];
+            helperCalls.start(
+              async () => {
+                const proxyFetch = proxyFetches[Number(handle)];
 
-              if (!proxyFetch) throw new Error('This proxy() fetch function is no longer valid.');
+                if (!proxyFetch) throw new Error('This proxy() fetch function is no longer valid.');
 
-              return new StreamingResponse(
-                await proxyFetch(
-                  input,
-                  isRecord(init) ? reviveRequestInit(init) : init,
-                  call.signal
-                )
-              );
-            })
+                return new StreamingResponse(
+                  await proxyFetch(
+                    input,
+                    isRecord(init) ? reviveRequestInit(init) : init,
+                    call.signal
+                  )
+                );
+              },
+              env,
+              call.signal
+            )
           ),
         { type: 'async' }
       ),
@@ -591,16 +675,24 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
       (error: unknown): RunScriptOutcome => {
         // `process.exit()` stops the run by aborting it; any other rejection is the caller's.
         if (exitRequested !== undefined && !params.signal?.aborted) {
+          if (crash)
+            io.stderr(describe(withUncaughtLocation({ kind: 'Error', message: '' }, crash)));
+
           return { exitCode: exitRequested };
         }
 
         throw error;
       }
     )
-    .finally(() => {
+    .finally(async () => {
       params.signal?.removeEventListener('abort', onAbort);
       sleeps.forEach(sleep => clearTimeout(sleep.timer));
       sleeps.clear();
+
+      if (helperCalls.pending()) {
+        stop.abort(new Error('The run ended.'));
+        await helperCalls.settled();
+      }
     });
 };
 
@@ -628,10 +720,7 @@ const UNHANDLED_REJECTION = /^Unhandled rejection from an un-awaited promise: /;
 const PROGRAM_FRAME = /<program>:(\d+):(\d+)/;
 
 /** The VM's failure, with the location and message of the error the script threw, when known. */
-const withUncaughtLocation = (
-  error: ScriptError,
-  thrown: { readonly name: string; readonly message: string; readonly stack: string } | undefined
-): ScriptError => {
+const withUncaughtLocation = (error: ScriptError, thrown: ThrownError | undefined): ScriptError => {
   if (!thrown || error.location) return error;
 
   const frame = PROGRAM_FRAME.exec(thrown.stack);
