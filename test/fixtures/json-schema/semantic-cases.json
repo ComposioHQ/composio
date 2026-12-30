@@ -5155,6 +5155,186 @@
           "accepted": true
         }
       ]
+    },
+    {
+      "id": "explicit-unevaluated-closure-survives-an-open-dependent-schema",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "object",
+            "properties": {
+              "a": {}
+            },
+            "dependentSchemas": {
+              "a": {
+                "properties": {
+                  "b": {}
+                },
+                "additionalProperties": true
+              }
+            },
+            "unevaluatedProperties": false
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "v": {}
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "v": {
+              "a": 1,
+              "extra": 1
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "v": {
+              "extra": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "explicit-unevaluated-closure-survives-its-branches",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "object",
+            "allOf": [
+              {
+                "properties": {}
+              },
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              }
+            ],
+            "unevaluatedProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "v": {
+              "a": "x",
+              "extra": "x"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "v": {
+              "extra": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "explicit-unevaluated-openness-keeps-extra-properties",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            },
+            "unevaluatedProperties": true
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "v": {
+              "a": "x",
+              "extra": 1
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "v": {
+              "a": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "draft-07-unevaluated-properties-do-not-close-a-branch",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "object",
+            "allOf": [
+              {
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                },
+                "unevaluatedProperties": false
+              },
+              {
+                "properties": {
+                  "b": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "v": {
+              "a": "x",
+              "b": "x"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "v": {
+              "a": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
     }
   ]
 }

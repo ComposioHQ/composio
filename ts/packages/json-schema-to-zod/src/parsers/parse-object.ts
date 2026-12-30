@@ -89,8 +89,7 @@ function parseDynamicKeyObject(
   }));
   const declaredKeys = new Set(Object.keys(normalizedSchema.properties ?? {}));
   const rejectsUnmatched =
-    (additionalProperties !== undefined && backend.isNever(additionalProperties)) ||
-    (additionalProperties === undefined && declaredKeys.size > 0);
+    additionalProperties !== undefined && backend.isNever(additionalProperties);
   const validatesUnmatched =
     additionalProperties !== undefined &&
     !backend.isNever(additionalProperties) &&
@@ -180,9 +179,9 @@ export function parseObject(
         output = backend.object(shape, { kind: 'catchall', schema: additionalProperties });
       }
     } else {
-      // Named properties with an omitted `additionalProperties` stay strict for
-      // tool inputs, even though JSON Schema itself would allow unknown keys.
-      output = backend.object(shape, { kind: 'strict' });
+      // The object policy closes named properties explicitly, so an omitted
+      // `additionalProperties` is one it left to `unevaluatedProperties`.
+      output = backend.object(shape, { kind: 'loose' });
     }
   } else {
     if (additionalProperties) {
