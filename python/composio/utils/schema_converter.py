@@ -318,23 +318,7 @@ def json_schema_to_pydantic_type(
     )
     root = schema if root_schema is None else root_schema
     if _is_object_model(schema):
-        fields = None
-        if "properties" not in schema:
-            # An open composition keeps its property names in its branches.
-            branches = [
-                branch
-                for branch in schema.get("allOf", ())
-                if isinstance(branch, dict) and "$ref" not in branch
-            ]
-            fields = _property_fields(
-                {
-                    name: prop
-                    for branch in reversed(branches)
-                    for name, prop in branch.get("properties", {}).items()
-                },
-                {name for branch in branches for name in branch.get("required", ())},
-                root,
-            )
+        fields = _property_fields(*_conjoined_properties(schema, root), root)
         return _source_model(
             schema.get("title", "GeneratedModel"), schema, root, fields
         )
@@ -381,6 +365,34 @@ def _source_model(
     model = create_model(name, __base__=_SourceModel, **fields)
     setattr(model, _SOURCE_SCHEMA_ATTRIBUTE, source)
     return model
+
+
+def _conjoined_properties(
+    schema: t.Dict[str, t.Any], root_schema: t.Dict[str, t.Any]
+) -> t.Tuple[t.Dict[str, t.Any], t.Set[str]]:
+    """The properties and required names of every schema that applies to the object."""
+    resolver = SchemaReferenceResolver(root_schema)
+    properties: t.Dict[str, t.Any] = {}
+    required: t.Set[str] = set()
+    seen: t.Set[int] = set()
+
+    def collect(node: t.Any) -> None:
+        if not isinstance(node, dict) or id(node) in seen:
+            return
+        seen.add(id(node))
+        if "$ref" in node:
+            # A prepared schema has siblings here only where Draft 7 ignores them.
+            collect(resolver.resolve(node["$ref"], node))
+            return
+        for name, prop in node.get("properties", {}).items():
+            properties.setdefault(name, prop)
+        if isinstance(node.get("required"), list):
+            required.update(node["required"])
+        for branch in node.get("allOf", ()):
+            collect(branch)
+
+    collect(schema)
+    return properties, required
 
 
 def _property_fields(

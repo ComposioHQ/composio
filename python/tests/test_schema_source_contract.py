@@ -875,16 +875,49 @@ def test_fields_of_an_open_allof_come_from_all_its_branches():
         with pytest.raises(ValidationError):
             converted.model_validate(invalid)
 
-    ignored = {"$ref": "#/definitions/Any", "properties": {"z": text}, "required": "z"}
-    draft7 = json_schema_to_pydantic_type(
-        {
-            "$schema": "http://json-schema.org/draft-07/schema#",
-            "definitions": {"Any": True},
-            **schema,
-            "allOf": [*schema["allOf"], ignored],
-        }
+
+@pytest.mark.parametrize(
+    "schema, required",
+    [
+        pytest.param({"required": ["a"]}, {"a": True}, id="own-required"),
+        pytest.param(
+            {"properties": {"o": _TEXT}}, {"o": False, "a": False}, id="own-properties"
+        ),
+        pytest.param(
+            {
+                "allOf": [
+                    _A,
+                    {"allOf": [{"properties": {"n": _TEXT}, "required": ["n"]}]},
+                ]
+            },
+            {"a": False, "n": True},
+            id="nested",
+        ),
+        pytest.param(
+            {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "definitions": {"X": {"properties": {"x": _TEXT}, "required": ["x"]}},
+                "allOf": [
+                    _A,
+                    {"$ref": "#/definitions/X", "properties": {"ignored": _TEXT}},
+                    {"$ref": "#/definitions/X"},
+                    True,
+                ],
+            },
+            {"a": False, "x": True},
+            id="draft-07-reference",
+        ),
+        pytest.param({"allOf": [{**_A, "required": 5}]}, {"a": False}, id="malformed"),
+    ],
+)
+def test_fields_come_from_every_schema_that_applies_to_the_object(schema, required):
+    converted = json_schema_to_pydantic_type(
+        {"allOf": [_A], "additionalProperties": True, **schema}
     )
-    assert list(draft7.model_fields) == list(converted.model_fields)
+
+    assert {
+        name: field.is_required() for name, field in converted.model_fields.items()
+    } == required
 
 
 @pytest.mark.parametrize("declared", ["object", ["object"]])
