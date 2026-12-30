@@ -4779,6 +4779,218 @@
         }
       ],
       "unsupportedProviders": ["python/typesafe", "typescript/typesafe"]
+    },
+    {
+      "id": "reference-siblings-keep-authored-pointers",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "x": {
+            "$ref": "#/$defs/C/allOf/0"
+          }
+        },
+        "$defs": {
+          "A": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          },
+          "C": {
+            "$ref": "#/$defs/A",
+            "allOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                },
+                "nullable": true
+              }
+            ]
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "x": null
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "x": {
+              "a": "ok"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "x": "text"
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "composed-reference-keeps-sibling-definition-pointers",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "y": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/A",
+                "$defs": {
+                  "T": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          },
+          "x": {
+            "$ref": "#/properties/y/anyOf/0/$defs/T"
+          }
+        },
+        "$defs": {
+          "A": {
+            "type": "object",
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "x": "text"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "x": 1
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "y": {
+              "a": "ok"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "y": {
+              "a": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "shared-predicate-and-dependent-schema-closes",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "allOf": [
+          {
+            "if": {
+              "$ref": "#/$defs/S"
+            }
+          }
+        ],
+        "dependentSchemas": {
+          "a": {
+            "$ref": "#/$defs/S"
+          }
+        },
+        "$defs": {
+          "S": {
+            "properties": {
+              "a": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "a": "ok"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "a": 1
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "other": 1
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "unused-self-referencing-definition",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "type": "string"
+          }
+        },
+        "$defs": {
+          "Loop": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/Loop"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "a": {
+                    "type": "string"
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "ok"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        }
+      ]
     }
   ]
 }
