@@ -5569,7 +5569,7 @@
     "name": "ChartMogul",
     "logo": "https://logos.composio.dev/api/chartmogul",
     "category": "analytics",
-    "toolCount": 12,
+    "toolCount": 121,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -15853,7 +15853,7 @@
     "name": "OpenAlex",
     "logo": "https://logos.composio.dev/api/openalex",
     "category": "web search & research",
-    "toolCount": 19,
+    "toolCount": 52,
     "triggerCount": 0,
     "managedAuth": false,
     "instant": {
@@ -16505,6 +16505,15 @@
     "logo": "https://logos.composio.dev/api/pathhub_ai_mcp",
     "category": "model context protocol",
     "toolCount": 79,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
+    "slug": "patreon",
+    "name": "Patreon",
+    "logo": "https://logos.composio.dev/api/patreon",
+    "category": "fundraising",
+    "toolCount": 10,
     "triggerCount": 0,
     "managedAuth": false
   },
@@ -17896,7 +17905,7 @@
     "name": "QuickBooks",
     "logo": "https://logos.composio.dev/api/quickbooks",
     "category": "accounting",
-    "toolCount": 161,
+    "toolCount": 219,
     "triggerCount": 0,
     "managedAuth": true
   },
@@ -23593,7 +23602,7 @@
     "name": "ZeroBounce",
     "logo": "https://logos.composio.dev/api/zerobounce",
     "category": "people & contact data",
-    "toolCount": 22,
+    "toolCount": 81,
     "triggerCount": 0,
     "managedAuth": false,
     "instant": {
