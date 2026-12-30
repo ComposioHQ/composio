@@ -5,6 +5,7 @@ import type { JsonSchema, JsonSchemaObject } from './types';
 import {
   createJsonSchemaReferenceResolver,
   ignoresJsonSchemaReferenceSiblings,
+  isJsonSchemaKeywordActive,
   jsonSchemaDraft,
   schemaChildPosition,
   schemaObjectOf,
@@ -51,9 +52,21 @@ const DOCUMENT_KEYWORDS = new Set([
 
 export type TupleSpelling = '7' | '2020-12' | 'portable';
 
-// The object policy puts a $ref with assertion siblings in allOf.
-const mayEvaluateItems = (schema: JsonSchemaObject): boolean =>
-  ['contains', 'allOf', 'anyOf', 'oneOf', 'if'].some(key => Object.hasOwn(schema, key));
+const mayEvaluateItems = (schema: JsonSchemaObject): boolean => {
+  const evaluates = (child: JsonSchema | undefined): boolean =>
+    typeof child === 'object' &&
+    (child.items !== undefined ||
+      child.prefixItems !== undefined ||
+      child.additionalItems !== undefined ||
+      child.unevaluatedItems !== undefined ||
+      mayEvaluateItems(child));
+
+  return (
+    schema.contains !== undefined ||
+    [schema.allOf, schema.anyOf, schema.oneOf].some(branches => branches?.some(evaluates)) ||
+    [schema.if, schema.then, schema.else].some(evaluates)
+  );
+};
 
 /** Both drafts support a single schema for every item and the same length limits. */
 const spellPortable = (schema: JsonSchemaObject, prefix: JsonSchema[], rest: JsonSchema): void => {
@@ -78,20 +91,24 @@ const spellPortable = (schema: JsonSchemaObject, prefix: JsonSchema[], rest: Jso
   else Object.assign(schema, tuple);
 };
 
-const spellTuple = (
-  schema: JsonSchemaObject,
-  draft: '7' | '2020-12',
-  spelling: TupleSpelling
-): void => {
-  if (draft === '7') {
-    delete schema.prefixItems;
-    delete schema.unevaluatedItems;
-  } else if (
+const spellArray = (schema: JsonSchemaObject, spelling: TupleSpelling): void => {
+  if (
     schema.unevaluatedItems !== undefined &&
     (schema.items !== undefined || !mayEvaluateItems(schema))
   ) {
     schema.items ??= schema.unevaluatedItems;
     delete schema.unevaluatedItems;
+  }
+
+  const { contains, minContains, maxContains } = schema;
+
+  // Draft 7 ignores the limits, so `contains` would demand a match there.
+  if (spelling !== '2020-12' && contains !== undefined && minContains === 0) {
+    if (maxContains === 0) (schema.allOf ??= []).push({ not: { type: 'array', contains } });
+
+    delete schema.contains;
+    delete schema.minContains;
+    delete schema.maxContains;
   }
 
   const { items, additionalItems } = schema;
@@ -119,7 +136,7 @@ const spellTuple = (
 
 /**
  * One schema of a document as a declaration that stands on its own, with its
- * references inlined and its tuples as authored unless `tuples` restates them.
+ * references inlined and its keywords as authored unless `tuples` selects a target.
  * Recursion has no finite spelling, so it is rejected rather than replaced with
  * a permissive schema.
  */
@@ -167,14 +184,18 @@ export const exportFragment = (
 
     const copy = Object.fromEntries(
       Object.entries(value)
-        .filter(([key]) => position !== 'schema' || !DOCUMENT_KEYWORDS.has(key))
+        .filter(
+          ([key]) =>
+            position !== 'schema' ||
+            (!DOCUMENT_KEYWORDS.has(key) && (!tuples || isJsonSchemaKeywordActive(key, draft)))
+        )
         .map(([key, child]) => [
           key,
           visit(child, schemaChildPosition(position, key, child, draft), active),
         ])
     );
 
-    if (position === 'schema' && tuples) spellTuple(copy, draft, tuples);
+    if (position === 'schema' && tuples) spellArray(copy, tuples);
 
     if (reference === undefined)
       // SAFETY: the copy holds the members of `value`, each of its own kind.
