@@ -838,6 +838,24 @@ def test_an_allof_object_branch_becomes_a_model_however_its_type_is_spelled(decl
     }
 
 
+@pytest.mark.parametrize("declared", ["object", ["object"]])
+def test_a_type_that_draft7_ignores_beside_a_reference_selects_no_model(declared):
+    reference = {"$ref": "#/definitions/text", "type": declared}
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {"text": {"type": "string"}},
+    }
+
+    for source in (
+        {**schema, "allOf": [reference]},
+        {**schema, **reference, "properties": {"a": True}},
+    ):
+        adapter = TypeAdapter(json_schema_to_pydantic_type(source))
+        assert adapter.validate_python("text") == "text"
+        with pytest.raises(ValidationError):
+            adapter.validate_python({})
+
+
 def test_open_single_branch_anyof_enforces_sibling_required():
     schema = {"anyOf": [_A], "additionalProperties": True, "required": ["a"]}
     adapter = TypeAdapter(json_schema_to_pydantic_type(schema))

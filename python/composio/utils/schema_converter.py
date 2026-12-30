@@ -340,7 +340,8 @@ def _is_object_model(schema: t.Dict[str, t.Any]) -> bool:
 
 
 def _declares_object(schema: t.Dict[str, t.Any]) -> bool:
-    return schema.get("type") in ("object", ["object"])
+    # A prepared schema has a type beside `$ref` only where Draft 7 ignores it.
+    return "$ref" not in schema and schema.get("type") in ("object", ["object"])
 
 
 def _source_model(
