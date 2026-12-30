@@ -333,7 +333,7 @@ describe('raw shapes', () => {
   });
 });
 
-describe('tuples of a raw shape', () => {
+describe('property schemas of a raw shape', () => {
   /** Older Zod does not tell a schema which dialect it is exported to. */
   const knowsTarget = z.string()._zod.processJSONSchema !== undefined;
   const readers = [
@@ -391,9 +391,9 @@ describe('tuples of a raw shape', () => {
       rejected: [[1], ['x', 'y']],
     },
     {
-      name: 'an open Draft 2020-12 tuple',
+      name: 'an open Draft 2020-12 tuple with inactive additionalItems',
       dialect: modern,
-      tuple: { type: 'array', prefixItems: [textItem] },
+      tuple: { type: 'array', prefixItems: [textItem], additionalItems: false },
       accepted: [[], ['x', 1]],
       positional: [[1]],
     },
@@ -403,6 +403,37 @@ describe('tuples of a raw shape', () => {
       tuple: { type: 'array', prefixItems: [textItem], unevaluatedItems: false },
       accepted: [[], ['x']],
       rejected: [['x', 'y'], [1]],
+    },
+    {
+      name: 'a closed tail beside a length assertion in allOf',
+      dialect: modern,
+      tuple: {
+        type: 'array',
+        prefixItems: [textItem],
+        allOf: [{ minItems: 1 }],
+        unevaluatedItems: false,
+      },
+      accepted: [['x']],
+      rejected: [[], ['x', 1]],
+    },
+    {
+      name: 'a zero minimum for contains',
+      dialect: modern,
+      tuple: { type: 'array', contains: integer, minContains: 0 },
+      accepted: [[], ['x'], [1]],
+    },
+    {
+      name: 'a zero minimum with a positive maximum for contains',
+      dialect: modern,
+      tuple: { type: 'array', contains: integer, minContains: 0, maxContains: 1 },
+      accepted: [[], ['x'], [1]],
+    },
+    {
+      name: 'a zero minimum and maximum for contains',
+      dialect: modern,
+      tuple: { contains: integer, minContains: 0, maxContains: 0 },
+      accepted: [[], ['x'], 'x'],
+      rejected: [[1]],
     },
     {
       name: 'a tuple with a typed unevaluated tail',
@@ -451,6 +482,17 @@ describe('tuples of a raw shape', () => {
       rejected: [[1], ['x', 1]],
     },
     {
+      name: 'Draft 7 contains without inactive count limits',
+      tuple: { type: 'array', contains: textItem, minContains: 0, maxContains: 0 },
+      accepted: [['x']],
+      rejected: [[], [1]],
+    },
+    {
+      name: 'a Draft 7 object with inactive dependentSchemas',
+      tuple: { type: 'object', dependentSchemas: { a: false } },
+      accepted: [{ a: true }],
+    },
+    {
       name: 'only active Draft 7 tuple keywords',
       tuple: { type: 'array', prefixItems: [integer], unevaluatedItems: false },
       accepted: [['x', 1]],
@@ -458,6 +500,7 @@ describe('tuples of a raw shape', () => {
     ...[
       { contains: integer },
       { allOf: [list] },
+      { allOf: [{ anyOf: [{ if: true, then: list }] }] },
       { anyOf: [list] },
       { oneOf: [list] },
       { if: true, then: list },
@@ -512,13 +555,19 @@ describe('tuples of a raw shape', () => {
   });
 
   it('keeps the authored keywords in the source of the property', () => {
-    const tuple = { type: 'array', items: [{ type: 'string' }], additionalItems: false } as const;
+    const tuple: JsonSchema = {
+      type: 'array',
+      items: [textItem],
+      additionalItems: false,
+      minContains: 0,
+      default: [],
+    };
     const { value } = jsonSchemaToZodShape({
       type: 'object',
-      properties: { value: { ...tuple, items: [...tuple.items], default: [] } },
+      properties: { value: tuple },
     });
 
-    expect(getJsonSchemaSource(value)).toEqual({ ...tuple, default: [] });
+    expect(getJsonSchemaSource(value)).toEqual(tuple);
   });
 
   it('exports a described tuple property with its new description', () => {

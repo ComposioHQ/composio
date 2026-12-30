@@ -5102,6 +5102,59 @@
         }
       ],
       "unsupportedProviders": ["python/typesafe", "typescript/typesafe"]
+    },
+    {
+      "id": "explicit-unevaluated-closure-survives-in-a-predicate",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "v": {
+            "type": "object",
+            "not": {
+              "$ref": "#/$defs/Exact"
+            },
+            "additionalProperties": true
+          }
+        },
+        "$defs": {
+          "Exact": {
+            "type": "object",
+            "properties": {
+              "x": {
+                "type": "number"
+              }
+            },
+            "required": ["x"],
+            "unevaluatedProperties": false
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "v": {
+              "x": 1
+            }
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "v": {
+              "x": 1,
+              "other": 1
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "v": {}
+          },
+          "accepted": true
+        }
+      ]
     }
   ]
 }
