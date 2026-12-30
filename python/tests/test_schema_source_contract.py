@@ -730,6 +730,14 @@ _TEXT = {"type": "string"}
         pytest.param({"anyOf": [_A, _TEXT]}, False, id="anyOf-object-or-string"),
         pytest.param({"anyOf": [_A, True]}, False, id="anyOf-object-or-anything"),
         pytest.param({"anyOf": [_A, _UNTYPED]}, False, id="anyOf-untyped-branch"),
+        pytest.param(
+            {"anyOf": [{**_A, "type": ["object"]}, _B]}, True, id="listed-type"
+        ),
+        pytest.param(
+            {"anyOf": [{**_A, "type": ["object", "null"]}, _B]},
+            False,
+            id="listed-types",
+        ),
         pytest.param({"allOf": [_A, _UNTYPED]}, True, id="allOf-one-object"),
         pytest.param({"allOf": [_UNTYPED]}, False, id="allOf-untyped"),
         pytest.param({"anyOf": [{"oneOf": [_A, _B]}, _A]}, True, id="nested-objects"),

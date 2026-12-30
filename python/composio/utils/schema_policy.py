@@ -408,7 +408,7 @@ def prepare_json_schema_object_policy(
                 continue
             object_answers[node_id] = (
                 node,
-                node.get("type") == "object"
+                node.get("type") in ("object", ["object"])
                 or any(
                     isinstance(branch, dict) and object_answers[id(branch)][1]
                     for branch in node.get("allOf", ())
