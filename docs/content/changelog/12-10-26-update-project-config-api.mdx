@@ -1,0 +1,19 @@
+---
+title: 'Update project configuration with the API'
+description: 'A new PATCH endpoint updates a project''s configuration without the dashboard.'
+date: '2026-12-10'
+---
+
+You can now update a project's configuration through the API instead of the dashboard. The new [Update project configuration](/reference/api-reference/projects/patchOrgOwnerProjectByNanoId) endpoint saves the changes and returns the project's configuration as saved.
+
+### What's new
+
+- **Endpoint.** `PATCH /api/v3.1/org/owner/project/{nano_id}`, where `nano_id` is the project's Nano ID.
+- **Authentication.** Send an organization API key in the `x-org-api-key` header. Only an org admin's key can update a project.
+- **Partial updates.** Send the fields you want to change under `config`. Omitted fields stay as they are, and the body must set at least one field.
+- **Settings you can update.** `display_name`, `logo_url`, `theme`, `enable_instant`, and `signed_url_file_expiry_in_seconds`.
+- **Clearing values.** Set `display_name`, `logo_url`, or `theme` to `null` to clear it.
+
+### Availability
+
+SDK support is not available yet. Call the endpoint directly. See the [API reference](/reference/api-reference/projects/patchOrgOwnerProjectByNanoId) for the full request and response schema.
