@@ -985,27 +985,28 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
         if (named && !statesRest && source.additionalProperties === undefined)
           output.additionalProperties = true;
       } else if (
-        !statesRest &&
         source.$ref === undefined &&
         source.additionalProperties === undefined &&
         group.names.size > 0 &&
         group.implicit
       ) {
         if (group.open || rest === true) {
-          if (named) output.additionalProperties = true;
+          if (named && !statesRest) output.additionalProperties = true;
         } else {
-          output.properties = {
-            ...Object.fromEntries([...group.names].map(name => [name, true])),
-            ...(isObject(output.properties) ? output.properties : {}),
-          };
-
-          if (group.patterns.size > 0)
-            output.patternProperties = {
-              ...Object.fromEntries([...group.patterns].map(pattern => [pattern, true])),
-              ...(isObject(output.patternProperties) ? output.patternProperties : {}),
+          if (!statesRest) {
+            output.properties = {
+              ...Object.fromEntries([...group.names].map(name => [name, true])),
+              ...(isObject(output.properties) ? output.properties : {}),
             };
 
-          output.additionalProperties = false;
+            if (group.patterns.size > 0)
+              output.patternProperties = {
+                ...Object.fromEntries([...group.patterns].map(pattern => [pattern, true])),
+                ...(isObject(output.patternProperties) ? output.patternProperties : {}),
+              };
+
+            output.additionalProperties = false;
+          }
 
           if (composed && source.type === undefined && requiresObject(source))
             output.type = 'object';
