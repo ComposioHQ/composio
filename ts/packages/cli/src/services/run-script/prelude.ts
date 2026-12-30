@@ -205,6 +205,45 @@ const z = (() => {
   }
   return namespace;
 })();
+const __composioUrl = {
+  URL,
+  URLSearchParams,
+  fileURLToPath: (url) => __composioFileUrl.fileURLToPath(url),
+  pathToFileURL: (path) => new URL(__composioFileUrl.pathToFileURL(path)),
+};
+const Bun = {
+  file: (path, options) => __composioBun.file(path, options),
+  write: async (destination, data, options) => {
+    const isBody = data !== null && typeof data === 'object' && typeof data.bytes === 'function' && !('__composioBlob' in data) && !('__composioFile' in data);
+    return __composioBun.write(destination, isBody ? await data.bytes() : data, options);
+  },
+  $: () => { throw new Error('Bun.$ is not available in composio run: scripts cannot start processes.'); },
+};
+const __composioImport = (module, name, specifier) => {
+  if (name in module) return module[name];
+  throw new SyntaxError(JSON.stringify(specifier) + ' has no export named ' + JSON.stringify(name) + '.');
+};
+const __composioModules = [];
+const __composioOnce = (load) => {
+  let loading;
+  return () => {
+    if (loading === undefined) loading = load();
+    return loading;
+  };
+};
+const __composioExports = (own, stars) => {
+  for (const star of stars) {
+    for (const name of Object.keys(star)) if (name !== 'default' && !(name in own)) own[name] = star[name];
+  }
+  return own;
+};
+const __composioLoader = (links) => async (specifier) => {
+  const name = String(specifier);
+  if (Object.hasOwn(links, name)) return __composioModules[links[name]]();
+  const provided = { zod: z, 'zod/v4': z, process, 'node:process': process, url: __composioUrl, 'node:url': __composioUrl, bun: Bun };
+  if (Object.hasOwn(provided, name)) return { ...provided[name], ...(provided[name] === z ? { z } : {}), default: provided[name] };
+  return import(name);
+};
 const __composioEnd = () => {
   if (__composioExiting) return;
   __composioRunExitListeners('beforeExit', process.exitCode === undefined ? 0 : process.exitCode);
@@ -214,7 +253,7 @@ const __composioEnd = () => {
 const zod = z;
 const globalThis = {
   console, process, setTimeout, setInterval, clearTimeout, clearInterval, setImmediate, clearImmediate,
-  queueMicrotask, JSON, Math, crypto, fetch, Blob, File, execute, search, proxy, experimental_subAgent, invokeAgent, z, zod,
+  queueMicrotask, JSON, Math, crypto, fetch, Blob, File, Bun, execute, search, proxy, experimental_subAgent, invokeAgent, z, zod,
 };
 `;
 

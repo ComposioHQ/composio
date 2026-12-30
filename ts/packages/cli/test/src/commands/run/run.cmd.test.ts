@@ -631,8 +631,9 @@ describe('extractInlineExecuteToolSlugs', () => {
 
 describe('prepareRunProgram', () => {
   it('[Given] JavaScript ending in an expression [Then] it returns it and keeps the source otherwise', () => {
-    expect(prepareRunProgram('const value = 1 + 1;\nvalue * 2;\n')).toEqual({
+    expect(prepareRunProgram('const value = 1 + 1;\nvalue * 2;\n')).toMatchObject({
       imports: '',
+      localImports: [],
       body: 'const value = 1 + 1;\nreturn (value * 2);\n',
       columnShifts: [{ line: 2, column: 0, delta: 'return ('.length }],
     });
@@ -719,11 +720,14 @@ describe('prepareRunProgram', () => {
     expect(prepared.columnShifts).toContainEqual({ line: 1, column: 0, delta: -'export '.length });
   });
 
-  it('[Given] a re-export from a module [Then] the module is kept as an import, unless it is virtual', () => {
-    const prepared = prepareRunProgram('export * from "./setup.js";\nexport { z } from "zod";\n1');
+  it('[Given] a re-export from a module [Then] the module is still loaded, unless it is virtual', () => {
+    const prepared = prepareRunProgram(
+      'export * from "node:fs";\nexport * from "./setup.js";\nexport { z } from "zod";\n1'
+    );
 
-    expect(prepared.imports).toBe('import "./setup.js";');
-    expect(prepared.body).toBe('\n\nreturn (1);');
+    expect(prepared.imports).toBe('import "node:fs";');
+    expect(prepared.localImports).toEqual(['./setup.js']);
+    expect(prepared.body).toBe('\n\n\nreturn (1);');
   });
 
   it('[Given] a hashbang [Then] it becomes a comment', () => {

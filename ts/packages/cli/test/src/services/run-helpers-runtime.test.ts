@@ -557,7 +557,13 @@ describe('run-helpers-runtime', () => {
 
     await expect(
       runScriptWithHelpers({
-        program: { imports: '', body: source, columnShifts: [] },
+        program: {
+          imports: '',
+          body: source,
+          localImports: [],
+          dynamicImports: [],
+          columnShifts: [],
+        },
         source,
         displayName: '[eval]',
         argv: [],

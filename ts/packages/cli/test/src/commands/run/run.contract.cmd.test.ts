@@ -404,6 +404,217 @@ describe.concurrent('composio run contract', () => {
     });
   });
 
+  describe('files and modules', () => {
+    /** A directory of files, run through its `main` script from that directory. */
+    const runProject = (files: Record<string, string>, main = 'main.mjs', ...args: string[]) => {
+      const directory = fs.mkdtempSync(path.join(home, 'project-'));
+
+      Object.entries(files).forEach(([name, source]) => {
+        fs.mkdirSync(path.dirname(path.join(directory, name)), { recursive: true });
+        fs.writeFileSync(path.join(directory, name), source, 'utf8');
+      });
+
+      return runCli(['run', '--file', main, '--', ...args], { cwd: directory }).then(result => ({
+        ...result,
+        directory: fs.realpathSync(directory),
+        read: (name: string) => fs.readFileSync(path.join(directory, name), 'utf8'),
+      }));
+    };
+
+    it('reads and writes files with node:fs and node:path', async () => {
+      const result = await runProject({
+        'main.mjs': `import fs, { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+          import { dirname, join } from 'node:path';
+          import { fileURLToPath } from 'node:url';
+          const out = join(dirname(fileURLToPath(import.meta.url)), 'out');
+          fs.mkdirSync(out, { recursive: true });
+          writeFileSync(join(out, 'copy.json'), JSON.stringify(JSON.parse(readFileSync('in.json', 'utf8'))));
+          fs.appendFileSync(join(out, 'copy.json'), '\\n');
+          console.log(existsSync('missing'), readdirSync('.').sort().join(','), fs.statSync('in.json').isFile());
+          console.log(readdirSync('.', { withFileTypes: true }).filter(e => e.isDirectory()).map(e => e.name).join());
+          console.log(readFileSync('in.json').toString('base64'), readFileSync(new URL('./in.json', import.meta.url), 'utf8'));`,
+        'in.json': '{ "a": 1 }',
+      });
+
+      expect(diagnostics(result)).toBe('');
+      expect(result.stdout).toBe(
+        'false in.json,main.mjs,out true\nout\neyAiYSI6IDEgfQ== { "a": 1 }\n'
+      );
+      expect(result.read('out/copy.json')).toBe('{"a":1}\n');
+    });
+
+    it('reads and writes files with fs/promises, require, and an error code', async () => {
+      const result = await runProject({
+        'main.mjs': `import { readFile, writeFile } from 'node:fs/promises';
+          const fs = require('fs');
+          await writeFile('a.txt', 'one');
+          await fs.promises.appendFile('a.txt', ' two');
+          console.log(await readFile('a.txt', 'utf8'));
+          try { fs.readFileSync('missing.txt') } catch (error) { console.log(error.code, error instanceof Error) }
+          await readFile('missing.txt').catch(error => console.log(error.code));`,
+      });
+
+      expect(diagnostics(result)).toBe('');
+      expect(result.stdout).toBe('one two\nENOENT true\nENOENT\n');
+    });
+
+    it('reads and writes files with Bun.file and Bun.write', async () => {
+      const result = await runProject(
+        {
+          'main.ts': `import { $, file } from "bun";
+          const input: { n: number } = await Bun.file("in.json").json();
+          const bytes = await file("in.json").arrayBuffer();
+          console.log(input.n, new Uint8Array(bytes).length, await Bun.file("missing").exists());
+          await Bun.write(\`\${import.meta.dir}/text.txt\`, "text");
+          await Bun.write("copy.json", Bun.file("in.json"));
+          await Bun.write("bytes.bin", new TextEncoder().encode("bytes"));
+          await Bun.write("blob.txt", new Blob(["blob ", Bun.file("text.txt")]));
+          await Bun.write("body.txt", await fetch("data:text/plain,body"));`,
+          'in.json': '{"n":5}',
+        },
+        'main.ts'
+      );
+
+      expect(diagnostics(result)).toBe('');
+      expect(result.stdout).toBe('5 7 false\n4\n');
+      expect(
+        ['text.txt', 'copy.json', 'bytes.bin', 'blob.txt', 'body.txt'].map(result.read)
+      ).toEqual(['text', '{"n":5}', 'bytes', 'blob text', 'body']);
+    });
+
+    it('imports local files, and runs each one once', async () => {
+      const result = await runProject(
+        {
+          'src/main.ts': `import greet, { count, type Name, increment } from '../lib/greet';
+          import { Name as Unused } from '../lib/greet';
+          import * as all from '../lib/all.mjs';
+          import config from './config.json';
+          const name: Name = config.name;
+          increment();
+          console.log(greet(name), count, Object.keys(all).sort().join(), all.join('a', 'b'));
+          const { answer } = await import('./lazy.mjs');
+          console.log(answer, import.meta.main);
+          await import('./absent.mjs').catch(error => console.log(error.message.slice(0, 29)));`,
+          'src/config.json': '{ "name": "octocat" }',
+          'src/lazy.mjs': 'console.log("lazy"); export const answer = 42;',
+          'lib/greet.ts': `export type Name = string;
+          export let count = 0;
+          export const increment = (): void => { count++; };
+          console.log("greet loaded", import.meta.main);
+          export default function greet(name: Name) { return "hello " + name; }`,
+          'lib/all.mjs': `export * from './greet.ts'; export { join } from 'node:path';
+          export const { x, y: [z] } = { x: 1, y: [2] };`,
+        },
+        'src/main.ts'
+      );
+
+      expect(diagnostics(result)).toBe('');
+      expect(result.stdout).toBe(
+        [
+          'greet loaded false',
+          'hello octocat 0 count,increment,join,x,z a/b',
+          'lazy',
+          '42 true',
+          'Cannot import "./absent.mjs":',
+          '',
+        ].join('\n')
+      );
+    });
+
+    it('gives import() of a built-in module the same exports as a static import', async () => {
+      const result = await runCli([
+        'run',
+        `const { z } = await import("zod");
+        const all = await import("zod");
+        const { join } = await import("node:path");
+        [z.string().parse("a"), all.z.number().parse(1), join("b", "c")].join()`,
+      ]);
+
+      expect(diagnostics(result)).toBe('');
+      expect(result.stdout).toBe('a,1,b/c\n');
+    });
+
+    it('imports local files into inline code from the current directory', async () => {
+      const { directory } = writeScript('lib.mjs', 'export const value = 7;');
+      const result = await runCli(['run', 'import { value } from "./lib.mjs"; value'], {
+        cwd: directory,
+      });
+
+      expect(result).toMatchObject({ code: 0, stdout: '7\n' });
+    });
+
+    it('reports an error in an imported file at its own line', async () => {
+      const result = await runProject({
+        'main.mjs': 'import { fail } from "./lib.ts";\n\nfail();',
+        'lib.ts':
+          'type Reason = string;\n\nexport function fail(reason: Reason = "no") {\n  throw new Error(reason);\n}',
+      });
+
+      expect(result.code).toBe(1);
+      expect(diagnostics(result)).toContain('4 |   throw new Error(reason);');
+      expect(diagnostics(result)).toContain(`at ${result.directory}/lib.ts:4:`);
+    });
+
+    it('reports an error in the script at its own line when it imports files', async () => {
+      const result = await runProject({
+        'main.mjs': 'import { a } from "./lib.mjs";\n\nnull.missing;',
+        'lib.mjs': 'export const a = 1;\n\n\n\n',
+      });
+
+      expect(diagnostics(result)).toMatch(/main\.mjs:3:\d+/);
+    });
+
+    it.each<{ problem: string; files: Record<string, string>; message: string }>([
+      {
+        problem: 'a missing file',
+        files: { 'main.mjs': 'console.log("ran"); import "./absent.mjs";' },
+        message: 'Cannot import "./absent.mjs": no such file in',
+      },
+      {
+        problem: 'a missing export',
+        files: {
+          'main.mjs': 'import { b } from "./lib.mjs"; console.log("ran", b);',
+          'lib.mjs': 'export const a = 1;',
+        },
+        message: '"./lib.mjs" has no export named "b"',
+      },
+      {
+        problem: 'files that import each other',
+        files: {
+          'main.mjs': 'import "./a.mjs"; console.log("ran");',
+          'a.mjs': 'import "./b.mjs";',
+          'b.mjs': 'import "./a.mjs";',
+        },
+        message: 'Circular import: ',
+      },
+      {
+        problem: 'a syntax error in an imported file',
+        files: { 'main.mjs': 'import "./a.mjs"; console.log("ran");', 'a.mjs': 'const = 1;' },
+        message: 'a.mjs: SyntaxError',
+      },
+      {
+        problem: 'a package imported by a local file',
+        files: { 'main.mjs': 'import "./a.mjs"; console.log("ran");', 'a.mjs': 'import "lodash";' },
+        message: 'Cannot import "lodash"',
+      },
+    ])('fails before the script runs for $problem', async ({ files, message }) => {
+      const result = await runProject(files);
+
+      expect(result).toMatchObject({ code: 1, stdout: '' });
+      expect(diagnostics(result)).toContain(message);
+    });
+
+    it('writes nothing after process.exit', async () => {
+      const result = await runProject({
+        'main.mjs': `import fs from 'node:fs';
+          try { process.exit(3) } catch {} finally { fs.writeFileSync('after.txt', 'x') }`,
+      });
+
+      expect(result.code).toBe(3);
+      expect(fs.readdirSync(result.directory)).toEqual(['main.mjs']);
+    });
+  });
+
   describe('injected helpers', () => {
     it('injects execute, search and proxy as functions', async () => {
       const result = await run('[typeof execute, typeof search, typeof proxy].join(",")');

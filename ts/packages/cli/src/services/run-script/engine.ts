@@ -3,7 +3,7 @@
  * own process.
  *
  * The VM reaches nothing by itself: no files, network, timers, or process. Everything a script
- * may use is a host function defined here, and the prelude (`prelude.ts`) builds the familiar
+ * may use is a host function defined here or in `host-modules.ts` (files and paths), and the prelude (`prelude.ts`) builds the familiar
  * globals (`setTimeout`, `process`, `execute`, `z`, …) on top of them. The script's own source
  * is prepared by `prepareRunProgram` (`src/commands/run-source-transforms.ts`).
  *
@@ -17,9 +17,12 @@ import * as path from 'node:path';
 import { formatWithOptions, parseEnv } from 'node:util';
 import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
+import { pathToFileURL } from 'node:url';
 import { Result } from 'effect';
 import { Host, Runtime, StreamingResponse } from 'psychoscript';
 import { SourceMapConsumer } from 'source-map-js';
+import { createHostModules, FILE_KEY } from './host-modules';
+import { IMPORT_META_NAME, LINKED_MODULES_NAME, LOAD_MODULE_NAME } from './program-names';
 import { createZodBridge } from './zod-bridge';
 import { RUN_SCRIPT_PRELUDE } from './prelude';
 import type { PreparedRunProgram } from 'src/commands/run-source-transforms';
@@ -55,8 +58,27 @@ export type RunScriptIo = {
   readonly stderrIsTTY: boolean;
 };
 
+/** The local file each specifier of a program names, as an index into `LinkedPrograms.modules`. */
+export type ModuleLinks = Readonly<Record<string, number>>;
+
+/** A local file the script imports, directly or through another one. */
+export type LocalModule = {
+  readonly program: PreparedRunProgram;
+  readonly source: string;
+  readonly file: string;
+  readonly links: ModuleLinks;
+};
+
+/** Everything the script imports from local files. */
+export type LinkedPrograms = {
+  /** The script's own imports. */
+  readonly links: ModuleLinks;
+  readonly modules: ReadonlyArray<LocalModule>;
+};
+
 export type RunScriptParams = {
   readonly program: PreparedRunProgram;
+  readonly linked?: LinkedPrograms;
   /** How errors name the script: its path, or `[eval]` for inline code. */
   readonly displayName: string;
   /** The script's original source, to quote the line an uncaught error points at. */
@@ -182,6 +204,8 @@ const bytesOfPart = (part: unknown): Uint8Array => {
 
   if (data) return fromBase64(data.base64);
 
+  if (isRecord(part) && typeof part[FILE_KEY] === 'string') return readFileSync(part[FILE_KEY]);
+
   if (part instanceof Uint8Array) return part;
 
   if (part instanceof ArrayBuffer) return new Uint8Array(part);
@@ -214,6 +238,10 @@ const reviveBlobs = (value: unknown): unknown => {
     return typeof data.name === 'string'
       ? new File([bytes], data.name, { type: data.type })
       : new Blob([bytes], { type: data.type });
+  }
+
+  if (isRecord(value) && typeof value[FILE_KEY] === 'string') {
+    return Bun.file(value[FILE_KEY], { type: String(value.type) });
   }
 
   if (Array.isArray(value)) return value.map(reviveBlobs);
@@ -349,25 +377,27 @@ const thrownError = (error: unknown): ThrownError | undefined =>
  */
 const scriptPosition = (
   location: { readonly line: number; readonly column: number },
-  firstLineOffset: number,
-  program: PreparedRunProgram,
-  sourceMap: SourceMapConsumer | undefined
+  { program, startLine, firstLineOffset }: ProgramSegment
 ): { readonly line: number; readonly column: number } | undefined => {
-  const inBody = location.column - 1 - (location.line === 1 ? firstLineOffset : 0);
+  const line = location.line - startLine + 1;
+  const inBody = location.column - 1 - (line === 1 ? firstLineOffset : 0);
 
-  if (inBody < 0) return undefined;
+  if (inBody < 0 || line > program.body.split('\n').length) return undefined;
 
-  const column = (program.columnShifts ?? [])
-    .filter(shift => shift.line === location.line)
+  const column = program.columnShifts
+    .filter(shift => shift.line === line)
     .sort((left, right) => left.column - right.column)
     .reduce(
       (at, shift) => (at >= shift.column + Math.max(shift.delta, 0) ? at - shift.delta : at),
       inBody
     );
 
-  if (!sourceMap) return { line: location.line, column };
+  if (!program.sourceMap) return { line, column };
 
-  const original = sourceMap.originalPositionFor({ line: location.line, column });
+  const original = new SourceMapConsumer(JSON.parse(program.sourceMap)).originalPositionFor({
+    line,
+    column,
+  });
 
   return original.line === null || original.line === undefined
     ? undefined
@@ -378,24 +408,16 @@ const scriptPosition = (
  * Prints an uncaught error the way Bun did: the source line with a caret, then `error: <message>`
  * and where it happened, all on stderr.
  */
-const describeFailure = (params: {
-  readonly error: ScriptError;
-  readonly source: string;
-  readonly displayName: string;
-  readonly firstLineOffset: number;
-  readonly program: PreparedRunProgram;
-  readonly sourceMap: SourceMapConsumer | undefined;
-}): string => {
-  const { error, source, displayName } = params;
+const describeFailure = (error: ScriptError, segments: ReadonlyArray<ProgramSegment>): string => {
   const message = error.message
     .replace(LOCATION_SUFFIX, '')
     .replace(/^Uncaught: /, '')
     .replace(/^Error: /, '');
-  const position = error.location
-    ? scriptPosition(error.location, params.firstLineOffset, params.program, params.sourceMap)
-    : undefined;
+  const { location } = error;
+  const segment = location && segments.findLast(({ startLine }) => startLine <= location.line);
+  const position = segment && scriptPosition(location, segment);
   const lines: Array<string> = [];
-  const sourceLine = position ? source.split('\n')[position.line - 1] : undefined;
+  const sourceLine = position ? segment?.source.split('\n')[position.line - 1] : undefined;
 
   if (position && sourceLine !== undefined) {
     lines.push(`${position.line} | ${sourceLine}`);
@@ -405,7 +427,7 @@ const describeFailure = (params: {
   lines.push(`error: ${message}`);
 
   if (position) {
-    lines.push(`    at ${displayName}:${position.line}:${position.column + 1}`);
+    lines.push(`    at ${segment?.displayName}:${position.line}:${position.column + 1}`);
   }
 
   if (/Cannot import /.test(message)) {
@@ -416,23 +438,120 @@ const describeFailure = (params: {
 };
 
 const IMPORT_HINT =
-  'hint: composio run scripts run in a confined JavaScript runtime with execute(), search(), proxy(), fetch() and z injected; they cannot import packages or Node.js modules. Use @composio/core from your own Node.js or Bun project for that.';
+  'hint: composio run scripts can import local ES modules (with import, not require()), zod, and the fs, path, os, url and process modules of Node.js; they cannot import packages or other modules. Use @composio/core from your own Node.js or Bun project for that.';
 
-const wrapRunProgram = (program: PreparedRunProgram) => {
-  const { body, imports, virtualImports } = program;
-  const parameter = virtualImports?.parameter ?? '';
-  const bindings = virtualImports
-    ? `const [${virtualImports.bindings.map(binding => binding.local).join(', ')}] = ${parameter}; `
-    : '';
-  // Read from the prelude before entering the script scope, where the script can shadow a shim.
-  const argument = virtualImports
-    ? `[${virtualImports.bindings.map(binding => binding.initializer).join(', ')}]`
-    : '';
-  const opener = `const __composioResult = await (async (${parameter}) => { ${bindings}`;
-  const head = `${imports}${imports ? ' ' : ''}${RUN_SCRIPT_PRELUDE} ${opener}`;
-  const code = `${head}${body}\n})(${argument}).catch(__composioReport); ${EPILOGUE}`;
+/** One file of the program: where its body starts, and what an error in it is reported against. */
+type ProgramSegment = {
+  readonly program: PreparedRunProgram;
+  readonly source: string;
+  readonly displayName: string;
+  /** The program line that holds the body's first line. */
+  readonly startLine: number;
+  /** What precedes the body on that line. */
+  readonly firstLineOffset: number;
+};
 
-  return { code, firstLineOffset: head.length };
+const importMetaSource = (file: string, main: boolean): string => {
+  const fields = {
+    url: pathToFileURL(file).href,
+    path: file,
+    filename: file,
+    dir: path.dirname(file),
+    dirname: path.dirname(file),
+    file: path.basename(file),
+    main,
+  };
+
+  return `{ ...${JSON.stringify(fields)}, env: process.env }`;
+};
+
+/**
+ * A file as an async function over its imports, and the expression that loads them. The imports are
+ * initialized outside the function, where the file cannot shadow what they read.
+ */
+const programFunction = (
+  program: PreparedRunProgram,
+  file: string,
+  links: ModuleLinks,
+  main: boolean
+) => {
+  const bindings = [
+    ...(program.virtualImports?.bindings ?? []),
+    ...(program.body.includes(IMPORT_META_NAME)
+      ? [{ local: IMPORT_META_NAME, initializer: importMetaSource(file, main) }]
+      : []),
+    ...(program.body.includes(LOAD_MODULE_NAME)
+      ? [
+          {
+            local: LOAD_MODULE_NAME,
+            initializer: `__composioLoader(${JSON.stringify(links)})`,
+          },
+        ]
+      : []),
+  ];
+  const parameter =
+    bindings.length > 0 ? (program.virtualImports?.parameter ?? '__composioVirtualImports') : '';
+  const locals = bindings.map(binding => binding.local).join(', ');
+  const linked = program.localImports.map(
+    specifier => `await __composioModules[${links[specifier]}]()`
+  );
+  const initializers = bindings.map(binding => binding.initializer).join(', ');
+
+  return {
+    opener: `async (${parameter}) => { ${parameter ? `const [${locals}] = ${parameter}; ` : ''}`,
+    imports: `async () => { const ${LINKED_MODULES_NAME} = [${linked.join(', ')}]; return [${initializers}]; }`,
+  };
+};
+
+/**
+ * The whole program: the script first, on the lines it has in its own file, then the local files it
+ * imports, then the call that starts it.
+ */
+const wrapRunProgram = ({
+  program,
+  source,
+  displayName,
+  cwd,
+  linked = { links: {}, modules: [] },
+}: RunScriptParams) => {
+  const segments: Array<ProgramSegment> = [];
+  const imports = [program, ...linked.modules.map(module => module.program)]
+    .flatMap(part => part.imports || [])
+    .join(' ');
+
+  let code = `${imports}${imports ? ' ' : ''}${RUN_SCRIPT_PRELUDE} `;
+
+  const append = (segment: Omit<ProgramSegment, 'startLine' | 'firstLineOffset'>) => {
+    const lines = code.split('\n');
+
+    segments.push({
+      ...segment,
+      startLine: lines.length,
+      firstLineOffset: lines.at(-1)?.length ?? 0,
+    });
+    code += segment.program.body;
+  };
+
+  const main = programFunction(program, path.resolve(cwd, displayName), linked.links, true);
+
+  code += `const __composioMain = ${main.opener}`;
+  append({ program, source, displayName });
+  code += '\n};';
+  linked.modules.forEach((module, index) => {
+    const { opener, imports: moduleImports } = programFunction(
+      module.program,
+      module.file,
+      module.links,
+      false
+    );
+
+    code += `\n__composioModules[${index}] = __composioOnce(async () => (${opener}`;
+    append({ program: module.program, source: module.source, displayName: module.file });
+    code += `\nreturn ${module.program.exports}; })(await (${moduleImports})()));`;
+  });
+  code += ` const __composioResult = await (async () => __composioMain(await (${main.imports})()))().catch(__composioReport); ${EPILOGUE}`;
+
+  return { code, segments };
 };
 
 /**
@@ -501,9 +620,18 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
     else io.stderr(chunk);
   };
 
+  const hostModules = createHostModules({
+    assertLive: () => {
+      if (!live()) throw Host.fail(EXIT_FAILURE_KIND, 'process.exit() was called.');
+    },
+    track,
+    revive: reviveBlobs,
+  });
   const runtime = Runtime.make({
     translate: { functions: 'drop', promises: 'await' },
+    modules: hostModules.modules,
     globals: () => ({
+      ...hostModules.globals,
       console: consoleGlobals(write, io),
       fetch: hostFetch(track),
       __composioProcess: {
@@ -646,20 +774,9 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
       ...valueGlobals(zod),
     }),
   });
-  const { code, firstLineOffset } = wrapRunProgram(params.program);
-  const sourceMap = params.program.sourceMap
-    ? new SourceMapConsumer(JSON.parse(params.program.sourceMap))
-    : undefined;
+  const { code, segments } = wrapRunProgram(params);
 
-  const describe = (error: ScriptError) =>
-    describeFailure({
-      error,
-      source: params.source,
-      displayName: params.displayName,
-      firstLineOffset,
-      program: params.program,
-      sourceMap,
-    });
+  const describe = (error: ScriptError) => describeFailure(error, segments);
 
   return execute(runtime, code, stop.signal)
     .then(

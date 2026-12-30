@@ -36,6 +36,9 @@ const loadRunHelpersRuntime = Effect.promise(() => import('../../services/run-he
 /** The source rewrites: TypeScript stripping, import hoisting, the trailing expression. */
 const loadSourceTransforms = Effect.promise(() => import('../run-source-transforms'));
 
+/** The linker of the local files a script imports. */
+const loadLocalModules = Effect.promise(() => import('./local-modules'));
+
 export const inferCliInvocationPrefix = (
   path: Path.Path,
   argv: ReadonlyArray<string> = process.argv
@@ -266,6 +269,8 @@ export const runScript = ({
     const script = yield* readRunScript({ path, file, args });
     const { prepareRunProgram } = yield* loadSourceTransforms;
     const program = prepareRunProgram(script.source, script.fileName);
+    const { linkLocalModules } = yield* loadLocalModules;
+    const linked = yield* linkLocalModules(program, path.dirname(path.resolve(script.fileName)));
     const { runScriptWithHelpers } = yield* loadRunHelpersRuntime;
     // The script runs in this process. Interrupting the run (a signal) aborts it and every helper
     // call it has in flight, waits for them to stop, and the runner exits 128 + the signal's
@@ -274,6 +279,7 @@ export const runScript = ({
       const abort = new AbortController();
       const run = runScriptWithHelpers({
         program,
+        linked,
         source: script.source,
         displayName: script.displayName,
         argv: script.argv,

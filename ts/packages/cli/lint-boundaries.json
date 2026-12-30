@@ -73,6 +73,33 @@
       "target": "import { readFileSync } from 'node:fs';"
     }
   ],
+  "src/services/run-script/host-modules.ts": [
+    {
+      "rule": "anti-slop/no-unknown-returns",
+      "reason": "each function has its own result",
+      "target": "const crossing = (value: unknown): unknown => {"
+    },
+    {
+      "rule": "anti-slop/no-unknown-returns",
+      "reason": "keeps whatever shape the script passed",
+      "target": "readonly revive: (value: unknown) => unknown;"
+    },
+    {
+      "rule": "no-restricted-imports",
+      "reason": "these are the functions a script calls, outside the Effect runtime",
+      "target": "import * as fs from 'node:fs';"
+    },
+    {
+      "rule": "no-restricted-imports",
+      "reason": "these are the functions a script calls, outside the Effect runtime",
+      "target": "import * as os from 'node:os';"
+    },
+    {
+      "rule": "no-restricted-imports",
+      "reason": "these are the functions a script calls, outside the Effect runtime",
+      "target": "import * as path from 'node:path';"
+    }
+  ],
   "src/services/run-script/zod-bridge.ts": [
     {
       "rule": "anti-slop/no-unknown-returns",

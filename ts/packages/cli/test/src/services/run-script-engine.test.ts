@@ -524,6 +524,26 @@ describe('runScriptProgram', () => {
       expect(await Promise.all(data.extra.map(blob => blob.text()))).toEqual(['hello world!']);
     });
 
+    it('[Given] a Bun.file() in execute() data [Then] the helper gets the file itself', async () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'run-script-file-'));
+
+      onTestFinished(() => fs.rmSync(directory, { recursive: true, force: true }));
+      fs.writeFileSync(path.join(directory, 'note.txt'), 'content');
+
+      const execute = vi.fn<RunScriptHelpers['execute']>(async (_slug, data) =>
+        z
+          .object({ attachment: z.instanceof(Blob) })
+          .parse(data)
+          .attachment.text()
+      );
+      const result = await runScript(
+        `await execute("SEND", { attachment: Bun.file(${JSON.stringify(path.join(directory, 'note.txt'))}) })`,
+        { helpers: { execute } }
+      );
+
+      expect(result).toMatchObject({ exitCode: 0, stdout: 'content\n' });
+    });
+
     it('[Given] the removed sub-agent helpers [Then] both reject with the removal message', async () => {
       const result = await runScript(
         'for (const helper of [experimental_subAgent, invokeAgent]) await helper("p").catch(error => console.log(error.message))'
@@ -642,23 +662,23 @@ describe('runScriptProgram', () => {
   });
 
   describe('confinement', () => {
-    it('[Given] an import of a Node.js module [Then] it fails before running, with a hint', async () => {
-      const result = await runScript('import { readFileSync } from "node:fs";\nconsole.log("ran")');
+    it('[Given] an import of another Node.js module [Then] it fails before running, with a hint', async () => {
+      const result = await runScript(
+        'import { spawn } from "node:child_process";\nconsole.log("ran")'
+      );
 
       expect(result).toMatchObject({ exitCode: 1, stdout: '' });
-      expect(result.stderr).toContain('Cannot import "node:fs"');
-      expect(result.stderr).toContain(
-        'hint: composio run scripts run in a confined JavaScript runtime'
-      );
+      expect(result.stderr).toContain('Cannot import "node:child_process"');
+      expect(result.stderr).toContain('hint: composio run scripts can import local ES modules');
     });
 
     it('[Given] a re-export from a module [Then] the module is loaded like an import, so it fails loudly', async () => {
-      const result = await runScript('export * from "./setup.js";\nconsole.log("ran")', {
+      const result = await runScript('export * from "lodash";\nconsole.log("ran")', {
         fileName: '/work/script.js',
       });
 
       expect(result).toMatchObject({ exitCode: 1, stdout: '' });
-      expect(result.stderr).toContain('Cannot import "./setup.js"');
+      expect(result.stderr).toContain('Cannot import "lodash"');
     });
 
     it('[Given] an import of a package [Then] it fails before running', async () => {
@@ -681,7 +701,12 @@ describe('runScriptProgram', () => {
         source: 'new Intl.NumberFormat("en")',
         message: "Unknown identifier 'Intl'",
       },
-      { feature: 'Bun APIs', source: 'Bun.file("x")', message: "Unknown identifier 'Bun'" },
+      {
+        feature: 'other Bun APIs',
+        source: 'Bun.spawn(["ls"])',
+        message: 'Bun.spawn is not a function',
+      },
+      { feature: 'Bun.$', source: 'await Bun.$`ls`', message: 'scripts cannot start processes' },
       {
         feature: 'new on a function',
         source: 'function F() {}\nnew F()',
