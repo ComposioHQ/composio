@@ -670,6 +670,23 @@ describe('Tools', () => {
       }
     );
 
+    it('should reject when the API keeps sending new cursors', async () => {
+      for (let page = 1; page <= 100; page++) {
+        mockClient.toolRouter.session.tools.mockResolvedValueOnce({
+          items: [],
+          next_cursor: `c-${page}`,
+        });
+      }
+
+      await expect(context.tools.getRawToolRouterSessionTools('session_123')).rejects.toMatchObject(
+        {
+          name: 'ComposioToolFetchError',
+          message: expect.stringContaining('more than 100 pages'),
+        }
+      );
+      expect(mockClient.toolRouter.session.tools).toHaveBeenCalledTimes(100);
+    });
+
     it('should pass unknown toolkit metadata to schema modifiers', async () => {
       const toolWithoutToolkit = {
         ...toolMocks.rawTool,

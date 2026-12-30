@@ -111,6 +111,24 @@ class TestToolExecution:
         requests = client.tool_router.session.tools.call_args_list
         assert [r.kwargs["cursor"] for r in requests] == [omit, *cursors[:-1]]
 
+    @pytest.mark.parametrize("is_async", [False, True], ids=["sync", "async"])
+    def test_get_raw_tool_router_meta_tools_stops_after_max_pages(self, is_async):
+        """Pagination stops with an error when the API keeps sending new cursors."""
+        pages = [Mock(items=[], next_cursor=f"c-{page}") for page in range(1, 101)]
+        client = mock_http_client()
+
+        with pytest.raises(ErrorFetchingResource, match="more than 100 pages"):
+            if is_async:
+                client.tool_router.session.tools = AsyncMock(side_effect=pages)
+                async_tools = AsyncTools(client=client, provider=Mock())
+                asyncio.run(async_tools.get_raw_tool_router_meta_tools("session_123"))
+            else:
+                client.tool_router.session.tools.side_effect = pages
+                tools = Tools(client=client, provider=Mock())
+                tools.get_raw_tool_router_meta_tools("session_123")
+
+        assert client.tool_router.session.tools.call_count == 100
+
     def test_tool_router_modifiers_handle_tool_without_toolkit(self):
         """Tool Router modifier fallbacks match TypeScript in each phase."""
         from composio.core.models._modifiers import (

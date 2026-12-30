@@ -72,6 +72,9 @@ from ._modifiers import (
 )
 
 TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT = 500
+# No real session comes close to this many pages; the cap stops a server that
+# keeps sending new cursors.
+TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES = 100
 
 
 def _normalize_tool(tool: PydanticBaseModel | Mapping[str, object]) -> Tool:
@@ -547,6 +550,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
         tools_list: t.List[Tool] = []
         cursor: t.Optional[str] = None
         seen_cursors: t.Set[str] = set()
+        pages = 0
 
         while True:
             tools_response = self._client.tool_router.session.tools(
@@ -555,6 +559,7 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
                 limit=TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT,
             )
             tools_list.extend(_normalize_tool(item) for item in tools_response.items)
+            pages += 1
 
             cursor = getattr(tools_response, "next_cursor", None)
             if not cursor:
@@ -562,6 +567,11 @@ class Tools(Resource, t.Generic[TTool, TToolCollection]):
             if cursor in seen_cursors:
                 raise ErrorFetchingResource(
                     "Could not list session tools: the API repeated a pagination cursor"
+                )
+            if pages >= TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES:
+                raise ErrorFetchingResource(
+                    "Could not list session tools: the API returned more than "
+                    f"{TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES} pages"
                 )
             seen_cursors.add(cursor)
 
