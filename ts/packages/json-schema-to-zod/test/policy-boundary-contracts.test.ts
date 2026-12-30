@@ -211,6 +211,27 @@ describe('composed resource and closure normalization', () => {
     expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
     expect(createJsonSchemaValidator(source)('valid')).toHaveProperty('valid', true);
   });
+  const objectA = { type: 'object', properties: { a: { type: 'string' } } } satisfies JsonSchema;
+  const objectB = { type: 'object', properties: { b: { type: 'number' } } } satisfies JsonSchema;
+  const ref = { $ref: '#/definitions/A' };
+
+  it.each<[string, JsonSchema]>([
+    ['branch', { anyOf: [{ ...objectA, nullable: true }, objectB] }],
+    ['$ref target', { anyOf: [ref, objectB], definitions: { A: { ...objectA, nullable: true } } }],
+  ])('preserves null in a closed union with a nullable %s', (_, source) => {
+    expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
+    expect(createJsonSchemaValidator(source)(null).valid).toBe(true);
+  });
+  it('ignores a nullable sibling of a Draft 7 $ref when inferring the union type', () => {
+    const source = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      anyOf: [{ ...ref, nullable: true }, objectB],
+      definitions: { A: objectA },
+    };
+
+    expect(prepareJsonSchemaObjectPolicy(source)).toHaveProperty('type', 'object');
+    expect(createJsonSchemaValidator(source)(null).valid).toBe(false);
+  });
   it('copies schema arrays and literal arrays when specializing a reference', () => {
     const source = {
       allOf: [{ $ref: '#/$defs/T' }],

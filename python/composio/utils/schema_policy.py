@@ -371,10 +371,11 @@ def prepare_json_schema_object_policy(
             node_id = id(node)
             if node_id in object_answers:
                 continue
-            if node.get("nullable") is True:
+            reference = node.get("$ref")
+            ignore_siblings = isinstance(reference, str) and not root_conjoins
+            if not ignore_siblings and node.get("nullable") is True:
                 object_answers[node_id] = (node, False)
                 continue
-            reference = node.get("$ref")
             ref_target = (
                 resolve(reference, node) if isinstance(reference, str) else None
             )
@@ -385,7 +386,7 @@ def prepare_json_schema_object_policy(
                     and id(ref_target) not in object_answers
                 ):
                     stack.append((ref_target, False))
-                if not (isinstance(reference, str) and not root_conjoins):
+                if not ignore_siblings:
                     for keyword in ("allOf", "anyOf", "oneOf"):
                         for branch in node.get(keyword, ()):
                             if (
@@ -397,7 +398,7 @@ def prepare_json_schema_object_policy(
             if isinstance(ref_target, dict) and object_answers[id(ref_target)][1]:
                 object_answers[node_id] = (node, True)
                 continue
-            if isinstance(reference, str) and not root_conjoins:
+            if ignore_siblings:
                 object_answers[node_id] = (node, False)
                 continue
             object_answers[node_id] = (

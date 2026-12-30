@@ -583,17 +583,18 @@ const requiresObject = (
   resolver: JsonSchemaReferenceResolver,
   ignoreRefSiblings: boolean
 ): boolean => {
-  if (source.nullable === true) return false;
+  const ignoreSiblings = ignoreRefSiblings && typeof source.$ref === 'string';
 
-  if (source.type === 'object' && !(ignoreRefSiblings && typeof source.$ref === 'string'))
-    return true;
+  if (!ignoreSiblings && source.nullable === true) return false;
+
+  if (!ignoreSiblings && source.type === 'object') return true;
 
   if (typeof source.$ref === 'string') {
     const target = resolver.resolve(source, source.$ref);
 
     if (isObject(target) && requiresObject(target, resolver, ignoreRefSiblings)) return true;
 
-    if (ignoreRefSiblings) return false;
+    if (ignoreSiblings) return false;
   }
 
   if (
