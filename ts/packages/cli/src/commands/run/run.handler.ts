@@ -116,6 +116,7 @@ export const readRunScript = ({
             })
         )
       );
+
       return {
         source,
         fileName: filePath,
@@ -125,9 +126,11 @@ export const readRunScript = ({
     }
 
     const [inlineCode, ...scriptArgs] = args;
+
     if (!inlineCode) {
       return yield* Effect.fail(missingRunSource());
     }
+
     return {
       source: inlineCode,
       fileName: 'composio-run.ts',
@@ -282,6 +285,7 @@ export const runScript = ({
       })
     );
     // The process ends the way the script did: with the code it exited with.
+
     if (outcome.exitCode !== 0) {
       return yield* new ChildProcessExited({ code: outcome.exitCode });
     }

@@ -51,12 +51,13 @@ const runCli = (
   options: { readonly cwd?: string; readonly env?: Record<string, string> } = {}
 ): Promise<RunResult> =>
   new Promise((resolve, reject) => {
-    const [command, ...prefix] = CLI_COMMAND;
-    const child = spawn(command!, [...prefix, ...args], {
+    const [command = 'composio', ...prefix] = CLI_COMMAND;
+    const child = spawn(command, [...prefix, ...args], {
       cwd: options.cwd ?? home,
       env: isolatedEnv(options.env ?? {}),
       stdio: ['ignore', 'pipe', 'pipe'],
     });
+
     let stdout = '';
     let stderr = '';
     child.stdout.setEncoding('utf8').on('data', chunk => (stdout += chunk));
@@ -78,6 +79,7 @@ const diagnostics = (result: RunResult) =>
 const writeScript = (name: string, source: string) => {
   const directory = fs.mkdtempSync(path.join(home, 'script-'));
   const scriptPath = path.join(directory, name);
+
   fs.writeFileSync(scriptPath, source, 'utf8');
   return { directory, scriptPath };
 };
@@ -88,6 +90,7 @@ describe.concurrent('composio run contract', () => {
   describe('output', () => {
     it('writes console.log to stdout and exits 0', async () => {
       const result = await run('console.log("hi")');
+
       expect(result).toMatchObject({ code: 0, stdout: 'hi\n' });
     });
 
@@ -95,6 +98,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'console.error("to-stderr"); console.warn("warned"); console.log("to-stdout")'
       );
+
       expect(result.code).toBe(0);
       expect(result.stdout).toBe('to-stdout\n');
       expect(result.stderr).toContain('to-stderr');
@@ -103,11 +107,13 @@ describe.concurrent('composio run contract', () => {
 
     it('formats several console.log arguments on one line, space-separated', async () => {
       const result = await run('console.log("a", 1, true, null)');
+
       expect(result.stdout).toBe('a 1 true null\n');
     });
 
     it('formats objects readably', async () => {
       const result = await run('console.log({ login: "octocat", repos: [1, 2] })');
+
       expect(result.stdout).toContain('login');
       expect(result.stdout).toContain('octocat');
       expect(result.stdout).not.toContain('[object Object]');
@@ -123,12 +129,14 @@ describe.concurrent('composio run contract', () => {
 
     it('prints nothing for a trailing expression that is undefined', async () => {
       const result = await run('const value = undefined; value');
+
       expect(result).toMatchObject({ code: 0, stdout: '' });
     });
 
     it('flushes every line of a large output before exiting', async () => {
       const result = await run('for (let i = 0; i < 20000; i++) console.log(i)');
       const lines = result.stdout.trimEnd().split('\n');
+
       expect(result.code).toBe(0);
       expect(lines).toHaveLength(20000);
       expect(lines.at(-1)).toBe('19999');
@@ -136,6 +144,7 @@ describe.concurrent('composio run contract', () => {
 
     it('announces the run log on stderr', async () => {
       const result = await run('1');
+
       expect(result.stderr).toMatch(/^RUN_LOG_FILE=.*run\.log$/m);
     });
   });
@@ -143,11 +152,13 @@ describe.concurrent('composio run contract', () => {
   describe('exit status', () => {
     it('exits with the code given to process.exit', async () => {
       const result = await run('console.log("before"); process.exit(7); console.log("after")');
+
       expect(result).toMatchObject({ code: 7, stdout: 'before\n' });
     });
 
     it('exits through a surrounding try/catch', async () => {
       const result = await run('try { process.exit(3) } catch { console.log("caught") }');
+
       expect(result).toMatchObject({ code: 3, stdout: '' });
     });
 
@@ -157,11 +168,13 @@ describe.concurrent('composio run contract', () => {
 
     it('exits with process.exitCode once the script ends', async () => {
       const result = await run('process.exitCode = 4; console.log("still runs")');
+
       expect(result).toMatchObject({ code: 4, stdout: 'still runs\n' });
     });
 
     it('exits 1 and reports an uncaught error on stderr', async () => {
       const result = await run('throw new Error("boom")');
+
       expect(result.code).toBe(1);
       expect(result.stdout).toBe('');
       expect(diagnostics(result)).toContain('boom');
@@ -169,18 +182,21 @@ describe.concurrent('composio run contract', () => {
 
     it('exits 1 for an error thrown after an await', async () => {
       const result = await run('await Promise.resolve(); throw new TypeError("late boom")');
+
       expect(result.code).toBe(1);
       expect(diagnostics(result)).toContain('late boom');
     });
 
     it('exits 1 and reports an unhandled rejection', async () => {
       const result = await run('Promise.reject(new Error("unhandled")); console.log("after")');
+
       expect(result.code).toBe(1);
       expect(diagnostics(result)).toContain('unhandled');
     });
 
     it('exits 1 for a syntax error and runs nothing', async () => {
       const result = await run('console.log("ran"); const = ;');
+
       expect(result.code).toBe(1);
       expect(result.stdout).toBe('');
       expect(diagnostics(result)).not.toBe('');
@@ -188,6 +204,7 @@ describe.concurrent('composio run contract', () => {
 
     it('exits 1 with a usage message when no code or file is given', async () => {
       const result = await runCli(['run']);
+
       expect(result.code).toBe(1);
       expect(result.stdout).toBe('');
       expect(result.stderr).toContain('Provide inline code or use --file to run a script file.');
@@ -195,6 +212,7 @@ describe.concurrent('composio run contract', () => {
 
     it('exits non-zero when --file names a missing file', async () => {
       const result = await runCli(['run', '--file', path.join(home, 'missing.ts')]);
+
       expect(result.code).not.toBe(0);
       expect(result.stdout).toBe('');
     });
@@ -211,6 +229,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'const [a, b] = await Promise.all([Promise.resolve(1), Promise.resolve(2)]); a + b'
       );
+
       expect(result.stdout).toBe('3\n');
     });
 
@@ -218,6 +237,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'class A { constructor(x) { this.x = x } get double() { return this.x * 2 } }; function* g() { yield 1; yield 2 }; const { x, ...rest } = { x: new A(2).double, y: 1 }; [x, rest.y, ...g()].join(",")'
       );
+
       expect(result.stdout).toBe('4,1,1,2\n');
     });
 
@@ -225,6 +245,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'await new Promise(resolve => setTimeout(resolve, 10)); console.log("slept")'
       );
+
       expect(result.stdout).toBe('slept\n');
     });
 
@@ -232,6 +253,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'setTimeout(() => console.log("timer fired"), 20); console.log("script ended")'
       );
+
       expect(result).toMatchObject({ code: 0, stdout: 'script ended\ntimer fired\n' });
     });
 
@@ -239,6 +261,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'const id = setTimeout(() => console.log("never"), 10); clearTimeout(id)'
       );
+
       expect(result).toMatchObject({ code: 0, stdout: '' });
     });
 
@@ -246,6 +269,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'let n = 0; const id = setInterval(() => { n++; console.log(n); if (n === 3) clearInterval(id) }, 5)'
       );
+
       expect(result).toMatchObject({ code: 0, stdout: '1\n2\n3\n' });
     });
   });
@@ -258,6 +282,7 @@ describe.concurrent('composio run contract', () => {
         '--repo',
         'acme/app'
       );
+
       expect(JSON.parse(result.stdout)).toEqual(['--repo', 'acme/app']);
     });
 
@@ -267,6 +292,7 @@ describe.concurrent('composio run contract', () => {
         'console.log(JSON.stringify(process.argv.slice(2)))\n'
       );
       const result = await runCli(['run', '--file', scriptPath, '--', '--repo', 'acme/app']);
+
       expect(JSON.parse(result.stdout)).toEqual(['--repo', 'acme/app']);
     });
 
@@ -274,6 +300,7 @@ describe.concurrent('composio run contract', () => {
       const result = await runCli(['run', 'console.log(process.env.RUN_CONTRACT_VALUE)'], {
         env: { RUN_CONTRACT_VALUE: 'from-env' },
       });
+
       expect(result.stdout).toBe('from-env\n');
     });
   });
@@ -285,17 +312,20 @@ describe.concurrent('composio run contract', () => {
         'type Pair = { readonly a: number; readonly b: number };\nconst pair: Pair = { a: 1, b: 2 };\npair.a + pair.b;\n'
       );
       const result = await runCli(['run', '--file', scriptPath]);
+
       expect(result).toMatchObject({ code: 0, stdout: '3\n' });
     });
 
     it('resolves a relative path against the working directory', async () => {
       const { directory } = writeScript('relative.js', 'console.log("relative ok")\n');
       const result = await runCli(['run', '--file', './relative.js'], { cwd: directory });
+
       expect(result.stdout).toBe('relative ok\n');
     });
 
     it('leaves no files next to the script', async () => {
       const { directory, scriptPath } = writeScript('clean.ts', 'console.log(1)\n');
+
       await runCli(['run', '--file', scriptPath]);
       expect(fs.readdirSync(directory)).toEqual(['clean.ts']);
     });
@@ -306,6 +336,7 @@ describe.concurrent('composio run contract', () => {
         'const a = 1;\nconst b = 2;\nthrow new Error("line three");\n'
       );
       const result = await runCli(['run', '--file', scriptPath]);
+
       expect(result.code).toBe(1);
       expect(diagnostics(result)).toContain('line three');
       expect(diagnostics(result)).toContain('throw new Error("line three")');
@@ -315,6 +346,7 @@ describe.concurrent('composio run contract', () => {
   describe('injected helpers', () => {
     it('injects execute, search and proxy as functions', async () => {
       const result = await run('[typeof execute, typeof search, typeof proxy].join(",")');
+
       expect(result.stdout).toBe('function,function,function\n');
     });
 
@@ -322,6 +354,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'const User = z.object({ login: z.string(), id: z.number().optional() }); JSON.stringify([User.parse({ login: "octocat" }), User.safeParse({ login: 1 }).success])'
       );
+
       expect(result.stdout).toBe('[{"login":"octocat"},false]\n');
     });
 
@@ -338,11 +371,13 @@ describe.concurrent('composio run contract', () => {
         '--',
         'arg'
       );
+
       expect(result).toMatchObject({ code: 0, stdout: 'ok arg local process local binding\n' });
     });
 
     it('keeps imported aliases readonly', async () => {
       const result = await run('import schema from "zod"; schema = undefined; console.log("ran")');
+
       expect(result).toMatchObject({ code: 1, stdout: '' });
       expect(diagnostics(result)).toMatch(/const|read.?only/i);
     });
@@ -360,6 +395,7 @@ describe.concurrent('composio run contract', () => {
         const invalid = User.safeParse({ profile: { id: 42, name: "x", score: "high" } });
         JSON.stringify({ valid, issues: invalid.error.issues });
       `);
+
       expect(result.code).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({
         valid: { profile: { id: 42, name: 'octocat', active: true, score: 3 } },
@@ -386,6 +422,7 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'try { z.string().parse(1) } catch (error) { console.log(error.message.includes("expected")) }'
       );
+
       expect(result.stdout).toBe('true\n');
     });
 
@@ -393,16 +430,19 @@ describe.concurrent('composio run contract', () => {
       const result = await run(
         'await experimental_subAgent().catch(error => console.log(error.message))'
       );
+
       expect(result.stdout).toContain('experimental_subAgent() was removed');
     });
 
     it('fails proxy() without a login, with a message the script can catch', async () => {
       const result = await run('await proxy("github").catch(error => console.log(error.message))');
+
       expect(result.stdout).toContain('proxy() requires an authenticated Composio user session.');
     });
 
     it('rejects proxy() with an empty toolkit', async () => {
       const result = await run('await proxy("  ").catch(error => console.log(error.message))');
+
       expect(result.stdout).toContain('proxy() requires a non-empty toolkit string.');
     });
   });

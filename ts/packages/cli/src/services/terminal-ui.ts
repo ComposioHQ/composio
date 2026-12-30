@@ -523,6 +523,7 @@ export type ScriptOutputStreams = {
 export const scriptOutputStreams = (): ScriptOutputStreams => {
   let stdoutClosed = false;
   const stdout = process.stdout;
+
   stdout.on('error', error => {
     if (isBrokenPipe(error)) stdoutClosed = true;
   });

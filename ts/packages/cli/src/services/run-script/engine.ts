@@ -19,7 +19,7 @@ import process from 'node:process';
 import { Result } from 'effect';
 import { Host, Runtime, StreamingResponse } from 'psychoscript';
 import { SourceMapConsumer } from 'source-map-js';
-import { makeZodBridge } from './zod-bridge';
+import { createZodBridge } from './zod-bridge';
 import { RUN_SCRIPT_PRELUDE } from './prelude';
 import type { PreparedRunProgram } from 'src/commands/run-source-transforms';
 
@@ -36,7 +36,9 @@ export type RunScriptHelpers = {
     data: unknown,
     options: unknown,
     signal: AbortSignal
+    // eslint-disable-next-line anti-slop/no-unknown-returns -- tool results have no static shape
   ) => Promise<unknown>;
+  // eslint-disable-next-line anti-slop/no-unknown-returns -- search results are the API's response
   readonly search: (query: string, options: unknown, signal: AbortSignal) => Promise<unknown>;
   readonly proxy: (
     toolkit: string,
@@ -84,23 +86,23 @@ const formatConsoleArgs = (args: ReadonlyArray<unknown>, colors: boolean): strin
 /** An error from host code, as data the prelude turns back into an `Error`. */
 const errorData = (error: unknown) => {
   if (error instanceof Error) {
-    const props: Record<string, unknown> = {};
-    for (const key of Object.keys(error)) {
-      const value: unknown = Reflect.get(error, key);
-      if (typeof value !== 'function') props[key] = value;
-    }
+    const props = Object.fromEntries(
+      Object.entries(error).filter(([, value]) => typeof value !== 'function')
+    );
+
     return { name: error.name, message: error.message, props };
   }
+
   return { name: 'Error', message: String(error), props: {} };
 };
 
-const settle = (run: () => Promise<unknown>) =>
+const settle = <A>(run: () => Promise<A>) =>
   run().then(
     value => ({ ok: true as const, value }),
     (error: unknown) => ({ ok: false as const, error: errorData(error) })
   );
 
-const settleSync = (run: () => unknown) =>
+const settleSync = <A>(run: () => A) =>
   Result.match(Result.try(run), {
     onSuccess: value => ({ ok: true as const, value }),
     onFailure: error => ({ ok: false as const, error: errorData(error) }),
@@ -120,7 +122,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const blobData = (value: unknown): BlobData | undefined => {
   if (!isRecord(value)) return undefined;
+
   const data = value[BLOB_KEY];
+
   if (
     !isRecord(data) ||
     typeof data.base64 !== 'string' ||
@@ -129,17 +133,17 @@ const blobData = (value: unknown): BlobData | undefined => {
   ) {
     return undefined;
   }
-  return {
-    base64: data.base64,
-    type: data.type,
-    size: data.size,
-    ...(typeof data.name === 'string' ? { name: data.name } : {}),
-  };
+
+  const blob = { base64: data.base64, type: data.type, size: data.size };
+
+  return typeof data.name === 'string' ? { ...blob, name: data.name } : blob;
 };
 
 const toBase64 = (bytes: Uint8Array): string => {
   let binary = '';
+
   for (const byte of bytes) binary += String.fromCharCode(byte);
+
   return btoa(binary);
 };
 
@@ -148,15 +152,20 @@ const fromBase64 = (text: string): Uint8Array<ArrayBuffer> =>
 
 const bytesOfPart = (part: unknown): Uint8Array => {
   const data = blobData(part);
+
   if (data) return fromBase64(data.base64);
+
   if (part instanceof Uint8Array) return part;
+
   if (part instanceof ArrayBuffer) return new Uint8Array(part);
+
   return new TextEncoder().encode(String(part));
 };
 
 const makeBlobData = (parts: unknown, type: string): BlobData => {
   const chunks = (Array.isArray(parts) ? parts : [parts]).map(bytesOfPart);
   const bytes = new Uint8Array(chunks.reduce((size, chunk) => size + chunk.length, 0));
+
   chunks.reduce((offset, chunk) => {
     bytes.set(chunk, offset);
     return offset + chunk.length;
@@ -168,20 +177,26 @@ const makeBlobData = (parts: unknown, type: string): BlobData => {
  * A script's `File` and `Blob` cross the VM boundary as data; the helpers expect the host's own,
  * so each one becomes a real `File` or `Blob` again before `execute()` stages it for upload.
  */
+// eslint-disable-next-line anti-slop/no-unknown-returns -- keeps whatever shape the script passed
 const reviveBlobs = (value: unknown): unknown => {
   const data = blobData(value);
+
   if (data) {
     const bytes = fromBase64(data.base64);
+
     return typeof data.name === 'string'
       ? new File([bytes], data.name, { type: data.type })
       : new Blob([bytes], { type: data.type });
   }
+
   if (Array.isArray(value)) return value.map(reviveBlobs);
+
   if (isRecord(value) && Object.getPrototypeOf(value) === Object.prototype) {
     return Object.fromEntries(
       Object.entries(value).map(([key, entry]) => [key, reviveBlobs(entry)])
     );
   }
+
   return value;
 };
 
@@ -189,13 +204,16 @@ const reviveBlobs = (value: unknown): unknown => {
 const reviveRequestInit = (init: Record<string, unknown>): Record<string, unknown> =>
   'body' in init ? { ...init, body: reviveBlobs(init.body) } : init;
 
+/** A script's request init as the host's `fetch` takes it. */
+const requestInit = (init: unknown): RequestInit => (isRecord(init) ? reviveRequestInit(init) : {});
+
 /** The script's `fetch`: the host's, with the body made real and the host call's signal. */
 const hostFetch = (track: <A>(promise: Promise<A>) => Promise<A>) =>
   Host.fn(
     ([input, init], call) =>
       track(
         fetch(String(input), {
-          ...(isRecord(init) ? (reviveRequestInit(init) as RequestInit) : {}),
+          ...requestInit(init),
           signal: call.signal,
         }).then(response => new StreamingResponse(response))
       ),
@@ -213,6 +231,7 @@ const EXIT_FAILURE_KIND = 'ProcessExit';
 
 /** A field of a value the script threw, as text: `String()` of what is there. */
 const fieldText = (value: unknown): string =>
+  // SAFETY: the assertion only selects String()'s signature, which accepts any value.
   value === undefined || value === null ? '' : String(value as string);
 
 const LOCATION_SUFFIX = / \(line (\d+), col (\d+)\)$/;
@@ -234,7 +253,9 @@ const scriptPosition = (
   sourceMap: SourceMapConsumer | undefined
 ): { readonly line: number; readonly column: number } | undefined => {
   const inBody = location.column - 1 - (location.line === 1 ? firstLineOffset : 0);
+
   if (inBody < 0) return undefined;
+
   const column = (program.columnShifts ?? [])
     .filter(shift => shift.line === location.line)
     .sort((left, right) => left.column - right.column)
@@ -242,8 +263,11 @@ const scriptPosition = (
       (at, shift) => (at >= shift.column + Math.max(shift.delta, 0) ? at - shift.delta : at),
       inBody
     );
+
   if (!sourceMap) return { line: location.line, column };
+
   const original = sourceMap.originalPositionFor({ line: location.line, column });
+
   return original.line === null || original.line === undefined
     ? undefined
     : { line: original.line, column: original.column ?? 0 };
@@ -271,17 +295,22 @@ const describeFailure = (params: {
     : undefined;
   const lines: Array<string> = [];
   const sourceLine = position ? source.split('\n')[position.line - 1] : undefined;
+
   if (position && sourceLine !== undefined) {
     lines.push(`${position.line} | ${sourceLine}`);
     lines.push(`${' '.repeat(String(position.line).length + 3 + position.column)}^`);
   }
+
   lines.push(`error: ${message}`);
+
   if (position) {
     lines.push(`    at ${displayName}:${position.line}:${position.column + 1}`);
   }
+
   if (/Cannot import /.test(message)) {
     lines.push(IMPORT_HINT);
   }
+
   return `${lines.join('\n')}\n`;
 };
 
@@ -301,6 +330,7 @@ const wrapRunProgram = (program: PreparedRunProgram) => {
   const opener = `const __composioResult = await (async (${parameter}) => { ${bindings}`;
   const head = `${imports}${imports ? ' ' : ''}${RUN_SCRIPT_PRELUDE} ${opener}`;
   const code = `${head}${body}\n})(${argument}).catch(__composioReport); ${EPILOGUE}`;
+
   return { code, firstLineOffset: head.length };
 };
 
@@ -313,8 +343,11 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
   const { io } = params;
   const { helpers } = params;
   const stop = new AbortController();
+
   const onAbort = () => stop.abort(params.signal?.reason);
+
   params.signal?.addEventListener('abort', onAbort, { once: true });
+
   // A run whose caller already gave up never starts.
   if (params.signal?.aborted) onAbort();
 
@@ -324,16 +357,19 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
   // The script's uncaught error, as it reported it: the VM's own report carries no location.
   let uncaught:
     { readonly name: string; readonly message: string; readonly stack: string } | undefined;
+
   const live = () => exitRequested === undefined;
 
   // Host calls the script has not seen settle yet. The run waits for them before it ends, as a
   // process waits for its event loop, so an un-awaited `execute()` or timer still completes.
   let pending = 0;
   const idleWaiters: Array<() => void> = [];
+
   const track = <A>(promise: Promise<A>): Promise<A> => {
     pending++;
     return promise.finally(() => {
       pending--;
+
       if (pending === 0) {
         // A macrotask later, so the script's callbacks for the last call run first.
         setImmediate(() => {
@@ -353,13 +389,15 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
   const proxyFetches: Array<
     (input: unknown, init: unknown, signal: AbortSignal) => Promise<Response>
   > = [];
-  const zod = makeZodBridge();
+  const zod = createZodBridge();
 
   const write = (stream: 'stdout' | 'stderr', chunk: string) => {
     if (!live()) return;
+
     if (stream === 'stdout') io.stdout(chunk);
     else io.stderr(chunk);
   };
+
   const consoleMethod = (stream: 'stdout' | 'stderr') =>
     Host.fn(args => {
       write(stream, formatConsoleArgs(args, stream === 'stdout' ? io.stdoutIsTTY : io.stderrIsTTY));
@@ -426,6 +464,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
                 resolve(false);
                 return;
               }
+
               const timer = setTimeout(
                 () => {
                   sleeps.delete(Number(id));
@@ -433,6 +472,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
                 },
                 Math.max(0, Number(ms) || 0)
               );
+
               sleeps.set(Number(id), { timer, resolve });
             })
           ),
@@ -440,6 +480,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
       ),
       __composioCancelSleep: Host.fn(([id]) => {
         const sleep = sleeps.get(Number(id));
+
         if (sleep) {
           clearTimeout(sleep.timer);
           sleeps.delete(Number(id));
@@ -460,7 +501,9 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
           track(
             settle(async () => {
               const [first, second, third] = Array.isArray(args) ? args : [];
+
               if (!live()) return new Promise(() => {});
+
               switch (name) {
                 case 'execute':
                   return helpers.execute(String(first), reviveBlobs(second), third, call.signal);
@@ -468,8 +511,11 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
                   return helpers.search(String(first), second, call.signal);
                 case 'proxy': {
                   const proxyFetch = await helpers.proxy(String(first), second);
+
                   proxyFetches.push(proxyFetch);
-                  const toolkit: unknown = Reflect.get(proxyFetch, 'toolkit');
+
+                  const toolkit = 'toolkit' in proxyFetch ? proxyFetch.toolkit : undefined;
+
                   return {
                     handle: proxyFetches.length - 1,
                     toolkit: typeof toolkit === 'string' ? toolkit : String(first).trim(),
@@ -487,7 +533,9 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
           track(
             settle(async () => {
               const proxyFetch = proxyFetches[Number(handle)];
+
               if (!proxyFetch) throw new Error('This proxy() fetch function is no longer valid.');
+
               return new StreamingResponse(
                 await proxyFetch(
                   input,
@@ -502,12 +550,11 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
       ...valueGlobals(zod),
     }),
   });
-
   const { code, firstLineOffset } = wrapRunProgram(params.program);
-
   const sourceMap = params.program.sourceMap
     ? new SourceMapConsumer(JSON.parse(params.program.sourceMap))
     : undefined;
+
   const describe = (error: ScriptError) =>
     describeFailure({
       error,
@@ -525,10 +572,12 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
           io.stderr(describe(withUncaughtLocation(result.error, uncaught)));
           return { exitCode: 1 };
         }
+
         // An un-awaited promise that rejected would have crashed a process; it fails the run.
         const unhandled = (result.warnings ?? []).filter(warning =>
           UNHANDLED_REJECTION.test(warning.message)
         );
+
         unhandled.forEach(warning =>
           io.stderr(
             describe({
@@ -544,6 +593,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
         if (exitRequested !== undefined && !params.signal?.aborted) {
           return { exitCode: exitRequested };
         }
+
         throw error;
       }
     )
@@ -555,15 +605,17 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
 };
 
 /** Host functions over plain values: `Blob` contents and `z` schemas kept on the host. */
-const valueGlobals = (zod: ReturnType<typeof makeZodBridge>) => ({
+const valueGlobals = (zod: ReturnType<typeof createZodBridge>) => ({
   __composioZodKeys: zod.keys,
   __composioBlob: Host.fn(([parts, type]) => makeBlobData(parts, String(type ?? ''))),
   __composioBlobText: Host.fn(([data]) => {
     const blob = blobData({ [BLOB_KEY]: data });
+
     return blob ? new TextDecoder().decode(fromBase64(blob.base64)) : '';
   }),
   __composioBlobBytes: Host.fn(([data]) => {
     const blob = blobData({ [BLOB_KEY]: data });
+
     return blob ? fromBase64(blob.base64) : new Uint8Array();
   }),
   __composioZod: Host.fn(([id, method, args]) =>
@@ -581,14 +633,15 @@ const withUncaughtLocation = (
   thrown: { readonly name: string; readonly message: string; readonly stack: string } | undefined
 ): ScriptError => {
   if (!thrown || error.location) return error;
+
   const frame = PROGRAM_FRAME.exec(thrown.stack);
   const message =
     thrown.name === '' || thrown.name === 'Error'
       ? thrown.message
       : `${thrown.name}: ${thrown.message}`;
-  return {
-    kind: error.kind,
-    message,
-    ...(frame ? { location: { line: Number(frame[1]), column: Number(frame[2]) } } : {}),
-  };
+  const located = { kind: error.kind, message };
+
+  return frame
+    ? { ...located, location: { line: Number(frame[1]), column: Number(frame[2]) } }
+    : located;
 };

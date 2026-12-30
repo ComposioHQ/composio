@@ -49,8 +49,11 @@ const enabledRuntimeFlagsConfigProvider = ConfigProvider.fromEnvRecord({
 });
 
 /** What the handler handed the runtime for its only (or last) script. */
-const lastRun = (): RunScriptWithHelpersParams => {
-  const params = scriptRuns.mock.calls.at(-1)?.[0];
+const lastRun = (): RunScriptWithHelpersParams => runAt(-1);
+
+const runAt = (index: number): RunScriptWithHelpersParams => {
+  const params = scriptRuns.mock.calls.at(index)?.[0];
+
   assertDefined(params);
   return params;
 };
@@ -68,6 +71,7 @@ const tempScript = Effect.acquireRelease(
   Effect.sync(() => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-test-'));
     const scriptPath = path.join(tempDir, 'script.ts');
+
     fs.writeFileSync(scriptPath, 'const value = 1 + 1;\nvalue * 2;\n', 'utf8');
     return { tempDir, scriptPath };
   }),
@@ -85,6 +89,7 @@ const takeRunLog = (lines: ReadonlyArray<string>) => {
     'RUN_LOG_FILE='.length
   );
   const exists = fs.existsSync(runLogPath);
+
   fs.rmSync(path.dirname(runLogPath), { recursive: true, force: true });
   return { runLogPath, exists };
 };
@@ -107,6 +112,7 @@ describe('CLI: composio run', () => {
           invoked?.service === 'CommandLifecycleTelemetry' && invoked.event === 'invoked'
             ? invoked.context.runId
             : undefined;
+
         assertDefined(runId);
         expect(lastRun().envOverrides.COMPOSIO_CLI_PARENT_RUN_ID).toBe(runId);
         expect(lastRun().helperContext?.runId).toBe(runId);
@@ -128,6 +134,7 @@ describe('CLI: composio run', () => {
           expect(exitCodeOf(exit)).toBe(7);
           expect(scriptRuns).toHaveBeenCalledTimes(1);
           const params = lastRun();
+
           expect(params.program.body).toBe('return (console.log("hi"));');
           expect(params.source).toBe('console.log("hi")');
           expect(params.displayName).toBe('[eval]');
@@ -136,6 +143,7 @@ describe('CLI: composio run', () => {
           expect(output).toContainEqual(expect.stringMatching(/^RUN_LOG_FILE=.*run\.log$/));
           // The run log is advertised to the caller on stderr, so it has to outlive the run.
           const runLog = takeRunLog(output);
+
           expect(runLog.exists).toBe(true);
           expect(params.helperContext?.runLogFilePath).toBe(runLog.runLogPath);
         })
@@ -174,15 +182,18 @@ describe('CLI: composio run', () => {
       () =>
         Effect.gen(function* () {
           const started = yield* Deferred.make<AbortSignal>();
+
           scriptRuns.mockImplementation(
             params =>
               new Promise(() => {
-                Deferred.doneUnsafe(started, Effect.succeed(params.signal!));
+                assertDefined(params.signal);
+                Deferred.doneUnsafe(started, Effect.succeed(params.signal));
               })
           );
 
           const fiber = yield* Effect.forkChild(cli(['run', 'console.log("hi")']));
           const signal = yield* Deferred.await(started);
+
           expect(signal.aborted).toBe(false);
           yield* Fiber.interrupt(fiber);
 
@@ -208,6 +219,7 @@ describe('CLI: composio run', () => {
         yield* cli(['run', 'console.log("hi")']);
 
         const source = helperSource();
+
         expect(source).toContain('"runLogFilePath":');
         expect(source).not.toContain('"master":');
         expect(source).not.toContain('"readAccessRoots":');
@@ -240,6 +252,7 @@ describe('CLI: composio run', () => {
             COMPOSIO_CLI_TELEMETRY_DEBUG: '0',
           });
           const source = helperSource();
+
           expect(source).toContain('"perfDebug":true');
           expect(source).toContain('"toolDebug":true');
           expect(source).toContain('"telemetryDebug":false');
@@ -258,6 +271,7 @@ describe('CLI: composio run', () => {
           COMPOSIO_CLI_TELEMETRY_DEBUG: '0',
         });
         const source = helperSource();
+
         expect(source).toContain('"perfDebug":false');
         expect(source).toContain('"toolDebug":false');
       })
@@ -300,6 +314,7 @@ describe('CLI: composio run', () => {
             yield* cli(['run', 'console.log("hi")']);
 
             const source = helperSource();
+
             expect(source).toContain('"baseURL":');
             expect(source.includes('"webURL":')).toBe(testCase.forwarded);
           })
@@ -337,6 +352,7 @@ describe('CLI: composio run', () => {
         expect(failure).toMatchObject({ _tag: 'ShowHelp' });
         expect(scriptRuns).not.toHaveBeenCalled();
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain(`Unrecognized flag: ${name} in command composio run`);
       })
     );
@@ -347,8 +363,8 @@ describe('CLI: composio run', () => {
         yield* cli(['run', 'console.log("second")']);
 
         expect(scriptRuns).toHaveBeenCalledTimes(2);
-        expect(helperSource(scriptRuns.mock.calls[0]![0])).toContain('"perfDebug":true');
-        expect(helperSource(scriptRuns.mock.calls[1]![0])).toContain('"perfDebug":false');
+        expect(helperSource(runAt(0))).toContain('"perfDebug":true');
+        expect(helperSource(runAt(1))).toContain('"perfDebug":false');
       })
     );
   });
@@ -372,10 +388,12 @@ describe('CLI: composio run', () => {
             console.log(JSON.stringify(issue));
             console.log(JSON.stringify(issue.data));
           `;
+
           yield* cli(['run', script]);
 
           expect(scriptRuns).toHaveBeenCalledTimes(1);
           const { body } = lastRun().program;
+
           expect(body).toContain('const issue = await execute(');
           expect(body).toContain('"Do not run terminal commands."');
           expect(body).toContain('].join("\\n"),');
@@ -393,10 +411,12 @@ describe('CLI: composio run', () => {
     it.effect('[Given] --file [Then] it runs the file with its path and args as process.argv', () =>
       Effect.gen(function* () {
         const { scriptPath, tempDir } = yield* tempScript;
+
         yield* cli(['run', '--file', scriptPath, '--', 'hello']);
 
         expect(scriptRuns).toHaveBeenCalledTimes(1);
         const params = lastRun();
+
         expect(params.argv).toEqual([process.execPath, scriptPath, 'hello']);
         expect(params.displayName).toBe(scriptPath);
         expect(params.source).toBe('const value = 1 + 1;\nvalue * 2;\n');
@@ -411,7 +431,6 @@ describe('CLI: composio run', () => {
       () =>
         Effect.gen(function* () {
           const missing = path.join(os.tmpdir(), 'composio-run-missing-script.ts');
-
           const failure = yield* cli(['run', '--file', missing]).pipe(Effect.flip);
 
           expect(failure).toBeInstanceOf(CommandInputError);
@@ -451,6 +470,7 @@ describe('CLI: composio run', () => {
       () =>
         Effect.gen(function* () {
           const { scriptPath } = yield* tempScript;
+
           yield* cli(['run', `--file=${scriptPath}`, '--dry-run']);
 
           expect(scriptRuns).toHaveBeenCalledTimes(1);
@@ -517,6 +537,7 @@ describe('CLI: composio run', () => {
           yield* cli(['run', '--help']);
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = lines.join('\n');
+
           expect(output).toContain(
             'Run inline TS/JS code or a file with injected Composio helpers that behave like their CLI counterparts.'
           );
@@ -551,6 +572,7 @@ describe('inferCliInvocationPrefix', () => {
       entrypoint =>
         Effect.gen(function* () {
           const pathService = yield* Path.Path;
+
           expect(
             yield* inferCliInvocationPrefix(pathService, ['node', entrypoint]).pipe(
               Effect.provide(FileSystem.layerNoop({ exists: () => Effect.succeed(true) }))
@@ -621,6 +643,7 @@ describe('prepareRunProgram', () => {
     const prepared = prepareRunProgram(
       'interface User {\n  login: string;\n}\nconst user: User = { login: "octocat" };\nuser.login'
     );
+
     expect(prepared.body).not.toContain('interface');
     expect(prepared.body).not.toContain(': User');
     expect(prepared.body).toContain('return (user.login);');
@@ -641,6 +664,7 @@ describe('prepareRunProgram', () => {
     const prepared = prepareRunProgram(
       'import type { User } from "./types";\nconst user: User = {};\nuser'
     );
+
     expect(prepared.imports).toBe('');
     expect(prepared.body).not.toContain('./types');
   });
@@ -675,6 +699,7 @@ describe('prepareRunProgram', () => {
     const prepared = prepareRunProgram(
       'import fs from "node:fs";\nimport {\n  join\n} from "node:path";\nimport "constructor";\nfs.readFileSync(join("a"));'
     );
+
     expect(prepared.imports).toBe(
       'import fs from "node:fs"; import { join } from "node:path"; import "constructor";'
     );
@@ -686,12 +711,14 @@ describe('prepareRunProgram', () => {
     const prepared = prepareRunProgram(
       'export const a = 1;\nexport { a as b };\nexport function f() {}'
     );
+
     expect(prepared.body).toBe('const a = 1;\n\nfunction f() {}');
     expect(prepared.columnShifts).toContainEqual({ line: 1, column: 0, delta: -'export '.length });
   });
 
   it('[Given] a re-export from a module [Then] the module is kept as an import, unless it is virtual', () => {
     const prepared = prepareRunProgram('export * from "./setup.js";\nexport { z } from "zod";\n1');
+
     expect(prepared.imports).toBe('import "./setup.js";');
     expect(prepared.body).toBe('\n\nreturn (1);');
   });

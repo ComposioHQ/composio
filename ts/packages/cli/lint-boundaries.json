@@ -48,6 +48,21 @@
   ],
   "src/services/run-script/engine.ts": [
     {
+      "rule": "anti-slop/no-unknown-returns",
+      "reason": "keeps whatever shape the script passed",
+      "target": "const reviveBlobs = (value: unknown): unknown => {"
+    },
+    {
+      "rule": "anti-slop/no-unknown-returns",
+      "reason": "search results are the API's response",
+      "target": "readonly search: (query: string, options: unknown, signal: AbortSignal) => Promise<unknown>;"
+    },
+    {
+      "rule": "anti-slop/no-unknown-returns",
+      "reason": "tool results have no static shape",
+      "target": ") => Promise<unknown>;"
+    },
+    {
       "rule": "no-restricted-imports",
       "reason": "resolves the script's process.loadEnvFile() path outside the Effect runtime",
       "target": "import * as path from 'node:path';"
@@ -56,6 +71,18 @@
       "rule": "no-restricted-imports",
       "reason": "sync read for the script's process.loadEnvFile(), outside the Effect runtime",
       "target": "import { readFileSync } from 'node:fs';"
+    }
+  ],
+  "src/services/run-script/zod-bridge.ts": [
+    {
+      "rule": "anti-slop/no-unknown-returns",
+      "reason": "a property looked up by name",
+      "target": "const property = (target: object, name: string): unknown =>"
+    },
+    {
+      "rule": "anti-slop/no-unknown-returns",
+      "reason": "keeps whatever shape the script passed",
+      "target": "const fromHandles = (value: unknown): unknown => {"
     }
   ],
   "src/services/tool-file-uploads.ts": [

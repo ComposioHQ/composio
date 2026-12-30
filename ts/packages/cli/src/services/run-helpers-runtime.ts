@@ -879,7 +879,6 @@ export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersIn
     materializeExecutePayload,
     helperDebugLog,
   });
-
   const proxy = createProxyHelper({ helperContext, runCliJson, helperDebugLog });
 
   return {
@@ -919,6 +918,7 @@ export const runScriptWithHelpers = ({
   ...params
 }: RunScriptWithHelpersParams): Promise<RunScriptOutcome> => {
   const helpers = createRunHelpers({ cliPrefix, helperContext });
+
   return runScriptProgram({
     ...params,
     env: { ...scriptEnvironment(), ...envOverrides },
@@ -930,9 +930,10 @@ export const runScriptWithHelpers = ({
         helpers.search(query, Predicate.isObject(options) ? options : {}, signal),
       proxy: async (toolkit, options) => {
         const proxyFetch = await helpers.proxy(toolkit, Predicate.isObject(options) ? options : {});
+
         return (input, init, signal) =>
           proxyFetch(input instanceof URL ? input : String(input), {
-            ...(Predicate.isObject(init) ? (init as RequestInit) : {}),
+            ...(Predicate.isObject(init) ? init : undefined),
             signal,
           });
       },

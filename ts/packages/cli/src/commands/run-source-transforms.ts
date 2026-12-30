@@ -49,8 +49,12 @@ const compileTypeScript = (source: string, fileName: string) =>
 /** Every node below `node`, depth first. */
 const descendants = (node: unknown): Array<AnyNode> => {
   if (node === null || typeof node !== 'object') return [];
+
   if (Array.isArray(node)) return node.flatMap(descendants);
+
   const children = Object.values(node).flatMap(descendants);
+
+  // SAFETY: only acorn's output is walked, where every object with a string `type` is a node.
   return 'type' in node && typeof node.type === 'string'
     ? [node as AnyNode, ...children]
     : children;
@@ -60,6 +64,7 @@ export const extractInlineExecuteToolSlugs = (source: string): ReadonlyArray<str
   if (!source.trim()) {
     return [];
   }
+
   const program = Result.getOrUndefined(
     parseJavaScript(source).pipe(
       Result.orElse(() =>
@@ -70,14 +75,19 @@ export const extractInlineExecuteToolSlugs = (source: string): ReadonlyArray<str
     )
   );
   const slugs = new Set<string>();
+
   descendants(program).forEach(node => {
     if (node.type !== 'CallExpression') return;
+
     if (node.callee.type !== 'Identifier' || node.callee.name !== 'execute') return;
+
     const [slug] = node.arguments;
+
     if (slug?.type === 'Literal' && typeof slug.value === 'string') {
       slugs.add(slug.value);
     } else if (slug?.type === 'TemplateLiteral' && slug.expressions.length === 0) {
       const [quasi] = slug.quasis;
+
       if (quasi?.value.cooked) slugs.add(quasi.value.cooked);
     }
   });
@@ -166,6 +176,7 @@ const virtualImportBindings = (
   declaration.specifiers.map(specifier => {
     const imported =
       specifier.type === 'ImportSpecifier' ? importedName(specifier.imported) : runtimeName;
+
     return {
       local: specifier.local.name,
       initializer:
@@ -180,8 +191,11 @@ const virtualImportParameter = (parsed: Program): string => {
   const names = new Set(
     descendants(parsed).flatMap(node => (node.type === 'Identifier' ? [node.name] : []))
   );
+
   let parameter = '__composioVirtualImports';
+
   while (names.has(parameter)) parameter += '_';
+
   return parameter;
 };
 
@@ -207,7 +221,9 @@ export const prepareRunProgram = (
   const withoutHashbang = source.startsWith('#!') ? `//${source.slice(2)}` : source;
   const { code: javaScript, sourceMap } = toJavaScript(withoutHashbang, fileName);
   const parsed = Result.getOrUndefined(parseJavaScript(javaScript));
+
   if (!parsed) return unparsed(javaScript);
+
   return rewrite(parsed, javaScript, sourceMap);
 };
 
@@ -220,22 +236,32 @@ const rewrite = (
   const imports: Array<string> = [];
   const virtualBindings: Array<VirtualImportBinding> = [];
   const columnShifts: Array<ColumnShift> = [];
+
   const shiftAt = (node: Node, delta: number) => {
-    const start = node.loc!.start;
-    columnShifts.push({ line: start.line, column: start.column, delta });
+    // The parser records locations (`locations: true`).
+    if (!node.loc) return;
+
+    const { line, column } = node.loc.start;
+
+    columnShifts.push({ line, column, delta });
   };
+
   const remove = (node: Node, preserveColumns = false) => {
     const original = javaScript.slice(node.start, node.end);
+
     edits.push({
       start: node.start,
       end: node.end,
       text: original.replace(/[^\r\n\u2028\u2029]/g, preserveColumns ? ' ' : ''),
     });
   };
+
   /** Removes `keyword ` at the start of `node`, so the rest of its line moves by a known amount. */
   const dropKeyword = (node: Node, keyword: RegExp) => {
     const match = keyword.exec(javaScript.slice(node.start));
+
     if (!match) return;
+
     edits.push({ start: node.start, end: node.start + match[0].length, text: '' });
     shiftAt(node, -match[0].length);
   };
@@ -244,14 +270,17 @@ const rewrite = (
     if (statement.type === 'ImportDeclaration') {
       const specifier = moduleSpecifier(statement);
       const virtual = specifier === undefined ? undefined : VIRTUAL_MODULES.get(specifier);
+
       if (virtual !== undefined) {
         virtualBindings.push(...virtualImportBindings(statement, virtual));
       } else {
         imports.push(javaScript.slice(statement.start, statement.end).replace(/\s*\n\s*/g, ' '));
       }
+
       remove(statement, virtual !== undefined);
       return;
     }
+
     if (
       statement.type === 'ExportAllDeclaration' ||
       (statement.type === 'ExportNamedDeclaration' && !statement.declaration)
@@ -259,16 +288,20 @@ const rewrite = (
       // `export … from "m"` loads "m": it is kept as an import, so the runtime loads the module
       // or rejects it like any other import, instead of the script silently skipping it.
       const specifier = moduleSpecifier(statement);
+
       if (specifier !== undefined && !VIRTUAL_MODULES.has(specifier)) {
         imports.push(`import ${JSON.stringify(specifier)};`);
       }
+
       remove(statement);
       return;
     }
+
     if (statement.type === 'ExportNamedDeclaration') {
       dropKeyword(statement, /^export\s+/);
       return;
     }
+
     if (
       statement.type === 'ExportDefaultDeclaration' &&
       (statement.declaration.type === 'FunctionDeclaration' ||
@@ -280,11 +313,13 @@ const rewrite = (
   });
 
   const lastStatement = parsed.body.at(-1);
+
   if (lastStatement?.type === 'ExpressionStatement') {
     const expression = javaScript.slice(
       lastStatement.expression.start,
       lastStatement.expression.end
     );
+
     edits.push({
       start: lastStatement.start,
       end: lastStatement.end,
@@ -302,11 +337,12 @@ const rewrite = (
 
   return {
     imports: imports.join(' '),
-    ...(virtualBindings.length > 0
-      ? { virtualImports: { parameter: virtualImportParameter(parsed), bindings: virtualBindings } }
-      : {}),
+    virtualImports:
+      virtualBindings.length > 0
+        ? { parameter: virtualImportParameter(parsed), bindings: virtualBindings }
+        : undefined,
     body,
     columnShifts,
-    ...(sourceMap ? { sourceMap } : {}),
+    sourceMap: sourceMap || undefined,
   };
 };

@@ -92,6 +92,7 @@ export const makeCliRunMain = (
       release();
       platform.exit(code);
     };
+
     const force = (signal: StopSignal) => finish(signalExitCode(signal));
 
     const onSignal = (signal: StopSignal) => {

@@ -49,8 +49,8 @@ const cases = exits.flatMap(({ kind, exit, expected }) =>
   received.map(({ name, signal }, index) => ({
     kind,
     name,
-    exit: exit as Exit.Exit<unknown, unknown>,
-    signal: signal as Option.Option<StopSignal>,
+    exit,
+    signal,
     code: expected[index],
   }))
 );
