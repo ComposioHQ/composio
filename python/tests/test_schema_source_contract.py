@@ -856,6 +856,29 @@ def test_a_type_that_draft7_ignores_beside_a_reference_selects_no_model(declared
             adapter.validate_python({})
 
 
+def test_a_model_ignores_the_properties_that_draft7_ignores_beside_a_reference():
+    model = json_schema_to_model(
+        {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "definitions": {
+                "A": {
+                    "type": "object",
+                    "properties": {"a": {"type": "string"}},
+                    "required": ["a"],
+                }
+            },
+            "$ref": "#/definitions/A",
+            "type": "object",
+            "properties": {"a": {"type": "integer"}, "b": {"type": "string"}},
+            "required": ["b"],
+        }
+    )
+
+    assert model.model_validate({"a": "x"}).model_dump() == {"a": "x"}
+    with pytest.raises(ValidationError):
+        model.model_validate({"b": "x"})
+
+
 def test_open_single_branch_anyof_enforces_sibling_required():
     schema = {"anyOf": [_A], "additionalProperties": True, "required": ["a"]}
     adapter = TypeAdapter(json_schema_to_pydantic_type(schema))

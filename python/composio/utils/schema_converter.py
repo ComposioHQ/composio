@@ -353,7 +353,9 @@ def _source_model(
     """Build the model for an object schema, with its properties as fields."""
     source = _SourceJsonSchema(schema, root_schema)
     if fields is None:
-        properties = schema.get("properties", {})
+        # A prepared schema has properties beside `$ref` only where Draft 7
+        # ignores them.
+        properties = {} if "$ref" in schema else schema.get("properties", {})
         required = schema.get("required", [])
         # The source document inserts defaults, so an absent field reads None.
         taken = set(properties)
