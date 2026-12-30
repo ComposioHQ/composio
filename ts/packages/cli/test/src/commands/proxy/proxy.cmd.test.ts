@@ -713,7 +713,7 @@ describe('CLI: composio proxy', () => {
             'post',
           ]).pipe(Effect.flip, Effect.provide(live));
 
-          expect<unknown>(createParams?.connected_accounts).toEqual({ gmail: 'con_gmail_work' });
+          expect(createParams).toBeUndefined();
           expect(failure).toBeInstanceOf(toolPermissions.ToolPermissionDeniedError);
           expect(failure).toMatchObject({ deniedBy: 'permissions', toolSlug: 'gmail' });
           expect(proxyCalled).toBe(false);

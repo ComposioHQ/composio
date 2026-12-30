@@ -10,9 +10,8 @@ import { cliClientIdentity } from './client-provenance';
 /**
  * A client from `@composio/client/effect` as the CLI builds every one: with the CLI's identity,
  * no retry unless a call asks for one, and the agent session headers sent to `baseURL`'s origin
- * only. `ComposioClientSingleton` builds the CLI's clients with it, and `composio run`'s companion
- * runtime, which has no CLI services, builds its own. Throws the client's `ConfigurationError` for
- * a base URL or header it refuses.
+ * only. `ComposioClientSingleton` builds the CLI's clients with it. Throws the client's
+ * `ConfigurationError` for a base URL or header it refuses.
  */
 export const buildCliComposioClient = (params: {
   readonly auth: ComposioClientOptions['auth'];

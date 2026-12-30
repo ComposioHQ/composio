@@ -28,7 +28,7 @@ export type UpdatePolicy = 'auto' | 'pinned' | 'off';
 
 const ATTEMPT_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
-/** Files Bun loads from the working directory into the environment before the CLI starts. */
+/** A project's environment files. The CLI does not load them, but tools such as direnv may. */
 const PROJECT_ENV_FILES = ['', '.development', '.production', '.test'].flatMap(mode => [
   `.env${mode}`,
   `.env${mode}.local`,
