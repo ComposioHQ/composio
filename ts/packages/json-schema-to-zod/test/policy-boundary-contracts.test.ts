@@ -222,6 +222,13 @@ describe('composed resource and closure normalization', () => {
     expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
     expect(createJsonSchemaValidator(source)(null).valid).toBe(true);
   });
+  it('reads a single listed type like the type itself', () => {
+    const union = (type: 'object' | ['object'] | ['object', 'null']) =>
+      prepareJsonSchemaObjectPolicy({ anyOf: [{ ...objectA, type }, objectB] });
+
+    expect(union(['object'])).toHaveProperty('type', 'object');
+    expect(union(['object', 'null'])).not.toHaveProperty('type');
+  });
   it('leaves a closed union untyped when a boolean branch accepts anything', () => {
     const source = { anyOf: [objectA, true] } satisfies JsonSchema;
 
