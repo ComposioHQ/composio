@@ -104,7 +104,12 @@ const spellArray = (schema: JsonSchemaObject, spelling: TupleSpelling): void => 
 
   // Draft 7 ignores the limits, so `contains` would demand a match there.
   if (spelling !== '2020-12' && contains !== undefined && minContains === 0) {
-    if (maxContains === 0) (schema.allOf ??= []).push({ not: { type: 'array', contains } });
+    const noMatch = { not: { type: 'array', contains } } as const;
+
+    if (maxContains !== undefined)
+      (schema.allOf ??= []).push(
+        maxContains === 0 ? noMatch : { anyOf: [{ contains, maxContains }, noMatch] }
+      );
 
     delete schema.contains;
     delete schema.minContains;

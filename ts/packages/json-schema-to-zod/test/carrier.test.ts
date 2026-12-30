@@ -351,6 +351,8 @@ describe('property schemas of a raw shape', () => {
     accepted: unknown[];
     rejected?: unknown[];
     positional?: unknown[];
+    /** Draft 7 cannot count the items that `contains` matches. */
+    counted?: unknown[];
   }> = [
     {
       name: 'a closed Draft 7 tuple',
@@ -426,7 +428,8 @@ describe('property schemas of a raw shape', () => {
       name: 'a zero minimum with a positive maximum for contains',
       dialect: modern,
       tuple: { type: 'array', contains: integer, minContains: 0, maxContains: 1 },
-      accepted: [[], ['x'], [1]],
+      accepted: [[], ['x'], [1], [1, 'x']],
+      counted: [[1, 1]],
     },
     {
       name: 'a zero minimum and maximum for contains',
@@ -522,7 +525,7 @@ describe('property schemas of a raw shape', () => {
 
   describe.each(readers)('exported to $target', ({ target, reader, exact }) => {
     it.each(cases)('states $name', testCase => {
-      const { dialect, tuple, accepted, rejected = [], positional = [] } = testCase;
+      const { dialect, tuple, accepted, rejected = [], positional = [], counted = [] } = testCase;
       const object = z.object(
         jsonSchemaToZodShape({
           ...dialect,
@@ -546,11 +549,16 @@ describe('property schemas of a raw shape', () => {
         expect(validate({ value }), JSON.stringify(value)).toBe(true);
       }
 
-      for (const value of [...rejected, ...positional])
+      for (const value of [...rejected, ...positional, ...counted])
         expect(object.safeParse({ value }).success).toBe(false);
 
-      for (const value of exact ? [...rejected, ...positional] : rejected)
-        expect(validate({ value }), JSON.stringify(value)).toBe(false);
+      const enforced = [
+        ...rejected,
+        ...(exact ? positional : []),
+        ...(target === 'draft-2020-12' ? counted : []),
+      ];
+
+      for (const value of enforced) expect(validate({ value }), JSON.stringify(value)).toBe(false);
     });
   });
 
