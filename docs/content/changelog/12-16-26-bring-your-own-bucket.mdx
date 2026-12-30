@@ -1,0 +1,17 @@
+---
+title: 'Bring your own S3 bucket (BYOB) for tool files'
+description: 'Store a project''s tool files in an Amazon S3 bucket you own, with links signed by an IAM role you control. Experimental, on paid plans.'
+date: '2026-12-16'
+---
+
+Composio can now store a project's tool files in an Amazon S3 bucket that you own. BYOB is experimental and available on paid plans.
+
+### What's new
+
+- Connect an S3 bucket to a project, and the files your tools upload and download go to that bucket. This covers uploads for a tool, tool outputs, and Proxy Execute binaries.
+- Composio signs each link with temporary credentials from an IAM role that you create. You control how long files stay, how they are encrypted, and who can reach them.
+- You connect a bucket with the Update project configuration API, using an organization API key from an organization admin. The dashboard experience is coming soon.
+- Composio checks that it can use the bucket before it saves the setting. Send `null` for `customer_file_storage` to disconnect it.
+- Amazon S3 is the only supported storage provider.
+
+See [Bring your own S3 bucket (BYOB)](/docs/security/byob) for setup steps, the role policies, and limits.
