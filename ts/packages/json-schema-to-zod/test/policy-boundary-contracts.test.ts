@@ -222,6 +222,18 @@ describe('composed resource and closure normalization', () => {
     expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
     expect(createJsonSchemaValidator(source)(null).valid).toBe(true);
   });
+  it.each(['allOf', 'anyOf', 'oneOf'])(
+    'types a composed %s that states its own closure',
+    keyword => {
+      const schema = {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        [keyword]: [objectA, objectB],
+        unevaluatedProperties: false,
+      };
+
+      expect(prepareJsonSchemaObjectPolicy(schema)).toEqual({ ...schema, type: 'object' });
+    }
+  );
   it('reads a single listed type like the type itself', () => {
     const union = (type: 'object' | ['object'] | ['object', 'null']) =>
       prepareJsonSchemaObjectPolicy({ anyOf: [{ ...objectA, type }, objectB] });

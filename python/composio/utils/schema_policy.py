@@ -517,7 +517,7 @@ def prepare_json_schema_object_policy(
             )
         if position == "schema":
             promoted.add(id(result))
-        if position != "schema" or rest_stated:
+        if position != "schema":
             return result
         if (
             not state.in_composition
@@ -536,18 +536,20 @@ def prepare_json_schema_object_policy(
                 and not open_scope
                 and "additionalProperties" not in value
             ):
-                properties = t.cast(
-                    dict[str, t.Any], result.setdefault("properties", {})
-                )
-                for name in names:
-                    properties.setdefault(name, True)
-                if patterns:
-                    declared_patterns = t.cast(
-                        dict[str, t.Any], result.setdefault("patternProperties", {})
+                if not rest_stated:
+                    properties = t.cast(
+                        dict[str, t.Any], result.setdefault("properties", {})
                     )
-                    for pattern in patterns:
-                        declared_patterns.setdefault(pattern, True)
-                result["additionalProperties"] = False
+                    for name in names:
+                        properties.setdefault(name, True)
+                    if patterns:
+                        declared_patterns = t.cast(
+                            dict[str, t.Any],
+                            result.setdefault("patternProperties", {}),
+                        )
+                        for pattern in patterns:
+                            declared_patterns.setdefault(pattern, True)
+                    result["additionalProperties"] = False
                 if (
                     "type" not in value
                     and _COMPOSITIONS.intersection(value)
@@ -556,12 +558,14 @@ def prepare_json_schema_object_policy(
                     result["type"] = "object"
             elif (
                 open_scope
+                and not rest_stated
                 and value.get("properties")
                 and "additionalProperties" not in value
             ):
                 result["additionalProperties"] = True
         elif (
             (state.predicate or state.in_composition)
+            and not rest_stated
             and isinstance(value.get("properties"), dict)
             and value["properties"]
         ):
