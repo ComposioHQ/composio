@@ -77,7 +77,7 @@
     {
       "rule": "anti-slop/no-unknown-returns",
       "reason": "each function has its own result",
-      "target": "const crossing = (value: unknown): unknown => {"
+      "target": "type AnyFunction = (...args: ReadonlyArray<unknown>) => unknown;"
     },
     {
       "rule": "anti-slop/no-unknown-returns",

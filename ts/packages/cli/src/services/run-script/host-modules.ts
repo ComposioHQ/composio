@@ -13,6 +13,7 @@ import * as os from 'node:os';
 // eslint-disable-next-line no-restricted-imports -- these are the functions a script calls, outside the Effect runtime
 import * as path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { Predicate } from 'effect';
 import { Host } from 'psychoscript';
 
 /** Names the file a `BunFile` stands for once it has crossed into the script. */
@@ -62,15 +63,16 @@ export type HostModulesRun = {
   readonly revive: (value: unknown) => unknown;
 };
 
+// eslint-disable-next-line anti-slop/no-unknown-returns -- each function has its own result
 type AnyFunction = (...args: ReadonlyArray<unknown>) => unknown;
 
 /** `source[name]` as a function of whatever the script passed; the real function checks its arguments. */
 const functionOf = (source: object, name: string): AnyFunction => {
-  const found: unknown = Reflect.get(source, name);
+  const found = Predicate.hasProperty(source, name) ? source[name] : undefined;
 
-  if (typeof found !== 'function') throw new TypeError(`${name} is not a function`);
+  if (!Predicate.isFunction(found)) throw new TypeError(`${name} is not a function`);
 
-  return (...args) => Reflect.apply(found, source, args);
+  return (...args) => found.apply(source, args);
 };
 
 const fileKind = (entry: fs.Stats | fs.Dirent) => ({
@@ -79,11 +81,7 @@ const fileKind = (entry: fs.Stats | fs.Dirent) => ({
   isSymbolicLink: () => entry.isSymbolicLink(),
 });
 
-/** A result as data the script can hold: `Stats` and `Dirent` keep their fields and methods. */
-// eslint-disable-next-line anti-slop/no-unknown-returns -- each function has its own result
-const crossing = (value: unknown): unknown => {
-  if (Array.isArray(value)) return value.map(crossing);
-
+const entryData = (value: unknown) => {
   if (value instanceof fs.Stats) {
     const { size, mode, atimeMs, mtimeMs, ctimeMs, birthtimeMs } = value;
     const { atime, mtime, ctime, birthtime } = value;
@@ -100,6 +98,10 @@ const crossing = (value: unknown): unknown => {
 
   return value;
 };
+
+/** A result as data the script can hold: `Stats` and `Dirent` keep their fields and methods. */
+const crossing = (value: unknown) =>
+  Array.isArray(value) ? value.map(entryData) : entryData(value);
 
 const pathModule = (source: typeof path.posix) => ({
   sep: source.sep,

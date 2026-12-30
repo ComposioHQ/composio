@@ -3,7 +3,7 @@
  * linked by index, so the engine can compile them all into one program: the interpreter has no
  * module loader of its own.
  */
-import { Effect, Result } from 'effect';
+import { Effect, Option, Result } from 'effect';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import { CommandInputError } from 'src/commands/errors';
@@ -14,26 +14,33 @@ import type { LinkedPrograms, LocalModule, ModuleLinks } from 'src/services/run-
 const EXTENSIONS = ['.ts', '.tsx', '.mts', '.js', '.mjs', '.jsx', '.json'];
 
 /** `./file.js` may name `./file.ts`, the way TypeScript spells its imports. */
-const TYPESCRIPT_TWINS: Readonly<Record<string, ReadonlyArray<string>>> = {
-  '.js': ['.ts', '.tsx'],
-  '.mjs': ['.mts'],
-};
+const TYPESCRIPT_TWINS = new Map([
+  ['.js', ['.ts', '.tsx']],
+  ['.mjs', ['.mts']],
+]);
 
 const importError = (message: string) => new CommandInputError({ command: 'run', message });
+
+const targetPath = (specifier: string, directory: string) =>
+  Effect.gen(function* () {
+    const path = yield* Path.Path;
+
+    if (specifier.startsWith('file:')) return yield* path.fromFileUrl(new URL(specifier));
+
+    return path.resolve(directory, specifier);
+  });
 
 /** The file an import names, when there is one. */
 const resolveLocalFile = (specifier: string, directory: string) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
-    const target = specifier.startsWith('file:')
-      ? yield* path.fromFileUrl(new URL(specifier))
-      : path.resolve(directory, specifier);
+    const target = yield* targetPath(specifier, directory);
     const extension = path.extname(target);
     const stem = target.slice(0, target.length - extension.length);
     const candidates = [
       target,
-      ...(TYPESCRIPT_TWINS[extension] ?? []).map(twin => `${stem}${twin}`),
+      ...(TYPESCRIPT_TWINS.get(extension) ?? []).map(twin => `${stem}${twin}`),
       ...EXTENSIONS.map(added => `${target}${added}`),
       ...EXTENSIONS.map(added => path.join(target, `index${added}`)),
     ];
@@ -71,7 +78,7 @@ export const linkLocalModules = (program: PreparedRunProgram, directory: string)
             Effect.mapError(() => importError(`Cannot import "${specifier}" from ${from}.`))
           );
 
-          if (file._tag === 'None') {
+          if (Option.isNone(file)) {
             return yield* importError(`Cannot import "${specifier}": no such file in ${from}.`);
           }
 
@@ -85,11 +92,11 @@ export const linkLocalModules = (program: PreparedRunProgram, directory: string)
         }
 
         for (const specifier of importer.dynamicImports) {
-          const file = yield* resolveLocalFile(specifier, from).pipe(Effect.option);
+          const file = yield* resolveLocalFile(specifier, from).pipe(
+            Effect.orElseSucceed(() => Option.none<string>())
+          );
 
-          if (file._tag === 'Some' && file.value._tag === 'Some') {
-            links[specifier] = yield* load(file.value.value, []);
-          }
+          if (Option.isSome(file)) links[specifier] = yield* load(file.value, []);
         }
 
         return links;
