@@ -333,6 +333,21 @@ describe('raw shapes', () => {
   });
 });
 
+it('names a numeric key as a string and an array item by its index', () => {
+  const model = jsonSchemaToZod({
+    type: 'object',
+    properties: {
+      byId: { type: 'object', properties: { '0': { type: 'string' } } },
+      list: { type: 'array', items: { type: 'string' } },
+    },
+  });
+  const { error } = model.safeParse({ byId: { '0': 1 }, list: ['x', 1] });
+  const paths = error?.issues.map(({ path }) => path);
+
+  expect(paths).toContainEqual(['byId', '0']);
+  expect(paths).toContainEqual(['list', 1]);
+});
+
 describe('property schemas of a raw shape', () => {
   /** Older Zod does not tell a schema which dialect it is exported to. */
   const knowsTarget = z.string()._zod.processJSONSchema !== undefined;

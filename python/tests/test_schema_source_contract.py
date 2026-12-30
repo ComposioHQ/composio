@@ -763,6 +763,17 @@ def test_closed_composition_is_typed_only_when_it_rejects_non_objects(
     assert prepared.get("type") == ("object" if typed else None)
 
 
+@pytest.mark.parametrize("keyword", ["allOf", "anyOf", "oneOf"])
+def test_an_authored_closure_does_not_hide_the_object_type(keyword):
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        keyword: [_A, _B],
+        "unevaluatedProperties": False,
+    }
+
+    assert prepare_json_schema_object_policy(schema) == {**schema, "type": "object"}
+
+
 def test_draft7_reference_siblings_stay_ignored_by_object_closure():
     schema = {
         "$schema": "http://json-schema.org/draft-07/schema#",

@@ -10,13 +10,21 @@ export type JsonSchemaValidationIssue = {
 };
 
 /**
- * The instance path an interpreter location (`#/a/0`) names; `[]` for the
+ * The path in `instance` an interpreter location (`#/a/0`) names; `[]` for the
  * root, and for a location that is not a pointer.
  */
-const instancePath = (location: string): ReadonlyArray<PropertyKey> =>
-  (decodeJsonPointer(location.slice(1)) ?? []).map(part =>
-    /^(?:0|[1-9]\d*)$/.test(part) ? Number(part) : part
-  );
+const instancePath = (location: string, instance: unknown): ReadonlyArray<PropertyKey> => {
+  let node = instance;
+
+  return (decodeJsonPointer(location.slice(1)) ?? []).map(part => {
+    const key = Array.isArray(node) ? Number(part) : part;
+
+    const members: Record<PropertyKey, unknown> = Object(node);
+
+    node = members[key];
+    return key;
+  });
+};
 
 // The interpreter reports property names only inside its messages. A message
 // that does not match leaves the issue at its location instead of failing.
@@ -35,12 +43,13 @@ const hasSpecificChildError = (errors: ReadonlyArray<OutputUnit>, error: OutputU
   );
 
 /**
- * The interpreter's errors as issues at the instance they concern. Wrapper
+ * The interpreter's errors about `instance` as issues at the part they concern. Wrapper
  * errors give way to the specific failures below them, and unknown keys are
  * grouped per object. An invalid value always has at least one issue.
  */
 export const validationIssues = (
-  errors: ReadonlyArray<OutputUnit>
+  errors: ReadonlyArray<OutputUnit>,
+  instance: unknown
 ): ReadonlyArray<JsonSchemaValidationIssue> => {
   const ignored = new Set<OutputUnit>();
   const unknownByLocation = new Map<string, Array<string>>();
@@ -75,7 +84,7 @@ export const validationIssues = (
       code: 'unrecognized_keys',
       keys,
       message: `Unknown key${keys.length === 1 ? '' : 's'}: ${keys.join(', ')}`,
-      path: instancePath(location),
+      path: instancePath(location, instance),
     });
   }
 
@@ -93,7 +102,7 @@ export const validationIssues = (
       continue;
     }
 
-    const path = [...instancePath(error.instanceLocation)];
+    const path = [...instancePath(error.instanceLocation, instance)];
     const requiredName = error.keyword === 'required' ? requiredNameFromError(error) : undefined;
 
     if (requiredName !== undefined) {

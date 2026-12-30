@@ -751,7 +751,9 @@ export const createWholeSchemaGuard = (jsonSchema: JsonSchema): WholeSchemaGuard
   return value => {
     try {
       // A `$ref` error only says that the errors after it came through a reference.
-      return validationIssues(validate(value).errors.filter(({ keyword }) => keyword !== '$ref'));
+      const errors = validate(value).errors.filter(({ keyword }) => keyword !== '$ref');
+
+      return validationIssues(errors, value);
     } catch (cause) {
       const message = `JSON Schema validation failed: ${String(cause)}`;
 

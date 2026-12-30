@@ -60,7 +60,7 @@ export const jsonSchemaToEffectSchema = (
         return true;
       }
 
-      const messages = formatIssues(validationIssues(validation.errors));
+      const messages = formatIssues(validationIssues(validation.errors, input));
 
       if (messages.length === 0) {
         return 'Input does not match the JSON schema.';
