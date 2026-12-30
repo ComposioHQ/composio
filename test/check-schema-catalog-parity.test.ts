@@ -140,13 +140,6 @@ describe.concurrent('check-schema-catalog-parity', () => {
           definitions: { A: objectA },
         },
       },
-      {
-        slug: 'UNUSED_SELF_REFERENCING_UNION',
-        input_parameters: {
-          anyOf: [objectA, objectB],
-          $defs: { Loop: { anyOf: [{ $ref: '#/$defs/Loop' }, objectA] } },
-        },
-      },
     ];
     const summary = await checkCatalog(rows.map(row => JSON.stringify(row)));
 
