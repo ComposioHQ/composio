@@ -237,8 +237,9 @@ A trusted publisher stays able to publish as long as its workflow file can run i
 
 Anyone with write access to `ComposioHQ/composio` can request a stable CLI
 release on demand. Dispatch **Build CLI Binaries** from `next` and name the
-exact tested beta tag. The run signs and publishes only after a reviewer of the
-`cli-release-stable` environment approves it. The signing keys, environments
+exact tested beta tag. GitHub checks the dispatcher's repository admin permission
+at the start and again before signing. Other promotions and all withdrawals
+require human approval. The signing keys, environments
 and withdraw action are described in the
 [CLI release signing runbook](../../../.agents/skills/cli-release/references/release-signing.md).
 
@@ -253,8 +254,8 @@ and withdraw action are described in the
      --ref next -f action=promote-stable -f tag='<tested-beta-tag>'
    ```
 
-3. Ask a reviewer of `cli-release-stable` to approve the waiting
-   **Sign and publish stable** job. Watch the run through publication and
+3. If **Review stable release** waits, ask a reviewer of `cli-release-review`
+   to approve it. Watch the run through publication and
    installation tests. Verify the stable GitHub Release, its uploaded assets and
    its signed manifest.
 4. Confirm **Update CLI Changelog** opened or updated one PR for both

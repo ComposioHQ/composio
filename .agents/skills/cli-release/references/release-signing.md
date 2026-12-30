@@ -40,33 +40,39 @@ REPOSITORY=ComposioHQ/composio
 
 ### 1. Create The Environments
 
-Both environments admit branch `next` only, never a tag: a run on a tag executes the workflow file from that tag's commit, which can come from any branch. Create them before any run needs them. GitHub creates a missing environment on first use with no branch policy, no reviewer and no secrets.
+All three environments admit only the branch `next`. A tag can point to workflow code from any branch. GitHub creates missing environments without rules or secrets.
+
+**Existing installations.** Keep the reviewer on `cli-release-stable` while setting up `cli-release-review` with the same reviewers. Skip the signing environment creation loop. Before removing the old reviewer rule, verify the new workflow is on `next`, the latest push requires approval (step 6), and no earlier promotion or withdrawal can still publish without review. Check active runs and dispatches eligible for rerun. Remove only the reviewer rule from `cli-release-stable`. Keep its `next` policy and both secrets. Restore the rule before reverting the workflow.
+
+**New installations.** Create the two signing environments without reviewers.
 
 ```bash
-gh api -X PUT "repos/$REPOSITORY/environments/cli-release" --input - <<'JSON'
+for env in cli-release cli-release-stable; do
+  gh api -X PUT "repos/$REPOSITORY/environments/$env" --input - <<'JSON'
 {"deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}}
 JSON
-gh api -X POST "repos/$REPOSITORY/environments/cli-release/deployment-branch-policies" \
-  -f name=next -f type=branch
+  gh api -X POST "repos/$REPOSITORY/environments/$env/deployment-branch-policies" \
+    -f name=next -f type=branch
+done
 ```
 
-`cli-release-stable` also requires a reviewer. Replace `REVIEWER_LOGIN`, or use `{"type": "Team", "id": TEAM_ID}` for a team:
+**Review environment.** Give `cli-release-review` a required reviewer and no secrets. Replace `REVIEWER_LOGIN`, or use `{"type": "Team", "id": TEAM_ID}` for a team.
 
 ```bash
 REVIEWER_ID=$(gh api users/REVIEWER_LOGIN --jq .id)
 
-gh api -X PUT "repos/$REPOSITORY/environments/cli-release-stable" --input - <<JSON
+gh api -X PUT "repos/$REPOSITORY/environments/cli-release-review" --input - <<JSON
 {
   "reviewers": [{"type": "User", "id": $REVIEWER_ID}],
   "prevent_self_review": false,
   "deployment_branch_policy": {"protected_branches": false, "custom_branch_policies": true}
 }
 JSON
-gh api -X POST "repos/$REPOSITORY/environments/cli-release-stable/deployment-branch-policies" \
+gh api -X POST "repos/$REPOSITORY/environments/cli-release-review/deployment-branch-policies" \
   -f name=next -f type=branch
 ```
 
-Set `prevent_self_review` to `true` once two or more people review, so whoever dispatches can't approve their own run. Admins can bypass environment reviewers by default; clear **Allow administrators to bypass configured protection rules** in the environment's settings if every run must wait for a reviewer.
+Set `prevent_self_review` to `true` once two or more people review. The workflow checks the run's approval history for this environment. A missing reviewer rule cannot authorize a new request.
 
 ### 2. Generate The Signing Keys
 
@@ -201,7 +207,7 @@ gh api "repos/$REPOSITORY/rulesets/$NEXT_RULESET_ID" \
 Environments, secrets and variables:
 
 ```bash
-for env in cli-release cli-release-stable; do
+for env in cli-release cli-release-stable cli-release-review; do
   gh api "repos/$REPOSITORY/environments/$env" \
     --jq '{name, can_admins_bypass, deployment_branch_policy,
            rules: [.protection_rules[] | {type, reviewers: [.reviewers[]?.reviewer | .login // .slug]}]}'
@@ -212,9 +218,10 @@ for env in cli-release cli-release-stable; do
 done
 ```
 
-- Both show `custom_branch_policies: true` and exactly one policy, `{"name": "next", "type": "branch"}`.
+- Each shows `custom_branch_policies: true` and exactly one policy, `{"name": "next", "type": "branch"}`.
 - `cli-release` holds only `CLI_RELEASE_BETA_SIGNING_KEY` and has no reviewer rule.
-- `cli-release-stable` has a `required_reviewers` rule naming the reviewers, and the secrets `CLI_RELEASE_STABLE_SIGNING_KEY` and `SDK_RELEASE_APP_PRIVATE_KEY`.
+- `cli-release-stable` holds `CLI_RELEASE_STABLE_SIGNING_KEY` and `SDK_RELEASE_APP_PRIVATE_KEY` and has no reviewer rule.
+- `cli-release-review` has a `required_reviewers` rule naming the reviewers and no secrets.
 
 Rulesets:
 
@@ -248,7 +255,7 @@ gh api "repos/$REPOSITORY/rulesets/$NEXT_RULESET_ID" \
 
 Don't check this with `rules/branches/next`: it also lists an organization ruleset's pull request rule, which may say `false`, and GitHub applies the strictest of them.
 
-End to end: after the PR that pins the keys merges, its beta must reach **Publish beta**, and its manifest must verify with `ROLE=beta` as in `references/release-workflow.md` (Verify Completion). The first stable promotion must pause for the reviewer, then publish a signed `stable-index.txt`.
+After the PR that pins the keys merges, its beta must reach **Publish beta** and its manifest must verify with `ROLE=beta` as in `references/release-workflow.md` (Verify Completion). Verify that a repository admin's promotion skips **Review stable release** and rechecks permission before signing. Other promotions and every withdrawal must wait for approval. Verify the signed `stable-index.txt` after publication.
 
 ## Publish A Key List
 

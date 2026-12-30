@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import assert from 'node:assert/strict';
 import {
   chmodSync,
   existsSync,
@@ -1185,14 +1186,13 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   );
   const expectedEnvironmentJobs = {
     'sign-beta': 'cli-release',
+    'review-stable': 'cli-release-review',
     'publish-stable': 'cli-release-stable',
     'withdraw-stable': 'cli-release-stable',
   };
 
   if (JSON.stringify(environmentJobs) !== JSON.stringify(expectedEnvironmentJobs)) {
-    throw new Error(
-      `only the signing jobs may name a release environment, got ${JSON.stringify(environmentJobs)}`
-    );
+    throw new Error(`unexpected CLI release environments: ${JSON.stringify(environmentJobs)}`);
   }
 
   for (const name of Object.keys(expectedEnvironmentJobs)) {
@@ -1391,6 +1391,7 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
     '--draft=false',
   ]);
   inOrder('publish-stable', [
+    'is-release-admin.sh',
     'create-github-app-token',
     'sign-release-manifest.sh',
     'gh release upload',
@@ -1498,6 +1499,57 @@ if (buildCliWorkflow.includes('needs.prepare.outputs.checkout_ref')) {
   );
 
   const needsOf = (job: WorkflowJob) => [job.needs ?? []].flat();
+
+  const review = jobs['review-stable'];
+
+  for (const job of [jobs['publish-stable'], jobs['withdraw-stable']]) {
+    assert(needsOf(job).includes('review-stable'));
+    assert(job.if?.includes("needs.review-stable.result == 'success'"));
+  }
+
+  assert.deepEqual(review.permissions, { actions: 'read' });
+  assert(review.if?.includes("needs.prepare.outputs.admin != 'true'"));
+  assert(!jobs['withdraw-stable'].if?.includes('admin'));
+  assert(
+    jobs['publish-stable'].if?.includes(
+      "needs.review-stable.result == 'skipped' && needs.prepare.outputs.admin == 'true'"
+    )
+  );
+
+  // Exercise the real permission and review checks with GitHub responses on stdin.
+  const authorized = (script: string, response: unknown, trigger = 'promoter') =>
+    spawnSync('bash', ['-ec', `gh() { cat; }\n${script}`], {
+      input: JSON.stringify(response),
+      env: {
+        PATH: process.env.PATH,
+        GITHUB_ACTOR: 'promoter',
+        GITHUB_ACTOR_ID: '42',
+        GITHUB_TRIGGERING_ACTOR: trigger,
+        GITHUB_REPOSITORY: 'ComposioHQ/composio',
+        GITHUB_RUN_ID: '100',
+      },
+    }).status === 0;
+
+  const checkAdmin = readFileSync(
+    new URL('../.github/scripts/cli-release/is-release-admin.sh', import.meta.url),
+    'utf8'
+  );
+  const user = { type: 'User', id: 42 };
+  const admin = { permission: 'admin', user };
+  const checkReview = review.steps?.[0].run ?? 'exit 1';
+  const approved = { state: 'approved', user, environments: [{ name: 'cli-release-review' }] };
+
+  assert(authorized(checkAdmin, admin));
+  assert(!authorized(checkAdmin, { permission: 'maintain', user }));
+  assert(!authorized(checkAdmin, { ...admin, user: { ...user, id: 43 } }));
+  assert(!authorized(checkAdmin, { ...admin, user: { ...user, type: 'Bot' } }));
+  assert(!authorized(checkAdmin, admin, 'another-writer'));
+  assert(!authorized(checkAdmin, {}));
+  assert(authorized(checkReview, [approved]));
+  assert(!authorized(checkReview, []));
+  assert(!authorized(checkReview, [{ ...approved, state: 'rejected' }]));
+  assert(!authorized(checkReview, [{ ...approved, user: { type: 'Bot' } }]));
+  assert(!authorized(checkReview, [{ ...approved, environments: [{ name: 'other' }] }]));
 
   if (
     !selfUpdateCheck ||

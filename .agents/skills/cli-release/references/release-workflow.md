@@ -34,6 +34,7 @@ Every dispatch runs from `next`. `prepare` refuses any other ref, because only `
 | Job                        | Environment          | Holds                                      |
 | -------------------------- | -------------------- | ------------------------------------------ |
 | `Sign beta manifest`       | `cli-release`        | `CLI_RELEASE_BETA_SIGNING_KEY`             |
+| `Review stable release`    | `cli-release-review` | Read access to the run's review history    |
 | `Sign and publish stable`  | `cli-release-stable` | the stable key and the release App         |
 | `Withdraw stable release`  | `cli-release-stable` | the stable key and the release App         |
 | `Publish beta`, all others | none                 | `GITHUB_TOKEN`, which never signs anything |
@@ -44,7 +45,7 @@ Every dispatch runs from `next`. `prepare` refuses any other ref, because only `
 | ---------------------------- | --------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
 | Ship an ordinary CLI change  | Merge the reviewed PR to `next`                                       | The push builds and signs a rolling beta automatically.                                       |
 | Build a beta with a version  | Dispatch `build-beta` from `next` with `version`                      | A signed prerelease is built from `next`'s head commit.                                       |
-| Publish a stable CLI         | Dispatch `promote-stable` from `next` with `tag` set to a tested beta | After a reviewer approves, the beta's commit is rebuilt, signed and published as stable.      |
+| Publish a stable CLI         | Dispatch `promote-stable` from `next` with `tag` set to a tested beta | The workflow rebuilds the beta's commit. A verified admin's dispatch authorizes promotion.    |
 | Ship a fix for a bad release | The same promotion with `urgent=true`                                 | The manifest waives the 48-hour soak, so background updaters take it at once.                 |
 | Stop a bad stable release    | Dispatch `withdraw-stable` from `next` with `tag` set to the stable   | After a reviewer approves, the signed index drops it and `latest.txt` names the previous one. |
 | Resume a failed promotion    | Re-run or re-dispatch the same beta after inspecting the draft        | An unpublished draft can be resumed and its assets replaced.                                  |
@@ -198,16 +199,18 @@ gh run list \
 gh run watch RUN_ID --repo "$REPOSITORY" --compact --exit-status
 ```
 
-The run builds and drafts the release, then waits at **Sign and publish stable** for a reviewer. That job signs the manifest with the stable key, checks every draft asset against it, publishes the release with the release App's token (which creates the stable tag), and signs a new `stable-index.txt` that lists the release first. The manifest says `soak_hours 48`, so background updaters wait two days before taking it. `composio upgrade` and fresh installs take it at once.
+The workflow builds the draft and tests upgrades. When a repository admin dispatches the promotion, it checks the account ID and current permission at dispatch and again before signing. Other promotions pause at **Review stable release**. A failed initial lookup also requires review.
+
+**Sign and publish stable** signs the manifest, verifies the draft assets, publishes with the release App, then signs a new `stable-index.txt` listing this version first. With `soak_hours 48`, background updaters wait two days. `composio upgrade` and fresh installs take it at once.
 
 Promotions run one at a time: every `promote-stable` run shares one concurrency group, so a second dispatch waits until the first is published or rejected. GitHub keeps only one waiting run per group, so a third dispatch cancels the second while it waits.
 
 ## Approve A Stable Run
 
-A person listed as a reviewer of `cli-release-stable` approves the run on its page (**Review deployments**), or with the API. Check the run's inputs and the beta first. An agent stops at this point and reports the run URL; it never approves.
+All withdrawals and promotions without a verified admin require review. Check the action, tag and target commit. A reviewer of `cli-release-review` approves on the run page (**Review deployments**) or with the API. An agent reports the run URL and never approves.
 
 ```bash
-ENV_ID=$(gh api "repos/$REPOSITORY/environments/cli-release-stable" --jq .id)
+ENV_ID=$(gh api "repos/$REPOSITORY/environments/cli-release-review" --jq .id)
 
 gh api "repos/$REPOSITORY/actions/runs/RUN_ID/pending_deployments" \
   --jq '.[] | {environment: .environment.name, current_user_can_approve}'
@@ -222,7 +225,7 @@ Reject with `-f state=rejected` to stop the run before anything is signed. A rej
 
 ## Urgent Promotion
 
-Use `urgent=true` for a release that fixes a bad or withdrawn stable, or a security fix. The manifest then says `soak_hours 0`, so background updaters take the release on their next check instead of two days later. Everything else matches a normal promotion, including the reviewer's approval.
+Use `urgent=true` for a release that fixes a bad or withdrawn stable, or a security fix. The manifest then says `soak_hours 0`, so background updaters take the release on their next check. The same approval rules apply.
 
 ```bash
 gh workflow run build-cli-binaries.yml \
@@ -315,7 +318,7 @@ rm -rf "$work"
 
 Each `openssl` call must print `Verified OK`. A release or index signed with the offline recovery key verifies with `ROLE=recovery` instead.
 
-Report the stable tag, promoted beta, target commit, workflow URL, approver, asset count and state, signature result, `soak_hours`, and installation result.
+Report the stable tag, promoted beta, target commit, workflow URL, dispatching admin or reviewer, asset count and state, signature result, `soak_hours`, and installation result.
 
 ## Failure Recovery
 
@@ -326,7 +329,8 @@ Report the stable tag, promoted beta, target commit, workflow URL, approver, ass
 - **`is not on next's first-parent history`:** the beta was not built from a push to `next`: its commit is outside `next`, ahead of the dispatch commit, or inside a merged branch. Promote the beta that the push of the merge built.
 - **`the checkout is shallow or not a git repository`:** the `prepare` checkout lost its full history. Restore `fetch-depth: 0` on that checkout.
 - **`The signing key does not match the <role> key pinned`:** the environment secret and `ts/packages/cli/release-keys.pem` disagree, usually mid-rotation. Finish the steps in `references/release-signing.md`, then re-run the job.
-- **Sign job stuck waiting or failing on an empty key:** no reviewer approved, or the environment is missing or doesn't admit `next`. GitHub creates a missing environment on first use with no reviewer and no secrets, so a sign job then fails on an empty `SIGNING_KEY`. Check the environments with the verification commands in `references/release-signing.md`.
+- **Review or signing waits unexpectedly.** Check the pending environment and the settings in `references/release-signing.md`. A missing `cli-release-review` rule fails the review check. A reviewer on `cli-release-stable` prompts even for admins.
+- **Admin recheck fails.** A partial rerun can reuse the original admin decision. The same admin must still have access and start that rerun. For an unpublished draft, dispatch the same beta again to reevaluate the request.
 - **The existing stable index doesn't verify, or is older than one the branch already held:** someone pushed `cli-release-metadata` without the stable key, or replayed an old index. Publish and withdraw stop without signing. Restore the last signed `stable-index.txt` and `.sig` from the branch history, check them with the commands in [Verify Completion](#verify-completion), and re-run the job.
 - **`Push to cli-release-metadata was rejected`:** another run changed the index after this one read it. Re-run the failed job; it reads the new index and applies its change on top.
 - **`Refusing to withdraw ... the only release in the stable index`:** publish a fixed stable first, then withdraw.

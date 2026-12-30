@@ -42,10 +42,8 @@ on:
 # assets. `prepare` reads releases (gh release list) and `build` uploads workflow artifacts — both
 # work with read access. Jobs that need more opt up for themselves.
 #
-# Signing keys live in two environments that admit next only. `cli-release` holds the beta key;
-# `cli-release-stable` requires a reviewer and holds the stable key and the release App, whose
-# token alone may create stable tags and push cli-release-metadata. Jobs in either environment
-# run no pnpm install and keep no git credentials.
+# Only next can reach the signing keys. The separate cli-release-review environment holds
+# no secrets. It gates withdrawals and promotions that a repository admin didn't dispatch.
 permissions:
   contents: read
 
@@ -80,6 +78,7 @@ jobs:
       mode: ${{ steps.resolve.outputs.mode }}
       build_sha: ${{ steps.resolve.outputs.build_sha }}
       soak_hours: ${{ steps.resolve.outputs.soak_hours }}
+      admin: ${{ steps.promoter.outputs.admin }}
 
     steps:
       # Full commit history, without trees or blobs, so the resolver can check that a promoted
@@ -106,6 +105,18 @@ jobs:
           RUN_NUMBER: ${{ github.run_number }}
           COMMIT_SHA: ${{ github.sha }}
         run: bash .github/scripts/cli-release/resolve-release-target.sh
+
+      - name: Check the promotion requester's repository permission
+        id: promoter
+        if: steps.resolve.outputs.mode == 'stable'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if bash .github/scripts/cli-release/is-release-admin.sh; then
+            echo 'admin=true' >> "$GITHUB_OUTPUT"
+          else
+            echo 'Repository admin permission unconfirmed. This promotion requires review.'
+          fi
 
       # The baked toolkit slugs decide whether `composio execute` resolves a
       # toolkit locally or pays for a catalog fetch. A stale list is never
@@ -519,7 +530,8 @@ jobs:
     permissions:
       contents: read
     steps:
-      - name: Checkout workflow release helpers
+      - &release-helpers
+        name: Checkout workflow release helpers
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.workflow_sha }}
@@ -574,16 +586,7 @@ jobs:
       MANIFEST: signed/cli-release-manifest.txt
       RELEASE_HELPERS_DIR: ${{ github.workspace }}/.release-workflow/.github/scripts/cli-release
     steps:
-      - name: Checkout workflow release helpers
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .release-workflow
-          persist-credentials: false
-          sparse-checkout: |
-            .github/scripts/cli-release
-            ts/packages/cli/release-keys.pem
-          sparse-checkout-cone-mode: false
+      - *release-helpers
 
       # An artifact, so not trusted as is: check-signed-assets.sh verifies its signature and the
       # draft's own digests before the release is published.
@@ -614,12 +617,37 @@ jobs:
       - name: Publish release (flip draft → published)
         run: gh release edit "$RELEASE_TAG" --draft=false --latest=false
 
-  # Each run waits for a reviewer. It signs and publishes the stable release and the stable
-  # index in one job, so released_at is the approved publication time.
+  review-stable:
+    name: Review stable release
+    needs: [prepare, draft, upgrade-check]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/next' && needs.prepare.result == 'success' &&
+      (needs.prepare.outputs.mode == 'withdraw' ||
+       (needs.prepare.outputs.mode == 'stable' && needs.prepare.outputs.admin != 'true' &&
+        needs.draft.result == 'success' && needs.upgrade-check.result == 'success'))
+    runs-on: ubuntu-latest
+    environment: cli-release-review
+    permissions:
+      actions: read
+    steps:
+      # GitHub creates a missing environment without rules. Require actual review evidence.
+      - name: Verify the deployment review
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          reviews=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/approvals")
+          jq -e 'any(.[]; .state == "approved" and .user.type == "User" and
+            any(.environments[]; .name == "cli-release-review")) or
+            error("Missing human approval for cli-release-review")' <<< "$reviews"
+
   publish-stable:
     name: Sign and publish stable
-    needs: [prepare, windows, windows_arm64, draft, upgrade-check]
-    if: ${{ !cancelled() && needs.draft.result == 'success' && needs.upgrade-check.result == 'success' && needs.prepare.outputs.mode == 'stable' && github.ref == 'refs/heads/next' }}
+    needs: [prepare, windows, windows_arm64, draft, upgrade-check, review-stable]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/next' && needs.prepare.outputs.mode == 'stable' &&
+      needs.draft.result == 'success' && needs.upgrade-check.result == 'success' &&
+      (needs.review-stable.result == 'success' ||
+       (needs.review-stable.result == 'skipped' && needs.prepare.outputs.admin == 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: cli-release-stable
@@ -635,8 +663,18 @@ jobs:
       MANIFEST: signed/cli-release-manifest.txt
       RELEASE_HELPERS_DIR: ${{ github.workspace }}/.release-workflow/.github/scripts/cli-release
     steps:
-      # The release App's credentials exist only in cli-release-stable.
-      - name: Create release App token
+      - *release-helpers
+
+      # A partial rerun can reuse prepare's outputs after an admin lost access or
+      # a different person requested the rerun. Check again before using any secret.
+      - name: Recheck admin permission before signing
+        if: needs.review-stable.result != 'success'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash "$RELEASE_HELPERS_DIR/is-release-admin.sh"
+
+      - &release-app
+        name: Create release App token
         id: app
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app]
         with:
@@ -645,17 +683,6 @@ jobs:
           owner: ComposioHQ
           repositories: composio
           permission-contents: write
-
-      - name: Checkout workflow release helpers
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .release-workflow
-          persist-credentials: false
-          sparse-checkout: |
-            .github/scripts/cli-release
-            ts/packages/cli/release-keys.pem
-          sparse-checkout-cone-mode: false
 
       # A re-run after publication only has the metadata left to do: a published release's
       # assets are immutable. If the release was withdrawn since, update-release-metadata.sh
@@ -733,8 +760,10 @@ jobs:
   # installs: every path that resolves "latest" reads the signed index or latest.txt.
   withdraw-stable:
     name: Withdraw stable release
-    needs: prepare
-    if: needs.prepare.outputs.mode == 'withdraw' && github.ref == 'refs/heads/next'
+    needs: [prepare, review-stable]
+    if: >-
+      !cancelled() && github.ref == 'refs/heads/next' && needs.prepare.outputs.mode == 'withdraw' &&
+      needs.review-stable.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: cli-release-stable
@@ -748,27 +777,8 @@ jobs:
       WITHDRAW_TAG: ${{ needs.prepare.outputs.release_tag }}
       RELEASE_HELPERS_DIR: ${{ github.workspace }}/.release-workflow/.github/scripts/cli-release
     steps:
-      # The release App's credentials exist only in cli-release-stable.
-      - name: Create release App token
-        id: app
-        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0 # zizmor: ignore[github-app]
-        with:
-          client-id: ${{ vars.SDK_RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.SDK_RELEASE_APP_PRIVATE_KEY }}
-          owner: ComposioHQ
-          repositories: composio
-          permission-contents: write
-
-      - name: Checkout workflow release helpers
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          ref: ${{ github.workflow_sha }}
-          path: .release-workflow
-          persist-credentials: false
-          sparse-checkout: |
-            .github/scripts/cli-release
-            ts/packages/cli/release-keys.pem
-          sparse-checkout-cone-mode: false
+      - *release-helpers
+      - *release-app
 
       # Also records the version in withdrawn.txt, so a re-run of its promotion can't list it again.
       - name: Remove the release from the signed stable index
