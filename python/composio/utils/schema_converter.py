@@ -388,17 +388,17 @@ def _conjoined_properties(
         if not isinstance(node, dict) or id(node) in seen:
             return
         seen.add(id(node))
+        if "$ref" not in node or siblings_apply:
+            for name, prop in node.get("properties", {}).items():
+                properties.setdefault(name, prop)
+            if isinstance(node.get("required"), list):
+                required.update(node["required"])
+            for branch in node.get("allOf", ()):
+                collect(branch)
+        # Last, as in a prepared schema, so the node's own properties win.
         if "$ref" in node:
             resolver = resolver or SchemaReferenceResolver(root_schema)
             collect(resolver.resolve(node["$ref"], node))
-            if not siblings_apply:
-                return
-        for name, prop in node.get("properties", {}).items():
-            properties.setdefault(name, prop)
-        if isinstance(node.get("required"), list):
-            required.update(node["required"])
-        for branch in node.get("allOf", ()):
-            collect(branch)
 
     collect(schema)
     return properties, required

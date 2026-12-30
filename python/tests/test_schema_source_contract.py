@@ -895,6 +895,22 @@ def test_a_subschema_converted_with_its_root_keeps_all_its_names(schema):
     assert set(model.model_fields) == {"a", "b"}
 
 
+def test_a_property_beside_a_reference_names_the_field_type_at_any_depth():
+    schema = {
+        "type": "object",
+        "$ref": "#/$defs/A",
+        "properties": {"a": {"type": "integer"}},
+    }
+    definitions = {"$defs": {"A": _A}}
+    root = json_schema_to_pydantic_type({**schema, **definitions})
+    nested = json_schema_to_pydantic_type(
+        schema, root_schema={"properties": {"p": schema}, **definitions}
+    )
+
+    for model in (root, nested):
+        assert "int" in str(model.model_fields["a"].annotation)
+
+
 @pytest.mark.parametrize("dialect", ["draft-07", "2020-12"])
 def test_fields_of_a_nested_resource_resolve_against_its_own_identifier(dialect):
     uri, keyword = {
