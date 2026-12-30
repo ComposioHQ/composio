@@ -340,12 +340,17 @@ describe('tuples of a raw shape', () => {
     { target: 'draft-2020-12', reader: new Ajv2020({ strict: false }), exact: true },
     { target: 'draft-7', reader: new Ajv({ strict: false }), exact: knowsTarget },
   ] as const;
+  const modern = { $schema: 'https://json-schema.org/draft/2020-12/schema' };
+  const textItem = { type: 'string' } as const;
+  const integer = { type: 'integer' } as const;
+  const list: JsonSchema = { prefixItems: [true, integer] };
   const cases: ReadonlyArray<{
     name: string;
     dialect?: { $schema: string };
     tuple: JsonSchema;
     accepted: unknown[];
-    rejected: unknown[];
+    rejected?: unknown[];
+    positional?: unknown[];
   }> = [
     {
       name: 'a closed Draft 7 tuple',
@@ -357,13 +362,13 @@ describe('tuples of a raw shape', () => {
       name: 'a Draft 7 tuple with a typed rest',
       tuple: { type: 'array', items: [{ type: 'string' }], additionalItems: { type: 'integer' } },
       accepted: [['x'], ['x', 1, 2]],
-      rejected: [[1], ['x', 'y']],
+      positional: [[1], ['x', 'y']],
     },
     {
       name: 'an open Draft 7 tuple',
       tuple: { type: 'array', items: [{ type: 'string' }] },
       accepted: [['x', 1, null]],
-      rejected: [[1]],
+      positional: [[1]],
     },
     {
       name: 'an empty Draft 7 tuple with a typed rest',
@@ -375,19 +380,106 @@ describe('tuples of a raw shape', () => {
       name: 'a nested, referenced Draft 7 tuple',
       tuple: { type: 'array', items: [{ $ref: '#/$defs/pair' }], additionalItems: false },
       accepted: [[['x', 1]]],
-      rejected: [[['x', 'y']], [['x', 1, 2]]],
+      rejected: [[['x', 1, 2]]],
+      positional: [[['x', 'y']]],
     },
     {
       name: 'a closed Draft 2020-12 tuple',
-      dialect: { $schema: 'https://json-schema.org/draft/2020-12/schema' },
+      dialect: modern,
       tuple: { type: 'array', prefixItems: [{ type: 'string' }], items: false },
       accepted: [[], ['x']],
       rejected: [[1], ['x', 'y']],
     },
+    {
+      name: 'an open Draft 2020-12 tuple',
+      dialect: modern,
+      tuple: { type: 'array', prefixItems: [textItem] },
+      accepted: [[], ['x', 1]],
+      positional: [[1]],
+    },
+    {
+      name: 'a tuple closed by unevaluatedItems',
+      dialect: modern,
+      tuple: { type: 'array', prefixItems: [textItem], unevaluatedItems: false },
+      accepted: [[], ['x']],
+      rejected: [['x', 'y'], [1]],
+    },
+    {
+      name: 'a tuple with a typed unevaluated tail',
+      dialect: modern,
+      tuple: { type: 'array', prefixItems: [textItem], unevaluatedItems: integer },
+      accepted: [['x', 1]],
+      positional: [['x', 'y'], [1]],
+    },
+    {
+      name: 'unevaluatedItems without a prefix',
+      dialect: modern,
+      tuple: { type: 'array', unevaluatedItems: integer },
+      accepted: [[], [1]],
+      rejected: [['x']],
+    },
+    {
+      name: 'an explicit items schema even when contains matches tail values',
+      dialect: modern,
+      tuple: {
+        type: 'array',
+        prefixItems: [textItem],
+        items: integer,
+        contains: textItem,
+        unevaluatedItems: false,
+      },
+      accepted: [['x', 1]],
+      positional: [['x', 'y']],
+    },
+    {
+      name: 'a closed heterogeneous tuple',
+      tuple: { type: 'array', items: [textItem, integer], additionalItems: false, maxItems: 4 },
+      accepted: [[], ['x'], ['x', 1]],
+      rejected: [['x', 1, 2]],
+      positional: [[1, 'x']],
+    },
+    {
+      name: 'a uniform tuple with a stricter length limit',
+      tuple: { type: 'array', items: [textItem, textItem], additionalItems: false, maxItems: 1 },
+      accepted: [['x']],
+      rejected: [[1], ['x', 'y']],
+    },
+    {
+      name: 'a uniform typed tail',
+      tuple: { type: 'array', items: [textItem], additionalItems: textItem },
+      accepted: [['x', 'y']],
+      rejected: [[1], ['x', 1]],
+    },
+    {
+      name: 'only active Draft 7 tuple keywords',
+      tuple: { type: 'array', prefixItems: [integer], unevaluatedItems: false },
+      accepted: [['x', 1]],
+    },
+    ...[
+      { contains: integer },
+      { allOf: [list] },
+      { anyOf: [list] },
+      { oneOf: [list] },
+      { if: true, then: list },
+      { if: false, else: list },
+      { $ref: '#/$defs/list' },
+    ].map(sibling => ({
+      name: `a prefix with items evaluated by ${JSON.stringify(sibling)}`,
+      dialect: modern,
+      tuple: {
+        type: 'array' as const,
+        prefixItems: [textItem],
+        unevaluatedItems: false,
+        ...sibling,
+      },
+      accepted: [['x', 1]],
+      positional: [[1]],
+    })),
   ];
 
   describe.each(readers)('exported to $target', ({ target, reader, exact }) => {
-    it.each(cases)('states $name', ({ dialect, tuple, accepted, rejected }) => {
+    it.each(cases)('states $name', testCase => {
+      const { dialect, tuple, accepted, rejected = [], positional = [] } = testCase;
       const object = z.object(
         jsonSchemaToZodShape({
           ...dialect,
@@ -395,6 +487,7 @@ describe('tuples of a raw shape', () => {
           properties: { value: tuple },
           required: ['value'],
           $defs: {
+            list,
             pair: {
               type: 'array',
               items: [{ type: 'string' }, { type: 'integer' }],
@@ -410,11 +503,11 @@ describe('tuples of a raw shape', () => {
         expect(validate({ value }), JSON.stringify(value)).toBe(true);
       }
 
-      for (const value of rejected) {
+      for (const value of [...rejected, ...positional])
         expect(object.safeParse({ value }).success).toBe(false);
 
-        if (exact) expect(validate({ value }), JSON.stringify(value)).toBe(false);
-      }
+      for (const value of exact ? [...rejected, ...positional] : rejected)
+        expect(validate({ value }), JSON.stringify(value)).toBe(false);
     });
   });
 
