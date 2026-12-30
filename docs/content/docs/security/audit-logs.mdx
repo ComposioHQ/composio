@@ -1,10 +1,10 @@
 ---
 title: Audit logs
-description: See who changed your organization's members, projects, API keys, webhook subscriptions, and session configs, and when.
+description: See who changed your organization's members, projects, API keys, webhook subscriptions, policies, and session configs, and when.
 keywords: [audit logs, audit trail, activity log, change history, organization admin, compliance, security, retention]
 ---
 
-Audit logs show who changed your organization and when. Composio records an event each time someone changes your organization or its members, projects, API keys, webhook subscriptions, or session configs. It records changes made in the dashboard, through the API, and with the CLI.
+Audit logs show who changed your organization and when. Composio records an event each time someone changes your organization or its members, projects, API keys, webhook subscriptions, policies, or session configs. It records changes made in the dashboard, through the API, and with the CLI.
 
 Use audit logs to find out who revoked an API key, who turned off two-factor authentication for a project, or what a member changed before they left your team.
 
@@ -43,7 +43,8 @@ When one change revokes several keys, the log shows a single summary event next 
 | Projects | Creating, renaming, or deleting a project, and changing its settings, such as two-factor authentication, Zero Data Retention, Instant, or triggers |
 | API keys | Creating or revoking project API keys and changing their allowed IPs. Regenerating or revoking organization API keys. Creating or revoking user API keys, and approving a CLI login |
 | Webhook subscriptions | Creating, updating, or deleting a subscription, and rotating its secret |
-| Session configs | Creating, updating, archiving, or restoring a session config |
+| Policies | Creating, updating, archiving, or restoring a policy |
+| Session configs | Creating, updating, archiving, or restoring a legacy session config |
 
 ## What audit logs don't record
 
