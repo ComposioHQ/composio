@@ -44,7 +44,7 @@
     "agent"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "dependencies": {
     "safe-stable-stringify": "^3.0.1",
     "@composio/json-schema-to-zod": "workspace:*"

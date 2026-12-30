@@ -41,7 +41,7 @@
     "llamaindex"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "peerDependencies": {
     "@composio/core": "workspace:^",
     "llamaindex": "^0.12.0"

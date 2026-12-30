@@ -49,7 +49,7 @@
     "agents"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "peerDependencies": {
     "@composio/core": "workspace:^",
     "@tanstack/ai": "^1.11.0"

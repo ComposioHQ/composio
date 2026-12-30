@@ -43,7 +43,7 @@
     "mastra"
   ],
   "author": "",
-  "license": "ISC",
+  "license": "MIT",
   "peerDependencies": {
     "@composio/core": "workspace:^",
     "@mastra/core": "^1.46.0",

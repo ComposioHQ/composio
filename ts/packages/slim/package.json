@@ -109,7 +109,7 @@
   "contributors": [
     "Alberto Schiabel <alberto.schiabel@gmail.com> (https://github.com/jkomyno)"
   ],
-  "license": "ISC",
+  "license": "MIT",
   "peerDependencies": {
     "zod": ">=4.1.13 <5"
   },
