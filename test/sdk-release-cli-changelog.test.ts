@@ -160,6 +160,88 @@ test('files shipped changesets, keeps pending ones, and writes the public entry'
     )
   ));
 
+test('starts after a withdrawn release that is the latest changelog version', () =>
+  runRelease(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const { join } = yield* Path.Path;
+        const cwd = yield* fs.makeTempDirectoryScoped({ prefix: 'cli-changelog-withdrawn-' });
+        const packageChangelog = join(cwd, 'ts/packages/cli/CHANGELOG.md');
+        const docsChangelog = join(cwd, 'docs/content/changelog');
+        const changesets = join(cwd, '.changeset');
+
+        const git = (...args: string[]) => run('git', args, { cwd });
+
+        const commitAndTag = (version: string) =>
+          Effect.gen(function* () {
+            yield* git('add', '-A');
+            yield* git(
+              '-c',
+              'user.name=Test',
+              '-c',
+              'user.email=test@example.com',
+              '-c',
+              'commit.gpgSign=false',
+              '-c',
+              'core.hooksPath=/dev/null',
+              'commit',
+              '-qm',
+              version
+            );
+            yield* git('tag', `@composio/cli@${version}`);
+          });
+
+        yield* git('init', '-q');
+        yield* fs.makeDirectory(join(cwd, 'ts/packages/cli'), { recursive: true });
+        yield* fs.makeDirectory(docsChangelog, { recursive: true });
+        yield* fs.makeDirectory(changesets, { recursive: true });
+        yield* fs.writeFileString(join(changesets, 'README.md'), '# Changesets\n');
+        yield* fs.writeFileString(packageChangelog, header + history);
+        yield* commitAndTag('0.5.0');
+        yield* fs.writeFileString(
+          join(changesets, 'cli-withdrawn.md'),
+          '---\n"@composio/cli": patch\n---\n\nShip a fix.\n'
+        );
+        yield* commitAndTag('0.6.0');
+        // 0.6.0 was filed while it was published, then withdrawn: GitHub now lists it as a
+        // prerelease, so the published stable releases no longer include it.
+        const withdrawnSection = '\n## 0.6.0\n\n### Patch Changes\n\n- Ship a fix.\n';
+
+        yield* fs.writeFileString(packageChangelog, header + withdrawnSection + history);
+        yield* fs.remove(join(changesets, 'cli-withdrawn.md'));
+        yield* fs.writeFileString(
+          join(changesets, 'cli-fix.md'),
+          '---\n"@composio/cli": patch\n---\n\nFix the fix.\n'
+        );
+        yield* commitAndTag('0.6.1');
+
+        yield* run(
+          'bun',
+          [join(import.meta.dir, '../scripts/sdk-release/update-cli-changelog.ts')],
+          {
+            cwd,
+            env: { GH_REPO: repository },
+            input: [
+              '@composio/cli@0.6.1\t2026-12-09T01:00:00Z',
+              '@composio/cli@0.5.0\t2026-11-09T16:00:00Z',
+            ].join('\n'),
+          }
+        );
+
+        expect(yield* fs.readFileString(packageChangelog, 'utf8')).toBe(
+          header +
+            '\n## 0.6.1\n\n### Patch Changes\n\n- Fix the fix.\n\n' +
+            '[Compare with 0.6.0](https://github.com/ComposioHQ/composio/compare/%40composio%2Fcli%400.6.0...%40composio%2Fcli%400.6.1)\n' +
+            withdrawnSection +
+            history
+        );
+        expect(yield* fs.readDirectory(docsChangelog)).toEqual(['12-09-26-cli-0-6-1.mdx']);
+        expect(yield* fs.readDirectory(changesets)).toEqual(['README.md']);
+      })
+    )
+  ));
+
 test('reads only CLI changesets, largest bump first', () => {
   const notes = cliChangesets([
     { id: 'cli-b', summary: 'B fix.', releases: [{ name: '@composio/cli', type: 'patch' }] },

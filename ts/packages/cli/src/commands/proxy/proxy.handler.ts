@@ -1,8 +1,6 @@
 import { Effect, Result, Option } from 'effect';
 import type { SessionProxyExecuteParams } from '@composio/client/resources/tool-router/session';
 import { resolveExplicitTextInput } from 'src/effects/resolve-optional-text-input';
-import { resolveToolRouterSession } from 'src/effects/create-tool-router-session';
-import { gateToolExecution } from 'src/services/tool-permissions';
 import {
   getFreshConsumerConnectedToolkitsFromCache,
   refreshConsumerConnectedToolkitsCache,
@@ -17,17 +15,17 @@ import {
   mapComposioError,
 } from 'src/services/composio-error-overrides';
 import { parseJsonRecord } from 'src/utils/parse-json';
-import { toolInputRequiredError } from 'src/utils/tool-input-required';
-import { resolveConnectedAccountForToolkit } from 'src/services/connected-account-selection';
 import { printBillingRecovery, resolveBillingRecovery } from 'src/services/billing-recovery';
 import type { BillingRefusalContext } from 'src/services/billing-workspace';
 import { findBillingRefusal, billingRecoveryText } from 'src/services/billing-refusal';
-import { ProxyRequestError, ReportedProxyCommandError } from './proxy.errors';
+import { PROXY_METHODS } from 'src/services/run-proxy-protocol';
+import { ReportedProxyCommandError } from './proxy.errors';
 import {
   formatProxyErrorOutput,
   formatProxyNotConnectedOutput,
   formatProxyOutput,
 } from './proxy.format';
+import { openProxySession, sendProxyRequest } from './proxy.request';
 
 /** The argument and flags of `composio proxy`. */
 export type ProxyParams = {
@@ -40,22 +38,9 @@ export type ProxyParams = {
   readonly skipConnectionCheck: boolean;
 };
 
-type ProxyMethod = Extract<
-  SessionProxyExecuteParams['method'],
-  'GET' | 'POST' | 'PUT' | 'DELETE' | 'PATCH'
->;
-
-const SUPPORTED_PROXY_METHODS: ReadonlyArray<ProxyMethod> = [
-  'GET',
-  'POST',
-  'PUT',
-  'DELETE',
-  'PATCH',
-];
-
-export const normalizeProxyMethod = (value: string): ProxyMethod => {
+export const normalizeProxyMethod = (value: string): (typeof PROXY_METHODS)[number] => {
   const normalized = value.trim().toUpperCase();
-  const supported = SUPPORTED_PROXY_METHODS.find(method => method === normalized);
+  const supported = PROXY_METHODS.find(method => method === normalized);
 
   if (!supported) {
     throw new Error('Unsupported method. Use one of GET, POST, PUT, DELETE, PATCH.');
@@ -84,12 +69,16 @@ export const parseProxyHeader = (value: string): { name: string; value: string }
 export const parseProxyBody = (raw: string): unknown =>
   Result.getOrElse(parseJsonRecord(raw), (): unknown => raw);
 
-const handleProxyExecutionError = (params: {
+/**
+ * Reports a proxied call that was not made, on stderr and as JSON on stdout, then fails. Without a
+ * `billingContext`, a billing refusal is reported like any other failure.
+ */
+export const handleProxyExecutionError = (params: {
   readonly ui: TerminalUI;
   readonly error: unknown;
   readonly toolkit: string;
   readonly endpoint: string;
-  readonly billingContext: BillingRefusalContext;
+  readonly billingContext?: BillingRefusalContext;
 }) =>
   Effect.gen(function* () {
     const mapped = mapComposioError({
@@ -101,7 +90,7 @@ const handleProxyExecutionError = (params: {
     // A response from the proxied API is a result. Only Composio's refusal gets billing guidance.
     const billingRefusal = findBillingRefusal(params.error);
 
-    if (Option.isSome(billingRefusal)) {
+    if (Option.isSome(billingRefusal) && params.billingContext) {
       const recovery = yield* resolveBillingRecovery(billingRefusal.value, params.billingContext);
 
       yield* params.ui.log.error(escapeTerminalText(recovery.headline));
@@ -248,102 +237,39 @@ export const runProxy = (params: ProxyParams) =>
           orgId: resolvedProject.orgId,
           projectId: resolvedProject.projectId,
         });
-        // Always resolve through here, even with no --account: this is what
-        // makes the "multiple accounts, none aliased default" case fail
-        // loudly instead of resolveToolRouterSession silently picking one
-        // via resolveDefaultConnectedAccountsByToolkit.
-        const selectedConnectedAccountId = yield* resolveConnectedAccountForToolkit({
+        const { sessionId } = yield* openProxySession({
           client,
-          toolkitSlug: normalizedToolkit,
-          userId: consumerUserId,
-          selector: account,
-        });
-        const { sessionId, permissionSnapshot, connectedAccounts, connectedAccountWordIds } =
-          yield* resolveToolRouterSession(client, consumerUserId, {
-            toolkits: [normalizedToolkit],
-            connectedAccounts: selectedConnectedAccountId
-              ? { [normalizedToolkit]: selectedConnectedAccountId }
-              : undefined,
-            cacheScope: {
-              orgId: resolvedProject.orgId,
-              projectId: resolvedProject.projectId,
-              consumerUserId,
-            },
-          });
-
-        // Same consumer permission gate as `composio execute`, checked against
-        // the account the session will use (explicit `--account` or default).
-        yield* gateToolExecution({
-          toolSlug: normalizedToolkit,
-          connectedAccountId: connectedAccounts?.[normalizedToolkit],
-          connectedAccountWordId: connectedAccountWordIds?.[normalizedToolkit],
-          snapshot: permissionSnapshot,
+          toolkit: normalizedToolkit,
+          account,
+          orgId: resolvedProject.orgId,
+          projectId: resolvedProject.projectId,
+          consumerUserId,
         });
 
-        const failed = (cause: unknown) =>
-          new ProxyRequestError({
-            message: `Failed to proxy ${normalizedMethod} ${endpoint} via "${normalizedToolkit}".`,
-            cause,
-          });
-
-        return yield* client.toolRouter.session
-          .proxyExecute(
-            sessionId,
-            {
-              toolkit_slug: normalizedToolkit,
-              endpoint,
-              method: normalizedMethod,
-              ...(parsedBody !== undefined ? { body: parsedBody } : {}),
-              ...(headerParameters.length > 0 ? { parameters: headerParameters } : {}),
-            }
-            // A proxied call is not `idempotent`, so it is sent once: a retry
-            // after the upstream API already acted duplicates the side
-            // effect. The response is not validated either, for the same
-            // reason.
-          )
-          .pipe(
-            Effect.mapError(failed),
-            Effect.flatMap(response => {
-              if (response.result_type === 'input_required') {
-                return Effect.fail(
-                  failed(
-                    toolInputRequiredError(
-                      `${normalizedMethod} proxy call via "${normalizedToolkit}"`,
-                      response
-                    )
-                  )
-                );
-              }
-
-              // A session hook blocked the request: there is no HTTP
-              // response to print, only the hook's message.
-              if (response.result_type === 'blocked') {
-                return Effect.fail(
-                  new ProxyRequestError({
-                    message: `${normalizedMethod} proxy call via "${normalizedToolkit}" was blocked by session hook "${response.reason.hook_id}": ${response.message}`,
-                    cause: response.reason,
-                  })
-                );
-              }
-
-              return Effect.succeed(response);
-            }),
-            Effect.matchEffect({
-              onFailure: error =>
-                handleProxyExecutionError({
-                  ui,
-                  error,
-                  toolkit: normalizedToolkit,
-                  endpoint,
-                  billingContext: {
-                    orgId: resolvedProject.orgId,
-                    projectMode:
-                      resolvedProject.projectType === 'CONSUMER' ? 'consumer' : 'developer',
-                  },
-                }),
-              onSuccess: Effect.succeed,
-            })
-          );
+        return yield* sendProxyRequest(client, sessionId, {
+          toolkit_slug: normalizedToolkit,
+          endpoint,
+          method: normalizedMethod,
+          // JSON leaves out a field that is undefined.
+          body: parsedBody,
+          parameters: headerParameters.length > 0 ? headerParameters : undefined,
+        }).pipe(
+          Effect.matchEffect({
+            onFailure: error =>
+              handleProxyExecutionError({
+                ui,
+                error,
+                toolkit: normalizedToolkit,
+                endpoint,
+                billingContext: {
+                  orgId: resolvedProject.orgId,
+                  projectMode:
+                    resolvedProject.projectType === 'CONSUMER' ? 'consumer' : 'developer',
+                },
+              }),
+            onSuccess: Effect.succeed,
+          })
+        );
       })
     );
     const output = formatProxyOutput(result);

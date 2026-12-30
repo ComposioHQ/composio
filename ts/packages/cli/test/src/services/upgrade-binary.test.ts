@@ -2,67 +2,82 @@ import { setSystemTime, vi } from 'bun:test';
 import { stubGlobal, stubValue } from 'test/__utils__/test-state';
 import { afterAll, afterEach, beforeEach, describe, expect, it } from '@voila.dev/effect-bun-test';
 import { createHash } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { ConfigProvider, Effect, Exit, Layer, Option } from 'effect';
+import {
+  Clock,
+  ConfigProvider,
+  Deferred,
+  Effect,
+  Exit,
+  Fiber,
+  Layer,
+  Option,
+  Result,
+  Schema,
+} from 'effect';
+import { CandidateChoice } from 'src/services/auto-update-candidate';
+import * as TestClock from 'effect/testing/TestClock';
 import { FetchHttpClient, HttpClient, HttpClientResponse } from 'effect/http';
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as PlatformError from 'effect/PlatformError';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
+import * as BunServices from '@effect/platform-bun/BunServices';
 import { startTestHttpServer } from 'test/__utils__/http-server';
-import { getTerminalCapabilities, TerminalUI } from 'src/services/terminal-ui';
+import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
+import { advanceSeconds, otherWriter, takeOverWhileStaging } from 'test/__utils__/install-lock';
 import {
   formatDownloadProgress,
   formatMegabytes,
   UpgradeBelowMinimumError,
   UpgradeBinary,
   UpgradeBinaryError,
+  type UpgradeBinaryShape,
+  FirstAutoUpdateRelease,
 } from 'src/services/upgrade-binary';
+import { UPDATE_POLICY_FILENAME, UPDATE_SKIP_FILENAME } from 'src/services/auto-update';
 import { NodeOs } from 'src/services/node-os';
+import {
+  acquireInstallLock,
+  INSTALL_LOCK_NAME,
+  InstallLockHeld,
+  InstallLockLost,
+} from 'src/services/install-lock';
+import { sweepInstall } from 'src/services/install-sweep';
 import {
   collectExpectedRunCompanionAssetRelativePaths,
   RELEASE_MANIFEST_FILENAME,
   RUN_COMPANION_RELEASE_TAG_FILENAME,
 } from 'src/services/run-companion-modules';
+import { channelForVersion, ReleaseKeys, type PinnedKey } from 'src/services/release-signature';
+import { ReleaseVerificationError, SigningFloor } from 'src/services/signed-release';
+import {
+  keyListText,
+  makeTestKey,
+  manifestText,
+  stableIndexText,
+  type ManifestFields,
+  type TestSigningKey,
+} from 'test/__utils__/release-signing';
 
-const TerminalUINoop = Layer.succeed(
-  TerminalUI,
-  TerminalUI.of({
-    capabilities: Effect.succeed(
-      getTerminalCapabilities({
-        stdin: { isTTY: false },
-        stdout: { isTTY: false },
-        stderr: { isTTY: false },
-      })
-    ),
-    output: () => Effect.void,
-    stdoutClosed: Effect.never,
-    error: () => Effect.void,
-    intro: () => Effect.void,
-    outro: () => Effect.void,
-    log: {
-      info: () => Effect.void,
-      success: () => Effect.void,
-      warn: () => Effect.void,
-      error: () => Effect.void,
-      step: () => Effect.void,
-      message: () => Effect.void,
-    },
-    note: () => Effect.void,
-    select: (_message, options) => Effect.succeed(options[0].value),
-    confirm: () => Effect.succeed(true),
-    withSpinner: (_message, effect) => effect,
-    useMakeSpinner: (_message, use) =>
-      use({
-        message: () => Effect.void,
-        stop: () => Effect.void,
-        error: () => Effect.void,
-      }),
-  })
-);
+/** What the upgrade warned in the current test. */
+const uiWarnings: Array<string> = [];
+beforeEach(() => {
+  uiWarnings.length = 0;
+});
+
+const terminal = redirectedTerminalUI({ onWarn: message => uiWarnings.push(message) });
 
 // A private home directory: stable-channel lookups record the update-check cache under it.
 const testHomedir = mkdtempSync(join(tmpdir(), 'composio-upgrade-home-'));
@@ -80,6 +95,7 @@ const NodeOsTest = Layer.succeed(
   NodeOs,
   NodeOs.of({
     homedir: testHomedir,
+    hostname: 'test-host',
     tmpdir: '/tmp',
     platform: 'darwin',
     arch: 'arm64',
@@ -88,32 +104,62 @@ const NodeOsTest = Layer.succeed(
 
 const TestPlatform = Layer.mergeAll(BunFileSystem.layer, BunPath.layer);
 
-type UpgradeOptions = {
-  readonly prerelease?: boolean;
-  readonly tag?: string;
-};
+type UpgradeOptions = NonNullable<Parameters<UpgradeBinaryShape['upgrade']>[0]>;
+type RequirementsOf<T> = T extends Effect.Effect<infer _A, infer _E, infer R> ? R : never;
+type UpgradeRequirements =
+  | RequirementsOf<ReturnType<UpgradeBinaryShape['upgrade']>>
+  | RequirementsOf<ReturnType<UpgradeBinaryShape['autoUpdateCandidate']>>;
 
-const makeUpgradeEffect = (
+// Throwaway keys for this run; `rotatedStableKey` stands for the key a rotation brought in.
+const [betaKey, stableKey, recoveryKey, rotatedStableKey] = await Promise.all([
+  makeTestKey('beta'),
+  makeTestKey('stable'),
+  makeTestKey('recovery'),
+  makeTestKey('stable'),
+]);
+const TEST_KEYS = [betaKey.pinned, stableKey.pinned, recoveryKey.pinned];
+
+const runUpgradeSuccess = (
   configEntries: ReadonlyArray<[string, string]>,
   options?: UpgradeOptions,
   fileSystemLayer: Layer.Layer<FileSystem.FileSystem> = BunFileSystem.layer,
   nodeOsLayer: Layer.Layer<NodeOs> = NodeOsTest,
-  httpClientLayer: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer
+  httpClientLayer: Layer.Layer<HttpClient.HttpClient> = FetchHttpClient.layer,
+  keysLayer: Layer.Layer<ReleaseKeys> = Layer.succeed(ReleaseKeys, TEST_KEYS)
+) =>
+  withUpgradeBinary(
+    service => service.upgrade(options),
+    configEntries,
+    fileSystemLayer,
+    nodeOsLayer,
+    httpClientLayer,
+    keysLayer
+  );
+
+/** Runs `use` against the real `UpgradeBinary` with the given layers. */
+const withUpgradeBinary = <A, E>(
+  use: (service: UpgradeBinaryShape) => Effect.Effect<A, E, UpgradeRequirements>,
+  configEntries: ReadonlyArray<[string, string]>,
+  fileSystemLayer: Layer.Layer<FileSystem.FileSystem>,
+  nodeOsLayer: Layer.Layer<NodeOs>,
+  httpClientLayer: Layer.Layer<HttpClient.HttpClient>,
+  keysLayer: Layer.Layer<ReleaseKeys>
 ) =>
   Effect.gen(function* () {
-    const service = yield* UpgradeBinary;
-
-    return yield* service.upgrade(options);
+    return yield* use(yield* UpgradeBinary);
   }).pipe(
     Effect.provide(UpgradeBinary.Default),
+    Effect.provide(keysLayer),
     Effect.provide(httpClientLayer),
     Effect.provide(fileSystemLayer),
-    Effect.provide(TerminalUINoop),
+    Effect.provide(terminal.layer),
     Effect.provide(nodeOsLayer),
     Effect.provideService(
       ConfigProvider.ConfigProvider,
       ConfigProvider.fromEnv({ env: Object.fromEntries(configEntries) })
     ),
+    // Only for its process spawner: the file system above stays the one the test chose.
+    Effect.provide(BunServices.layer),
     Effect.scoped
   );
 
@@ -121,39 +167,26 @@ const runUpgrade = (
   configEntries: ReadonlyArray<[string, string]>,
   options?: UpgradeOptions,
   fileSystemLayer?: Layer.Layer<FileSystem.FileSystem>
-) => makeUpgradeEffect(configEntries, options, fileSystemLayer).pipe(Effect.flip);
-
-const runUpgradeSuccess = (
-  configEntries: ReadonlyArray<[string, string]>,
-  options?: UpgradeOptions,
-  fileSystemLayer?: Layer.Layer<FileSystem.FileSystem>
-) => makeUpgradeEffect(configEntries, options, fileSystemLayer);
+) => runUpgradeSuccess(configEntries, options, fileSystemLayer).pipe(Effect.flip);
 
 const failRenameTo = (failedTargetPath: string) =>
   Layer.effect(
     FileSystem.FileSystem,
-    Effect.map(
-      FileSystem.FileSystem,
-      fs =>
-        new Proxy(fs, {
-          get(target, property, receiver) {
-            if (property !== 'rename') {
-              return Reflect.get(target, property, receiver);
-            }
-
-            return (oldPath: string, newPath: string) =>
-              newPath === failedTargetPath
-                ? Effect.fail(
-                    PlatformError.systemError({
-                      _tag: 'Busy',
-                      module: 'FileSystem',
-                      method: 'rename',
-                      pathOrDescriptor: newPath,
-                    })
-                  )
-                : target.rename(oldPath, newPath);
-          },
-        })
+    Effect.map(FileSystem.FileSystem, fs =>
+      FileSystem.FileSystem.of({
+        ...fs,
+        rename: (oldPath, newPath) =>
+          newPath === failedTargetPath
+            ? Effect.fail(
+                PlatformError.systemError({
+                  _tag: 'Busy',
+                  module: 'FileSystem',
+                  method: 'rename',
+                  pathOrDescriptor: newPath,
+                })
+              )
+            : fs.rename(oldPath, newPath),
+      })
     )
   ).pipe(Layer.provide(BunFileSystem.layer));
 
@@ -178,6 +211,59 @@ const writeCompanionFiles = (
   });
 
 const MISMATCHING_SHA256 = '0'.repeat(64);
+
+const BINARY = 'composio-darwin-aarch64.zip';
+const tarName = 'composio-darwin-aarch64.tar.xz';
+const zip = new Uint8Array(
+  readFileSync(new URL('../../__fixtures__/upgrade.zip', import.meta.url))
+);
+const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+const zipSha256 = sha256(zip);
+const METADATA = 'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/';
+const INDEX_URL = `${METADATA}stable-index.txt`;
+const KEY_LIST_URL = `${METADATA}release-keys.txt`;
+const LATEST_URL = `${METADATA}latest.txt`;
+const RELEASES_URL = 'https://api.github.com/repos/ComposioHQ/composio/releases?per_page=100';
+const MANIFEST = 'cli-release-manifest.txt';
+const assetUrl = (tag: string, asset: string) =>
+  `https://github.com/ComposioHQ/composio/releases/download/${encodeURIComponent(tag)}/${asset}`;
+
+type Body = string | Uint8Array<ArrayBuffer> | (() => ReadableStream<Uint8Array<ArrayBuffer>>);
+type Routes = Record<string, { status: number; body: Body; headers?: Record<string, string> }>;
+
+const cannedGitHub = (routes: Routes) => {
+  const requests: Array<{ url: string; authorization: string | undefined }> = [];
+  const layer = Layer.succeed(
+    HttpClient.HttpClient,
+    HttpClient.make(request =>
+      Effect.sync(() => {
+        requests.push({ url: request.url, authorization: request.headers.authorization });
+        const route = routes[request.url] ?? { status: 404, body: 'Not Found' };
+
+        return HttpClientResponse.fromWeb(
+          request,
+          new Response(typeof route.body === 'function' ? route.body() : route.body, {
+            status: route.status,
+            headers: route.headers,
+          })
+        );
+      })
+    )
+  );
+
+  return { layer, requests };
+};
+
+const installRelease = (tag: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const installDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-' });
+    const execPath = join(installDir, 'composio');
+
+    yield* fs.writeFileString(join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME), `${tag}\n`);
+    stubValue(process, 'execPath', execPath);
+    return { fs, installDir, execPath };
+  });
 
 describe('UpgradeBinary', () => {
   describe.each([true, false])('Windows ARM64 archive available: %s', hasArm64Asset => {
@@ -219,7 +305,7 @@ describe('UpgradeBinary', () => {
               arch: 'arm64',
             })
           );
-          const error = yield* makeUpgradeEffect(
+          const error = yield* runUpgradeSuccess(
             [['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]],
             { tag: '@composio/cli@9.9.9' },
             BunFileSystem.layer,
@@ -305,163 +391,66 @@ describe('UpgradeBinary', () => {
     });
   });
 
-  it.effect('skips newer releases that do not contain a binary for the current platform', () =>
+  const releaseAsset = (version: string, name = BINARY) => ({
+    tag_name: `@composio/cli@${version}`,
+    draft: false,
+    prerelease: version.includes('-'),
+    assets: [
+      {
+        name,
+        browser_download_url: assetUrl(`@composio/cli@${version}`, name),
+        digest: `sha256:${MISMATCHING_SHA256}`,
+      },
+    ],
+  });
+
+  it.effect.each([
+    {
+      scenario: 'skips newer releases without a binary for this platform',
+      current: '0.2.14',
+      newer: releaseAsset('0.2.15', 'composio-linux-x64.zip'),
+    },
+    {
+      scenario: 'ignores prereleases on the stable channel',
+      current: '0.2.17',
+      newer: releaseAsset('0.2.18-beta.9'),
+    },
+  ])('$scenario', ({ current, newer }) =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const installDir = yield* fs.makeTempDirectoryScoped({
-        prefix: 'composio-upgrade-current-',
+      yield* installRelease(`@composio/cli@${current}`);
+      const api = yield* startTestHttpServer((_req, res) => {
+        res
+          .writeHead(200, { 'content-type': 'application/json' })
+          .end(JSON.stringify([newer, releaseAsset(current)]));
       });
-      const fakeExecPath = path.join(installDir, 'composio');
 
-      yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.2.14\n');
-      stubValue(process, 'execPath', fakeExecPath);
-
-      const apiBaseUrl = yield* startTestHttpServer((_req, res) => {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify([
-            {
-              tag_name: '@composio/cli@0.2.15',
-              draft: false,
-              prerelease: false,
-              assets: [
-                {
-                  name: 'composio-linux-x64.zip',
-                  browser_download_url: 'http://127.0.0.1/unused-linux.zip',
-                },
-              ],
-            },
-            {
-              tag_name: '@composio/cli@0.2.14',
-              draft: false,
-              prerelease: false,
-              assets: [
-                {
-                  name: 'composio-darwin-aarch64.zip',
-                  browser_download_url: 'http://127.0.0.1/current-darwin.zip',
-                },
-              ],
-            },
-          ])
-        );
-      });
-      const result = yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]]);
-
-      expect(result).toBeUndefined();
+      expect(yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', api]])).toBeUndefined();
     }).pipe(Effect.provide(TestPlatform))
   );
 
-  it.effect('ignores prereleases when checking the stable channel', () =>
+  it.effect.each([
+    {
+      current: '0.1.0-beta.0',
+      versions: ['0.2.19-beta.1', '0.2.19-beta.3', '0.2.17'],
+      expected: '0.2.19-beta.3',
+    },
+    { current: '0.2.17-beta.1', versions: ['0.2.17-beta.3'], expected: '0.2.17-beta.3' },
+  ])('selects $expected for a beta upgrade from $current', ({ current, versions, expected }) =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const installDir = yield* fs.makeTempDirectoryScoped({
-        prefix: 'composio-upgrade-current-',
+      yield* installRelease(`@composio/cli@${current}`);
+      const github = cannedGitHub({
+        [RELEASES_URL]: {
+          status: 200,
+          body: JSON.stringify(versions.map(version => releaseAsset(version))),
+        },
       });
-      const fakeExecPath = path.join(installDir, 'composio');
-
-      yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.2.17\n');
-      stubValue(process, 'execPath', fakeExecPath);
-
-      const apiBaseUrl = yield* startTestHttpServer((_req, res) => {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify([
-            {
-              tag_name: '@composio/cli@0.2.18-beta.9',
-              draft: false,
-              prerelease: true,
-              assets: [
-                {
-                  name: 'composio-darwin-aarch64.zip',
-                  browser_download_url: 'http://127.0.0.1/beta.zip',
-                },
-              ],
-            },
-            {
-              tag_name: '@composio/cli@0.2.17',
-              draft: false,
-              prerelease: false,
-              assets: [
-                {
-                  name: 'composio-darwin-aarch64.zip',
-                  browser_download_url: 'http://127.0.0.1/stable.zip',
-                },
-              ],
-            },
-          ])
-        );
-      });
-      const result = yield* runUpgradeSuccess([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]]);
-
-      expect(result).toBeUndefined();
-    }).pipe(Effect.provide(TestPlatform))
-  );
-
-  it.effect('selects the latest prerelease when beta upgrades are requested', () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const installDir = yield* fs.makeTempDirectoryScoped({
-        prefix: 'composio-beta-select-',
-      });
-      const fakeExecPath = path.join(installDir, 'composio');
-
-      yield* fs.writeFileString(
-        path.join(installDir, 'release-tag.txt'),
-        '@composio/cli@0.1.0-beta.0\n'
+      const error = yield* Effect.flip(
+        runUpgradeSuccess([], { prerelease: true }, BunFileSystem.layer, NodeOsTest, github.layer)
       );
-      stubValue(process, 'execPath', fakeExecPath);
-
-      const apiBaseUrl = yield* startTestHttpServer((_req, res) => {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify([
-            {
-              tag_name: '@composio/cli@0.2.19-beta.1',
-              draft: false,
-              prerelease: true,
-              assets: [
-                {
-                  name: 'composio-darwin-aarch64.zip',
-                  browser_download_url: 'http://127.0.0.1/beta-1.zip',
-                },
-              ],
-            },
-            {
-              tag_name: '@composio/cli@0.2.19-beta.3',
-              draft: false,
-              prerelease: true,
-              assets: [
-                {
-                  name: 'composio-darwin-aarch64.zip',
-                  browser_download_url: 'http://127.0.0.1/beta-3.zip',
-                  digest: `sha256:${MISMATCHING_SHA256}`,
-                },
-              ],
-            },
-            {
-              tag_name: '@composio/cli@0.2.17',
-              draft: false,
-              prerelease: false,
-              assets: [
-                {
-                  name: 'composio-darwin-aarch64.zip',
-                  browser_download_url: 'http://127.0.0.1/stable.zip',
-                },
-              ],
-            },
-          ])
-        );
-      });
-      const error = yield* runUpgrade([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]], {
-        prerelease: true,
-      });
 
       expect(error).toBeInstanceOf(UpgradeBinaryError);
-      expect(error.message).toBe('Failed to download binary: composio-darwin-aarch64.zip');
-      expect(String(error.cause)).toContain('beta-3.zip');
+      expect(error.message).toBe(`Failed to download binary: ${BINARY}`);
+      expect(github.requests.at(-1)?.url).toBe(assetUrl(`@composio/cli@${expected}`, BINARY));
     }).pipe(Effect.provide(TestPlatform))
   );
 
@@ -509,27 +498,50 @@ describe('UpgradeBinary', () => {
     }).pipe(Effect.provide(TestPlatform))
   );
 
-  // Live clock: the upgrade waits out a briefly locked backup before giving up.
-  it.live('preserves the Windows bundle when a previous executable backup is locked', () =>
+  const windowsUpgrade = Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
+    const installDir = yield* fs.makeTempDirectoryScoped();
+    const sourceDir = yield* fs.makeTempDirectoryScoped();
+    const fakeExecPath = path.join(installDir, 'composio.exe');
+    const sourceBinaryPath = path.join(sourceDir, 'composio.exe');
+    const releaseTagPath = path.join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME);
+
+    yield* fs.writeFileString(fakeExecPath, 'old-binary');
+    yield* fs.writeFileString(sourceBinaryPath, 'new-binary');
+    yield* fs.writeFileString(releaseTagPath, '@composio/cli@0.2.31\n');
+    const companions = yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
+
+    yield* writeCompanionFiles(sourceDir, companions, 'new-support');
+    yield* writeCompanionFiles(installDir, companions, 'old-support');
+    stubValue(process, 'execPath', fakeExecPath);
+    const windowsOs = Layer.succeed(
+      NodeOs,
+      NodeOs.of({ homedir: testHomedir, tmpdir: '/tmp', platform: 'win32', arch: 'x64' })
+    );
+
+    const upgrade = (fileSystem: Layer.Layer<FileSystem.FileSystem>) =>
+      runUpgradeSuccess(
+        [['DEBUG_OVERRIDE_UPGRADE_TARGET', sourceBinaryPath]],
+        { tag: '@composio/cli@0.3.0' },
+        fileSystem,
+        windowsOs
+      );
+
+    const readCompanions = Effect.forEach(companions, name =>
+      fs.readFileString(path.join(installDir, name))
+    );
+
+    return { fs, installDir, fakeExecPath, releaseTagPath, companions, readCompanions, upgrade };
+  });
+
+  it.live('upgrades on Windows while an earlier set-aside executable is still locked', () =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const installDir = yield* fs.makeTempDirectoryScoped();
-      const sourceDir = yield* fs.makeTempDirectoryScoped();
-      const fakeExecPath = path.join(installDir, 'composio.exe');
-      const sourceBinaryPath = path.join(sourceDir, 'composio.exe');
+      const { fs, installDir, fakeExecPath, releaseTagPath, companions, readCompanions, upgrade } =
+        yield* windowsUpgrade;
       const backupPath = `${fakeExecPath}.old`;
-      const releaseTagPath = path.join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME);
 
-      yield* fs.writeFileString(fakeExecPath, 'old-binary');
-      yield* fs.writeFileString(sourceBinaryPath, 'new-binary');
       yield* fs.writeFileString(backupPath, 'locked-previous-binary');
-      yield* fs.writeFileString(releaseTagPath, '@composio/cli@0.2.31\n');
-      const companions = yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
-
-      yield* writeCompanionFiles(sourceDir, companions, 'new-support');
-      yield* writeCompanionFiles(installDir, companions, 'old-support');
-      stubValue(process, 'execPath', fakeExecPath);
       const lockedFileSystem = Layer.succeed(
         FileSystem.FileSystem,
         FileSystem.make({
@@ -547,31 +559,57 @@ describe('UpgradeBinary', () => {
               : fs.remove(target, options),
         })
       );
-      const windowsOs = Layer.succeed(
-        NodeOs,
-        NodeOs.of({
-          homedir: testHomedir,
-          tmpdir: '/tmp',
-          platform: 'win32',
-          arch: 'x64',
-        })
-      );
-      const error = yield* makeUpgradeEffect(
-        [['DEBUG_OVERRIDE_UPGRADE_TARGET', sourceBinaryPath]],
-        { tag: '@composio/cli@0.3.0' },
-        lockedFileSystem,
-        windowsOs
-      ).pipe(Effect.flip);
 
-      expect(yield* fs.readFileString(fakeExecPath)).toBe('old-binary');
-      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.2.31\n');
-      expect(yield* fs.readFileString(path.join(installDir, companions[0]!))).toBe('old-support');
-      expect(error).toBeInstanceOf(UpgradeBinaryError);
-      expect(error.message).toContain('Close other Composio processes');
+      yield* upgrade(lockedFileSystem);
+      const setAside = (yield* fs.readDirectory(installDir)).filter(name =>
+        name.startsWith('composio.exe.old-')
+      );
+
+      expect(yield* fs.readFileString(fakeExecPath)).toBe('new-binary');
+      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.3.0\n');
+      expect(yield* readCompanions).toEqual(companions.map(() => 'new-support'));
+      expect(yield* fs.readFileString(backupPath)).toBe('locked-previous-binary');
+      expect(
+        yield* Effect.forEach(setAside, name => fs.readFileString(join(installDir, name)))
+      ).toEqual(['old-binary']);
     }).pipe(Effect.provide(TestPlatform))
   );
 
-  it.effect('commits companions and release metadata before replacing the binary', () =>
+  it.live('puts the Windows executable back when the upgrade died after setting it aside', () =>
+    Effect.gen(function* () {
+      const { fs, installDir, fakeExecPath, releaseTagPath, companions, readCompanions, upgrade } =
+        yield* windowsUpgrade;
+      // The process dies between the two renames: the executable is aside, its successor not in.
+      const diesAfterSettingAside = Layer.succeed(
+        FileSystem.FileSystem,
+        FileSystem.make({
+          ...fs,
+          rename: (from, to) =>
+            from.includes('.composio-atomic-replace-') && to === fakeExecPath
+              ? Effect.die('killed')
+              : fs.rename(from, to),
+        })
+      );
+      const exit = yield* Effect.exit(upgrade(diesAfterSettingAside));
+
+      expect(Exit.hasDies(exit)).toBe(true);
+      expect(yield* fs.exists(fakeExecPath)).toBe(false);
+
+      // The next writer to take the lock finishes what the dead one left.
+      yield* Effect.scoped(acquireInstallLock(installDir));
+
+      expect(yield* fs.readFileString(fakeExecPath)).toBe('old-binary');
+      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.2.31\n');
+      expect(yield* readCompanions).toEqual(companions.map(() => 'old-support'));
+      expect(
+        (yield* fs.readDirectory(installDir)).filter(
+          name => name.startsWith('composio.exe.old') || name.startsWith('.composio-upgrade-')
+        )
+      ).toEqual([]);
+    }).pipe(Effect.provide(TestPlatform))
+  );
+
+  it.effect('puts back companions and release metadata when replacing the binary fails', () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
@@ -589,7 +627,6 @@ describe('UpgradeBinary', () => {
       yield* fs.writeFileString(fakeExecPath, 'old-binary');
       yield* fs.writeFileString(sourceBinaryPath, 'new-binary');
       yield* fs.writeFileString(releaseTagPath, '@composio/cli@0.2.31\n');
-      const originalReleaseTagInfo = yield* fs.stat(releaseTagPath);
       const companionRelativePaths =
         yield* collectExpectedRunCompanionAssetRelativePaths(sourceDir);
 
@@ -615,13 +652,14 @@ describe('UpgradeBinary', () => {
         PlatformError.SystemError
       );
       expect(yield* fs.readFileString(fakeExecPath)).toBe('old-binary');
-      expect(yield* fs.readFileString(observedCompanionPath)).toBe('new-support-file');
-      expect(yield* fs.readFileString(releaseTagPath)).toBe(`${newReleaseTag}\n`);
-      const replacedReleaseTagInfo = yield* fs.stat(releaseTagPath);
-
-      expect(Option.getOrThrow(replacedReleaseTagInfo.ino)).not.toBe(
-        Option.getOrThrow(originalReleaseTagInfo.ino)
-      );
+      expect(yield* fs.readFileString(observedCompanionPath)).toBe('old-support-file');
+      expect(yield* fs.readFileString(releaseTagPath)).toBe('@composio/cli@0.2.31\n');
+      // Companions that did not exist before are removed again.
+      expect(
+        yield* Effect.forEach(companionRelativePaths.slice(1), name =>
+          fs.exists(path.join(installDir, name))
+        )
+      ).not.toContain(true);
     }).pipe(Effect.provide(TestPlatform))
   );
 
@@ -711,50 +749,6 @@ describe('UpgradeBinary', () => {
       expect(yield* fs.exists(entryPointPath)).toBe(true);
     }).pipe(Effect.provide(TestPlatform))
   );
-
-  it.effect('uses the installed beta release tag when comparing beta updates', () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const installDir = yield* fs.makeTempDirectoryScoped({
-        prefix: 'composio-beta-upgrade-',
-      });
-      const fakeExecPath = path.join(installDir, 'composio');
-
-      yield* fs.writeFileString(
-        path.join(installDir, 'release-tag.txt'),
-        '@composio/cli@0.2.17-beta.1\n'
-      );
-      stubValue(process, 'execPath', fakeExecPath);
-
-      const apiBaseUrl = yield* startTestHttpServer((_req, res) => {
-        res.writeHead(200, { 'content-type': 'application/json' });
-        res.end(
-          JSON.stringify([
-            {
-              tag_name: '@composio/cli@0.2.17-beta.3',
-              draft: false,
-              prerelease: true,
-              assets: [
-                {
-                  name: 'composio-darwin-aarch64.zip',
-                  browser_download_url: 'http://127.0.0.1/beta-3.zip',
-                  digest: `sha256:${MISMATCHING_SHA256}`,
-                },
-              ],
-            },
-          ])
-        );
-      });
-      const error = yield* runUpgrade([['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]], {
-        prerelease: true,
-      });
-
-      expect(error).toBeInstanceOf(UpgradeBinaryError);
-      expect(error.message).toBe('Failed to download binary: composio-darwin-aarch64.zip');
-      expect(String(error.cause)).toContain('beta-3.zip');
-    }).pipe(Effect.provide(TestPlatform))
-  );
 });
 
 describe('UpgradeBinary installed files', () => {
@@ -776,20 +770,11 @@ describe('UpgradeBinary installed files', () => {
 
   const setUpInstalledCli = (installedTag: string) =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
+      const { fs, installDir, execPath } = yield* installRelease(installedTag);
       const path = yield* Path.Path;
-      const installDir = yield* fs.makeTempDirectoryScoped({
-        prefix: 'composio-manifest-install-',
-      });
-      const execPath = path.join(installDir, 'composio');
 
       yield* fs.writeFileString(execPath, 'old-binary');
-      yield* fs.writeFileString(
-        path.join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME),
-        `${installedTag}\n`
-      );
       yield* writeCompanionFiles(installDir, LIVE_COMPANIONS, 'old-support');
-      stubValue(process, 'execPath', execPath);
 
       const installedFiles = Effect.gen(function* () {
         const entries = yield* fs.readDirectory(installDir, { recursive: true });
@@ -834,12 +819,8 @@ describe('UpgradeBinary installed files', () => {
   ].sort();
 
   describe('remote archives', () => {
-    const zipName = 'composio-darwin-aarch64.zip';
-    const tarName = 'composio-darwin-aarch64.tar.xz';
     const releaseTag = '@composio/cli@0.7.0';
-    const zip = readFileSync(new URL('../../__fixtures__/upgrade.zip', import.meta.url));
-
-    const sha256 = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
+    const zipArchive = { name: BINARY, data: zip, digest: `sha256:${zipSha256}` };
 
     interface ServedArchive {
       readonly name: string;
@@ -847,11 +828,34 @@ describe('UpgradeBinary installed files', () => {
       readonly digest?: string | null;
     }
 
-    const serveRelease = (archives: ReadonlyArray<ServedArchive>, checksums?: string | number) =>
+    /** Serves release 0.7.0; `signed` adds a manifest signed by the test stable key. */
+    const serveRelease = (
+      archives: ReadonlyArray<ServedArchive> = [zipArchive],
+      checksums?: string | number,
+      signed = false
+    ) =>
       Effect.gen(function* () {
         const downloads: Array<string> = [];
+        const text = manifestText({
+          version: '0.7.0',
+          channel: 'stable',
+          files: archives.map(({ name, data }) => [name, sha256(data), data.byteLength] as const),
+        });
+        const signature = yield* Effect.promise(() => stableKey.sign(text));
+        const manifestFiles = signed
+          ? new Map<string, string | Uint8Array>([
+              ['cli-release-manifest.txt', text],
+              ['cli-release-manifest.txt.sig', new Uint8Array(signature)],
+            ])
+          : new Map<string, string | Uint8Array>();
         const apiBaseUrl = yield* startTestHttpServer((req, res) => {
           const name = req.url?.slice('/download/'.length);
+          const manifestFile = name === undefined ? undefined : manifestFiles.get(name);
+
+          if (manifestFile !== undefined) {
+            res.writeHead(200).end(manifestFile);
+            return;
+          }
 
           if (req.url?.startsWith('/download/')) {
             if (name === 'checksums.txt') {
@@ -887,13 +891,26 @@ describe('UpgradeBinary installed files', () => {
             });
           }
 
+          assets.push(
+            ...[...manifestFiles.keys()].map(manifestName => ({
+              name: manifestName,
+              digest: undefined,
+              browser_download_url: `${origin}/download/${manifestName}`,
+            }))
+          );
+
           res.writeHead(200, { 'content-type': 'application/json' });
-          res.end(JSON.stringify({ tag_name: releaseTag, assets }));
+          const stable = { tag_name: releaseTag, assets };
+          const beta = { tag_name: '@composio/cli@0.7.0-beta.1', prerelease: true, assets };
+
+          res.end(JSON.stringify(req.url?.includes('/tags/') ? stable : [stable, beta]));
         });
         const config: Array<[string, string]> = [['COMPOSIO_GITHUB_API_BASE_URL', apiBaseUrl]];
 
         return { config, downloads };
       });
+
+    const signedRelease = serveRelease([zipArchive], undefined, true);
 
     const snapshot = (install: Effect.Success<ReturnType<typeof setUpInstalledCli>>) =>
       Effect.flatMap(install.installedFiles, paths =>
@@ -907,37 +924,61 @@ describe('UpgradeBinary installed files', () => {
       { scenario: 'when checksums.txt cannot be downloaded', checksums: 503, digest: 'invalid' },
       {
         scenario: 'when checksums.txt omits the selected ZIP',
-        checksums: `${sha256(zip)}  unrelated.zip\n`,
-        digest: `sha256:${sha256(zip)}`,
+        checksums: `${zipSha256}  unrelated.zip\n`,
+        digest: `sha256:${zipSha256}`,
       },
       {
         scenario: 'when checksums.txt has a malformed entry',
-        checksums: `not-a-sha256  ${zipName}\n`,
-        digest: `sha256:${sha256(zip)}`,
+        checksums: `not-a-sha256  ${BINARY}\n`,
+        digest: `sha256:${zipSha256}`,
       },
     ])('refuses to download an unverifiable archive $scenario', ({ checksums, digest }) =>
       Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
         const before = yield* snapshot(install);
-        const release = yield* serveRelease([{ name: zipName, data: zip, digest }], checksums);
+        const release = yield* serveRelease([{ name: BINARY, data: zip, digest }], checksums);
         const error = yield* runUpgrade(release.config, { tag: releaseTag });
 
-        expect(error.message).toContain(`No valid SHA-256 checksum for ${zipName}`);
+        expect(error.message).toContain(`No valid SHA-256 checksum for ${BINARY}`);
         expect(release.downloads).toEqual([]);
         expect(yield* snapshot(install)).toEqual(before);
       }).pipe(Effect.provide(TestPlatform))
     );
 
+    it.effect.each([
+      { pin: true, from: '0.6.0', target: 'composio', message: 'Failed to replace binary' },
+      { pin: true, from: '0.8.0', target: UPDATE_POLICY_FILENAME, message: 'Could not pin' },
+      { pin: false, from: '0.6.0', target: 'composio', message: 'Failed to replace binary' },
+    ])(
+      'restores the install if replacing $target fails (pin: $pin)',
+      ({ pin, from, target, message }) =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli(`@composio/cli@${from}`);
+          const release = yield* serveRelease();
+
+          if (pin && target === 'composio')
+            writeFileSync(join(install.installDir, UPDATE_POLICY_FILENAME), 'auto\n');
+
+          const before = yield* snapshot(install);
+          const error = yield* runUpgrade(
+            release.config,
+            { tag: releaseTag, pin },
+            failRenameTo(join(install.installDir, target))
+          );
+
+          expect(error.message).toContain(message);
+          expect(yield* snapshot(install)).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+    );
+
     it.effect('installs a ZIP with a GitHub asset digest and no checksums.txt', () =>
       Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
-        const release = yield* serveRelease([
-          { name: zipName, data: zip, digest: `sha256:${sha256(zip)}` },
-        ]);
+        const release = yield* serveRelease();
 
         yield* runUpgradeSuccess(release.config, { tag: releaseTag });
 
-        expect(release.downloads).toEqual([zipName]);
+        expect(release.downloads).toEqual([BINARY]);
         expect(yield* install.readInstalled('composio')).toBe('new-binary');
         expect(yield* install.readInstalled(RUN_COMPANION_RELEASE_TAG_FILENAME)).toBe(
           `${releaseTag}\n`
@@ -945,18 +986,452 @@ describe('UpgradeBinary installed files', () => {
       }).pipe(Effect.provide(TestPlatform))
     );
 
+    const POLICIES = ['auto', 'pinned', 'off', undefined] as const;
+    const SKIPS = [undefined, '0.6.5', '0.9.0'] as const;
+    const named = { tag: releaseTag };
+    const ACTIONS: ReadonlyArray<{
+      action: string;
+      installed: string;
+      options: UpgradeOptions;
+      resume?: boolean;
+      rollback?: boolean;
+    }> = [
+      { action: 'composio upgrade', installed: releaseTag, options: {}, resume: true },
+      {
+        action: 'composio upgrade <older>',
+        installed: '@composio/cli@0.8.0',
+        options: named,
+        rollback: true,
+      },
+      { action: 'composio upgrade <newer>', installed: '@composio/cli@0.6.0', options: named },
+      { action: 'composio upgrade <same>', installed: releaseTag, options: named },
+      {
+        action: 'composio upgrade <older> --pin',
+        installed: '@composio/cli@0.8.0',
+        options: { ...named, pin: true },
+      },
+      { action: 'composio upgrade --beta', installed: releaseTag, options: { prerelease: true } },
+    ];
+    const TRANSITIONS = ACTIONS.flatMap(action =>
+      POLICIES.flatMap(policy => SKIPS.map(skip => ({ ...action, policy, skip })))
+    );
+
+    it.effect.each(TRANSITIONS)(
+      '$action with policy $policy and skip $skip',
+      ({ installed, options, policy, skip, resume, rollback }) =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const path = yield* Path.Path;
+          const install = yield* setUpInstalledCli(installed);
+          const release = yield* serveRelease();
+
+          const read = (name: string) =>
+            install.readInstalled(name).pipe(
+              Effect.map(text => text.trim()),
+              Effect.orElseSucceed(() => undefined)
+            );
+
+          const seed = (file: string, value: string | undefined) =>
+            value === undefined
+              ? Effect.void
+              : fs.writeFileString(path.join(install.installDir, file), `${value}\n`);
+
+          yield* seed(UPDATE_POLICY_FILENAME, policy);
+          yield* seed(UPDATE_SKIP_FILENAME, skip);
+          yield* runUpgradeSuccess(release.config, options);
+          let policyAfter: string | undefined = policy;
+          let skipAfter: string | undefined = skip;
+
+          if (resume) {
+            if (policy === 'pinned') policyAfter = 'auto';
+
+            skipAfter = undefined;
+          }
+
+          if (rollback && skip !== '0.9.0') skipAfter = '0.8.0';
+
+          if (options.pin) policyAfter = 'pinned';
+
+          expect(yield* read(UPDATE_POLICY_FILENAME)).toBe(policyAfter);
+          expect(yield* read(UPDATE_SKIP_FILENAME)).toBe(skipAfter);
+        }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect('going back records the skip before the swap, so a failed swap keeps it', () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
+        const release = yield* serveRelease();
+
+        yield* runUpgrade(
+          release.config,
+          { tag: releaseTag },
+          failRenameTo(path.join(install.installDir, 'composio'))
+        );
+
+        expect(yield* install.readInstalled(UPDATE_SKIP_FILENAME)).toBe('0.8.0\n');
+        expect(yield* install.readInstalled('composio')).toBe('old-binary');
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect.each([
+      { version: '0.6.0', warns: true },
+      { version: '0.7.0', warns: false },
+    ])(
+      'installing $version below a first auto-updating 0.7.0 warns: $warns',
+      ({ version, warns }) =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.8.0');
+          const tag = `@composio/cli@${version}`;
+          const release = yield* serveRelease();
+
+          yield* runUpgradeSuccess(release.config, { tag }).pipe(
+            Effect.provideService(FirstAutoUpdateRelease, '0.7.0')
+          );
+
+          expect(uiWarnings.some(line => line.includes("won't update itself"))).toBe(warns);
+          expect(yield* install.readInstalled('composio')).toBe('new-binary');
+        }).pipe(Effect.provide(TestPlatform))
+    );
+
+    it.effect('leaves installed files unchanged when an unattended upgrade is refused', () =>
+      Effect.gen(function* () {
+        const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+        const before = yield* snapshot(install);
+        const release = yield* signedRelease;
+        const error = yield* runUpgrade(release.config, {
+          tag: releaseTag,
+          unattended: {
+            probe: candidate =>
+              Effect.fail(new UpgradeBinaryError({ message: `refused ${candidate.releaseTag}` })),
+            stillWanted: Effect.succeed(true),
+          },
+        });
+
+        expect(error.message).toBe(`refused ${releaseTag}`);
+        expect(yield* snapshot(install)).toEqual(before);
+      }).pipe(Effect.provide(TestPlatform))
+    );
+
+    describe('under the install lock', () => {
+      const unattended = (stillWanted: Effect.Effect<boolean> = Effect.succeed(true)) => ({
+        probe: () => Effect.void,
+        stillWanted,
+      });
+
+      it.live('gives up at once on a live lock when unattended', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* signedRelease;
+
+          yield* otherWriter(install.installDir).hold;
+          const before = yield* snapshot(install);
+          const startedAt = yield* Clock.currentTimeMillis;
+          const error = yield* runUpgrade(release.config, {
+            tag: releaseTag,
+            unattended: unattended(),
+          });
+
+          expect(error).toBeInstanceOf(InstallLockHeld);
+          expect((yield* Clock.currentTimeMillis) - startedAt).toBeLessThan(5_000);
+          expect(yield* snapshot(install)).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('renames nothing once another writer took the lock over', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* signedRelease;
+          const before = yield* snapshot(install);
+          const error = yield* runUpgrade(release.config, {
+            tag: releaseTag,
+            unattended: unattended(Effect.as(otherWriter(install.installDir).takeOver, true)),
+          });
+
+          expect(error).toBeInstanceOf(InstallLockLost);
+          expect(
+            (yield* snapshot(install)).filter(([file]) => !file?.startsWith(INSTALL_LOCK_NAME))
+          ).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('renames nothing more once the lock is taken while the executable is staged', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease();
+          const stealWhileStaging = takeOverWhileStaging(install.installDir, 'composio');
+          const error = yield* runUpgrade(release.config, { tag: releaseTag }, stealWhileStaging);
+
+          expect(error).toBeInstanceOf(InstallLockLost);
+          expect(yield* install.readInstalled('composio')).toBe('old-binary');
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('stops at the next rename without rolling back when the lock is taken mid-swap', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease();
+          const swapped: Array<string> = [];
+          const stealAfterFirstSwap = afterFirstSwap(install.installDir, target => {
+            swapped.push(target);
+            return otherWriter(install.installDir).takeOver;
+          });
+          const error = yield* runUpgrade(release.config, { tag: releaseTag }, stealAfterFirstSwap);
+
+          expect(error).toBeInstanceOf(InstallLockLost);
+          expect(swapped).toHaveLength(1);
+          expect(swapped[0]).not.toBe(join(install.installDir, 'composio'));
+          expect(yield* install.readInstalled('composio')).toBe('old-binary');
+          expect(yield* install.readInstalled(RUN_COMPANION_RELEASE_TAG_FILENAME)).toBe(
+            '@composio/cli@0.6.0\n'
+          );
+          expect(readFileSync(swapped[0] ?? '', 'utf8')).not.toBe('old-support');
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      /** Run once after a matching file is renamed into the install. */
+      const afterFirstSwap = (
+        installDir: string,
+        afterFirst: (target: string) => Effect.Effect<void>,
+        filename?: string
+      ) =>
+        Layer.effect(
+          FileSystem.FileSystem,
+          Effect.map(FileSystem.FileSystem, fs => {
+            let first = true;
+
+            return FileSystem.FileSystem.of({
+              ...fs,
+              rename: (oldPath, newPath) =>
+                fs.rename(oldPath, newPath).pipe(
+                  Effect.tap(() => {
+                    if (!first || !newPath.startsWith(installDir)) return Effect.void;
+
+                    if (newPath.includes(INSTALL_LOCK_NAME)) return Effect.void;
+
+                    if (newPath.includes('.composio-upgrade-')) return Effect.void;
+
+                    if (filename !== undefined && newPath !== join(installDir, filename)) {
+                      return Effect.void;
+                    }
+
+                    first = false;
+                    return afterFirst(newPath);
+                  })
+                ),
+            });
+          })
+        ).pipe(Layer.provide(BunFileSystem.layer));
+
+      it.live(
+        'leaves legacy sidecars alone if the lock changes after publishing the executable',
+        () =>
+          Effect.gen(function* () {
+            const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+            const release = yield* serveRelease();
+            const legacy = join(install.installDir, 'local-tools-binaries');
+
+            mkdirSync(legacy);
+            writeFileSync(join(legacy, 'tool'), 'keep');
+            const error = yield* runUpgrade(
+              release.config,
+              { tag: releaseTag },
+              afterFirstSwap(
+                install.installDir,
+                () => otherWriter(install.installDir).takeOver,
+                'composio'
+              )
+            );
+
+            expect(error).toBeInstanceOf(InstallLockLost);
+            expect(yield* install.readInstalled('composio')).toBe('new-binary');
+            expect(readFileSync(join(legacy, 'tool'), 'utf8')).toBe('keep');
+          }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live('restores an unfinished --pin swap before sweeping after the writer exits', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease();
+
+          writeFileSync(join(install.installDir, UPDATE_POLICY_FILENAME), 'auto\n');
+          const before = yield* snapshot(install);
+          const sweepOnlyHolder = Effect.gen(function* () {
+            const lock = yield* acquireInstallLock(install.installDir);
+
+            yield* sweepInstall(lock, join(testHomedir, '.composio'));
+          }).pipe(Effect.scoped, Effect.provide(TestPlatform), Effect.provide(NodeOsTest));
+
+          const recoverThenSweep = (target: string) =>
+            Effect.gen(function* () {
+              const ago = new Date((yield* Clock.currentTimeMillis) - 3 * 60_000);
+              const owner = otherWriter(install.installDir).currentOwner();
+
+              writeFileSync(
+                owner,
+                readFileSync(owner, 'utf8').replace(/^pid \d+$/m, 'pid 2147483647')
+              );
+              utimesSync(owner, ago, ago);
+              expect(readFileSync(target, 'utf8')).toBe('pinned\n');
+              yield* sweepOnlyHolder;
+            }).pipe(Effect.orDie);
+
+          const error = yield* runUpgrade(
+            release.config,
+            { tag: releaseTag, pin: true },
+            afterFirstSwap(install.installDir, recoverThenSweep, UPDATE_POLICY_FILENAME)
+          );
+
+          expect(error).toBeInstanceOf(InstallLockLost);
+          expect(yield* snapshot(install)).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live.each([false, true])('finishes an interrupted swap (pin: %s)', pin =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli(
+            pin ? '@composio/cli@0.8.0' : '@composio/cli@0.6.0'
+          );
+          const release = yield* serveRelease();
+          const swapping = yield* Deferred.make<void>();
+          const fiber = yield* Effect.forkChild(
+            runUpgradeSuccess(
+              release.config,
+              { tag: releaseTag, pin },
+              afterFirstSwap(install.installDir, () =>
+                Effect.andThen(Deferred.succeed(swapping, undefined), Effect.sleep('100 millis'))
+              )
+            )
+          );
+
+          yield* Deferred.await(swapping);
+          yield* Fiber.interrupt(fiber);
+
+          expect(yield* install.readInstalled('composio')).toBe('new-binary');
+          expect(yield* install.readInstalled(RUN_COMPANION_RELEASE_TAG_FILENAME)).toBe(
+            `${releaseTag}\n`
+          );
+
+          if (pin) expect(yield* install.readInstalled(UPDATE_POLICY_FILENAME)).toBe('pinned\n');
+
+          expect(
+            (yield* install.installedFiles).filter(name => name.startsWith('.composio-upgrade-'))
+          ).toEqual([]);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live.each([true, false])('updates policy under the swap lock (pin: %s)', pin =>
+        Effect.gen(function* () {
+          const fs = yield* FileSystem.FileSystem;
+          const { installDir, readInstalled } = yield* setUpInstalledCli(
+            pin ? '@composio/cli@0.8.0' : '@composio/cli@0.6.0'
+          );
+          const release = yield* serveRelease();
+          const policy = join(installDir, UPDATE_POLICY_FILENAME);
+          const skip = join(installDir, UPDATE_SKIP_FILENAME);
+          const executable = join(installDir, 'composio');
+          const { currentOwner } = otherWriter(installDir);
+          const holders = new Map<string, string>();
+
+          const record = (target: string) =>
+            Effect.sync(() => {
+              if (target !== policy && target !== skip && target !== executable) return;
+
+              if (pin && target === executable)
+                expect(readFileSync(policy, 'utf8')).toBe('pinned\n');
+
+              holders.set(target, readFileSync(currentOwner(), 'utf8'));
+            });
+
+          const recordingFs = Layer.succeed(
+            FileSystem.FileSystem,
+            FileSystem.FileSystem.of({
+              ...fs,
+              rename: (from, to) => Effect.andThen(record(to), fs.rename(from, to)),
+              remove: (target, options) =>
+                Effect.andThen(record(target), fs.remove(target, options)),
+            })
+          );
+
+          yield* fs.writeFileString(policy, pin ? 'auto\n' : 'pinned\n');
+
+          if (!pin) yield* fs.writeFileString(skip, '0.6.5\n');
+
+          yield* runUpgradeSuccess(
+            release.config,
+            pin ? { tag: releaseTag, pin } : {},
+            recordingFs
+          );
+
+          expect(yield* readInstalled('composio')).toBe('new-binary');
+          expect(yield* readInstalled(UPDATE_POLICY_FILENAME)).toBe(pin ? 'pinned\n' : 'auto\n');
+          expect(holders.get(executable)).toEqual(expect.stringContaining('token '));
+          expect(holders.get(policy)).toBe(holders.get(executable));
+
+          if (!pin) {
+            expect(yield* fs.exists(skip)).toBe(false);
+            expect(holders.get(skip)).toBe(holders.get(executable));
+          }
+        }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.live.each([
+        { executable: '0.6.0', swaps: true },
+        { executable: '0.7.0', swaps: false },
+      ])(
+        'with the tag already at the target and an executable reporting $executable, swaps: $swaps',
+        ({ executable, swaps }) =>
+          Effect.gen(function* () {
+            // A swap that stopped between the tag and the executable leaves this tag behind.
+            const install = yield* setUpInstalledCli(releaseTag);
+            const release = yield* signedRelease;
+            const execPath = join(install.installDir, 'composio');
+
+            writeFileSync(execPath, `#!/bin/sh\necho ${executable}\n`);
+            chmodSync(execPath, 0o755);
+            const result = yield* runUpgradeSuccess(release.config, {
+              tag: releaseTag,
+              unattended: unattended(),
+            });
+
+            expect(result).toBe(swaps ? releaseTag : undefined);
+            expect((yield* install.readInstalled('composio')) === 'new-binary').toBe(swaps);
+          }).pipe(Effect.provide(TestPlatform))
+      );
+
+      it.effect('makes composio upgrade wait for a live lock, then fail naming it', () =>
+        Effect.gen(function* () {
+          const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
+          const release = yield* serveRelease();
+
+          yield* otherWriter(install.installDir).hold;
+          const before = yield* snapshot(install);
+          const fiber = yield* Effect.forkChild(runUpgrade(release.config, { tag: releaseTag }));
+
+          yield* advanceSeconds(60);
+          expect(fiber.pollUnsafe()).toBeUndefined();
+          yield* advanceSeconds(75);
+          const error = yield* Fiber.join(fiber);
+
+          expect(error).toBeInstanceOf(InstallLockHeld);
+          expect(error.message).toContain('Another Composio CLI update (process 4242 on elsewhere');
+          expect(yield* snapshot(install)).toEqual(before);
+        }).pipe(Effect.provide(TestPlatform))
+      );
+    });
+
     it.effect('leaves installed files unchanged when the manifest checksum mismatches', () =>
       Effect.gen(function* () {
         const install = yield* setUpInstalledCli('@composio/cli@0.6.0');
         const before = yield* snapshot(install);
         const release = yield* serveRelease(
-          [{ name: zipName, data: zip, digest: `sha256:${sha256(zip)}` }],
-          `${MISMATCHING_SHA256}  ${zipName}\n`
+          [{ name: BINARY, data: zip, digest: `sha256:${zipSha256}` }],
+          `${MISMATCHING_SHA256}  ${BINARY}\n`
         );
         const error = yield* runUpgrade(release.config, { tag: releaseTag });
 
-        expect(error.message).toContain(`Checksum mismatch for ${zipName}`);
-        expect(release.downloads).toEqual([zipName]);
+        expect(error.message).toContain(`Checksum mismatch for ${BINARY}`);
+        expect(release.downloads).toEqual([BINARY]);
         expect(yield* snapshot(install)).toEqual(before);
       }).pipe(Effect.provide(TestPlatform))
     );
@@ -973,9 +1448,9 @@ describe('UpgradeBinary installed files', () => {
           const release = yield* serveRelease(
             [
               { name: tarName, data: tar },
-              { name: zipName, data: zip },
+              { name: BINARY, data: zip },
             ],
-            `${sha256(tar)}  ${tarName}\n${sha256(zip)}  ${zipName}\n`
+            `${sha256(tar)}  ${tarName}\n${zipSha256}  ${BINARY}\n`
           );
           const error = yield* runUpgrade(release.config, { tag: releaseTag });
 
@@ -1136,12 +1611,7 @@ describe('UpgradeBinary update-check cache', () => {
   /** Serves the release list, plus any single release by tag, and installs `currentTag`. */
   const setUpReleases = (currentTag: string) =>
     Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const installDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-cache-' });
-
-      yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), `${currentTag}\n`);
-      stubValue(process, 'execPath', path.join(installDir, 'composio'));
+      yield* installRelease(currentTag);
 
       const apiBaseUrl = yield* startTestHttpServer((req, res) => {
         res.writeHead(200, { 'content-type': 'application/json' });
@@ -1177,12 +1647,12 @@ describe('UpgradeBinary update-check cache', () => {
     }).pipe(Effect.provide(TestPlatform));
   });
 
-  it.effect.each([
+  it.effect.each<{ target: string; options: UpgradeOptions; env: Array<[string, string]> }>([
     { target: 'a version argument', options: { tag: '@composio/cli@0.4.2' }, env: [] },
     {
       target: 'COMPOSIO_GITHUB_TAG',
       options: {},
-      env: [['COMPOSIO_GITHUB_TAG', '@composio/cli@0.4.2']] as Array<[string, string]>,
+      env: [['COMPOSIO_GITHUB_TAG', '@composio/cli@0.4.2']],
     },
     { target: '--beta', options: { prerelease: true }, env: [] },
   ])('leaves the cache alone when $target picks the target', ({ options, env }) =>
@@ -1190,7 +1660,7 @@ describe('UpgradeBinary update-check cache', () => {
       writeStaleState();
       const config = yield* setUpReleases('@composio/cli@0.4.0');
       // The download is unreachable, so only the release lookup could have touched the cache.
-      const exit = yield* Effect.exit(makeUpgradeEffect([...config, ...env], options));
+      const exit = yield* Effect.exit(runUpgradeSuccess([...config, ...env], options));
 
       expect(Exit.isFailure(exit)).toBe(true);
       expect(readCachedState()).toEqual(staleState);
@@ -1242,17 +1712,8 @@ describe('formatDownloadProgress', () => {
 });
 
 describe('UpgradeBinary official release source', () => {
-  const METADATA_URL =
-    'https://raw.githubusercontent.com/ComposioHQ/composio/cli-release-metadata/latest.txt';
-  const RELEASES_URL = 'https://api.github.com/repos/ComposioHQ/composio/releases?per_page=100';
-
-  const downloadUrl = (tag: string, asset: string) =>
-    `https://github.com/ComposioHQ/composio/releases/download/${encodeURIComponent(tag)}/${asset}`;
-
-  const BINARY = 'composio-darwin-aarch64.zip';
-
   const manifestRoute = (tag: string) => ({
-    [downloadUrl(tag, 'checksums.txt')]: {
+    [assetUrl(tag, 'checksums.txt')]: {
       status: 200,
       body: `${MISMATCHING_SHA256}  ${BINARY}\n${MISMATCHING_SHA256}  composio-skill.zip\n`,
     },
@@ -1266,51 +1727,15 @@ describe('UpgradeBinary official release source', () => {
     },
   });
 
-  /**
-   * Answers each request from `routes` by URL (404 for any other) and records it. The binary
-   * download is never routed, so each upgrade stops after resolving its release.
-   */
-  const cannedGitHub = (
-    routes: Record<string, { status: number; body: string; headers?: Record<string, string> }>
-  ) => {
-    const requests: Array<{ url: string; authorization: string | undefined }> = [];
-    const layer = Layer.succeed(
-      HttpClient.HttpClient,
-      HttpClient.make(request =>
-        Effect.sync(() => {
-          requests.push({ url: request.url, authorization: request.headers.authorization });
-          const route = routes[request.url] ?? { status: 404, body: 'Not Found' };
-
-          return HttpClientResponse.fromWeb(
-            request,
-            new Response(route.body, { status: route.status, headers: route.headers })
-          );
-        })
-      )
-    );
-
-    return { layer, requests };
-  };
-
-  /** Installs `@composio/cli@0.6.0` as the running release. */
-  const installCurrentRelease = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const path = yield* Path.Path;
-    const installDir = yield* fs.makeTempDirectoryScoped({ prefix: 'composio-upgrade-official-' });
-
-    yield* fs.writeFileString(path.join(installDir, 'release-tag.txt'), '@composio/cli@0.6.0\n');
-    stubValue(process, 'execPath', path.join(installDir, 'composio'));
-  });
-
   const upgradeWith = (
     routes: Parameters<typeof cannedGitHub>[0],
     options?: UpgradeOptions,
     env: ReadonlyArray<[string, string]> = []
   ) =>
     Effect.gen(function* () {
-      yield* installCurrentRelease;
+      yield* installRelease('@composio/cli@0.6.0');
       const github = cannedGitHub(routes);
-      const error = yield* makeUpgradeEffect(
+      const error = yield* runUpgradeSuccess(
         env,
         options,
         BunFileSystem.layer,
@@ -1325,17 +1750,19 @@ describe('UpgradeBinary official release source', () => {
     Effect.gen(function* () {
       const tag = '@composio/cli@0.6.5';
       const { error, urls } = yield* upgradeWith({
-        [METADATA_URL]: { status: 200, body: `${tag}\n` },
+        [LATEST_URL]: { status: 200, body: `${tag}\n` },
         ...manifestRoute(tag),
       });
 
       expect(error).toBeInstanceOf(UpgradeBinaryError);
       expect(urls.filter(url => !url.endsWith(BINARY))).toEqual([
-        METADATA_URL,
-        downloadUrl(tag, 'checksums.txt'),
-        downloadUrl(tag, 'checksums.txt'),
+        INDEX_URL,
+        LATEST_URL,
+        assetUrl(tag, 'checksums.txt'),
+        assetUrl(tag, 'cli-release-manifest.txt'),
+        assetUrl(tag, 'checksums.txt'),
       ]);
-      expect(urls).toContain(downloadUrl(tag, BINARY));
+      expect(urls).toContain(assetUrl(tag, BINARY));
       expect(urls.some(url => url.startsWith('https://api.github.com/'))).toBe(false);
       expect(JSON.parse(readFileSync(updateCheckFile, 'utf8'))).toMatchObject({
         latestVersion: '0.6.5',
@@ -1345,12 +1772,12 @@ describe('UpgradeBinary official release source', () => {
 
   it.effect.each([
     ['missing', {}],
-    ['malformed', { [METADATA_URL]: { status: 200, body: '<!DOCTYPE html>' } }],
+    ['malformed', { [LATEST_URL]: { status: 200, body: '<!DOCTYPE html>' } }],
     [
       'without this platform',
       {
-        [METADATA_URL]: { status: 200, body: '@composio/cli@0.6.5\n' },
-        [downloadUrl('@composio/cli@0.6.5', 'checksums.txt')]: {
+        [LATEST_URL]: { status: 200, body: '@composio/cli@0.6.5\n' },
+        [assetUrl('@composio/cli@0.6.5', 'checksums.txt')]: {
           status: 200,
           body: `${MISMATCHING_SHA256}  composio-linux-x64.zip\n`,
         },
@@ -1377,7 +1804,7 @@ describe('UpgradeBinary official release source', () => {
   it.effect('resolves the beta channel through the releases API only', () =>
     Effect.gen(function* () {
       const { urls } = yield* upgradeWith(
-        { [METADATA_URL]: { status: 200, body: '@composio/cli@0.6.5\n' } },
+        { [LATEST_URL]: { status: 200, body: '@composio/cli@0.6.5\n' } },
         { prerelease: true }
       );
 
@@ -1391,7 +1818,7 @@ describe('UpgradeBinary official release source', () => {
       const { error, urls } = yield* upgradeWith(manifestRoute(tag), { tag });
 
       expect(error).toBeInstanceOf(UpgradeBinaryError);
-      expect(urls).toContain(downloadUrl(tag, BINARY));
+      expect(urls).toContain(assetUrl(tag, BINARY));
       expect(urls.some(url => url.startsWith('https://api.github.com/'))).toBe(false);
     }).pipe(Effect.provide(TestPlatform))
   );
@@ -1405,7 +1832,7 @@ describe('UpgradeBinary official release source', () => {
       ]);
 
       expect(github.requests).toEqual([
-        { url: downloadUrl(tag, 'checksums.txt'), authorization: undefined },
+        { url: assetUrl(tag, 'checksums.txt'), authorization: undefined },
         { url: tagUrl, authorization: 'Bearer test-token' },
       ]);
       expect(error.message).toBe(
@@ -1413,4 +1840,617 @@ describe('UpgradeBinary official release source', () => {
       );
     }).pipe(Effect.provide(TestPlatform))
   );
+});
+
+describe('UpgradeBinary signed releases', () => {
+  /** `update-state.json`: the sequences it records, and any other field beside them. */
+  const UpdateStateJson = Schema.fromJsonString(
+    Schema.StructWithRest(
+      Schema.Struct({ indexSequence: Schema.Number, keyListSequence: Schema.Number }),
+      [Schema.Record(Schema.String, Schema.Unknown)]
+    )
+  );
+
+  const tagOf = (version: string) => `@composio/cli@${version}`;
+
+  const downloadUrl = (version: string, asset: string) => assetUrl(tagOf(version), asset);
+
+  /** A release on the download path whose checksums.txt names `checksum` for the ZIP. */
+  const release = (version: string, checksum = '0'.repeat(64), body: Body = zip) =>
+    ({
+      [downloadUrl(version, 'checksums.txt')]: { status: 200, body: `${checksum}  ${BINARY}\n` },
+      [downloadUrl(version, BINARY)]: { status: 200, body },
+    }) satisfies Routes;
+
+  const signed = (url: string, text: string, key: TestSigningKey) =>
+    Effect.promise(async (): Promise<Routes> => ({
+      [url]: { status: 200, body: text },
+      [`${url}.sig`]: { status: 200, body: new Uint8Array(await key.sign(text)) },
+    }));
+
+  const manifest = (version: string, key: TestSigningKey, fields: Partial<ManifestFields> = {}) =>
+    signed(
+      downloadUrl(version, MANIFEST),
+      manifestText({
+        version,
+        channel: channelForVersion(version),
+        files: [[BINARY, zipSha256, zip.byteLength]],
+        ...fields,
+      }),
+      key
+    );
+
+  const index = (sequence: number, releases: ReadonlyArray<string>, key: TestSigningKey) =>
+    signed(INDEX_URL, stableIndexText(sequence, releases), key);
+
+  interface AgainstOptions {
+    readonly options?: UpgradeOptions;
+    readonly keys?: ReadonlyArray<PinnedKey>;
+    readonly floor?: string;
+    readonly state?: Record<string, unknown>;
+  }
+
+  /** Installs composio 0.6.0 and runs `composio upgrade` against `routes`. */
+  const upgradeAgainst = (routes: Routes, against: AgainstOptions = {}) =>
+    against06(routes, service => service.upgrade(against.options ?? {}), against);
+
+  /** Installs composio 0.6.0 and runs `use` against `routes`. */
+  const against06 = <A, E>(
+    routes: Routes,
+    use: (service: UpgradeBinaryShape) => Effect.Effect<A, E, UpgradeRequirements>,
+    { keys = TEST_KEYS, floor, state }: AgainstOptions = {}
+  ) =>
+    Effect.gen(function* () {
+      const { fs, installDir, execPath } = yield* installRelease('@composio/cli@0.6.0');
+      const path = yield* Path.Path;
+
+      yield* fs.writeFileString(execPath, 'old-binary');
+
+      if (state) {
+        yield* fs.writeFileString(
+          path.join(installDir, 'update-state.json'),
+          JSON.stringify(state)
+        );
+      }
+
+      const github = cannedGitHub(routes);
+      const result = yield* withUpgradeBinary(
+        use,
+        [],
+        BunFileSystem.layer,
+        NodeOsTest,
+        github.layer,
+        Layer.succeed(ReleaseKeys, keys)
+      ).pipe(Effect.provideService(SigningFloor, floor), Effect.result);
+
+      const read = (name: string) => fs.readFileString(path.join(installDir, name));
+
+      const updateState = read('update-state.json').pipe(
+        Effect.flatMap(Schema.decodeUnknownEffect(UpdateStateJson)),
+        Effect.orElseSucceed(() => undefined)
+      );
+
+      return { result, requests: github.requests.map(request => request.url), read, updateState };
+    }).pipe(Effect.provide(TestPlatform));
+
+  const failureOf = <A, E>(result: Result.Result<A, E>) => Result.getOrThrow(Result.flip(result));
+
+  it.effect('installs the index head, trusting its manifest over checksums.txt', () =>
+    Effect.gen(function* () {
+      const { result, requests, read, updateState } = yield* upgradeAgainst({
+        ...(yield* index(3, ['0.7.0', '0.6.0'], stableKey)),
+        ...release('0.7.0', '0'.repeat(64)),
+        ...(yield* manifest('0.7.0', stableKey)),
+      });
+
+      expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+      expect(yield* read('composio')).toBe('new-binary');
+      expect(yield* read('release-tag.txt')).toBe(`${tagOf('0.7.0')}\n`);
+      expect(yield* updateState).toEqual({ indexSequence: 3, keyListSequence: 0 });
+      expect(requests).not.toContain(LATEST_URL);
+    })
+  );
+
+  it.effect('refuses a stable index signed by the beta key', () =>
+    Effect.gen(function* () {
+      const { result, requests, read } = yield* upgradeAgainst({
+        ...(yield* index(1, ['0.7.0'], betaKey)),
+        ...release('0.7.0'),
+        ...(yield* manifest('0.7.0', stableKey)),
+      });
+      const error = failureOf(result);
+
+      expect(error).toBeInstanceOf(ReleaseVerificationError);
+      expect(error.message).toContain(
+        "The signature on the list of stable Composio CLI releases doesn't match the trusted release keys."
+      );
+      expect(requests).toContain(KEY_LIST_URL);
+      expect(requests).not.toContain(downloadUrl('0.7.0', BINARY));
+      expect(yield* read('composio')).toBe('old-binary');
+    })
+  );
+
+  it.effect('refuses a stable manifest signed by the beta key', () =>
+    Effect.gen(function* () {
+      const { result, requests, read } = yield* upgradeAgainst(
+        { ...release('0.7.0'), ...(yield* manifest('0.7.0', betaKey)) },
+        { options: { tag: tagOf('0.7.0') } }
+      );
+
+      expect(failureOf(result).message).toBe(
+        "The signature on composio 0.7.0 doesn't match the trusted release keys. Nothing was installed. Retry later, or report this at https://github.com/ComposioHQ/composio/issues."
+      );
+      expect(requests).not.toContain(downloadUrl('0.7.0', BINARY));
+      expect(yield* read('composio')).toBe('old-binary');
+    })
+  );
+
+  it.effect('no longer takes a withdrawn release the index dropped as latest', () =>
+    Effect.gen(function* () {
+      const { result, requests } = yield* upgradeAgainst({
+        [LATEST_URL]: { status: 200, body: `${tagOf('0.7.0')}\n` },
+        ...(yield* index(4, ['0.6.5', '0.6.0'], stableKey)),
+        ...release('0.7.0'),
+        ...(yield* manifest('0.7.0', stableKey)),
+        ...release('0.6.5'),
+        ...(yield* manifest('0.6.5', stableKey)),
+      });
+
+      expect(result).toEqual(Result.succeed(tagOf('0.6.5')));
+      expect(requests.some(url => url.includes(encodeURIComponent(tagOf('0.7.0'))))).toBe(false);
+    })
+  );
+
+  it.effect('refuses a replayed index older than the one this install accepted', () =>
+    Effect.gen(function* () {
+      const { result, read, updateState } = yield* upgradeAgainst(
+        {
+          ...(yield* index(4, ['0.7.0', '0.6.5'], stableKey)),
+          ...release('0.7.0'),
+          ...(yield* manifest('0.7.0', stableKey)),
+        },
+        { state: { indexSequence: 5, keyListSequence: 0 } }
+      );
+
+      expect(failureOf(result).message).toContain('may be a replayed copy');
+      expect(yield* read('composio')).toBe('old-binary');
+      expect(yield* updateState).toEqual({ indexSequence: 5, keyListSequence: 0 });
+    })
+  );
+
+  it.effect('refuses an exact stable version whose manifest is for the beta channel', () =>
+    Effect.gen(function* () {
+      const { result, read } = yield* upgradeAgainst(
+        { ...release('0.7.0'), ...(yield* manifest('0.7.0', recoveryKey, { channel: 'beta' })) },
+        { options: { tag: tagOf('0.7.0') } }
+      );
+
+      expect(failureOf(result).message).toContain(
+        "The signed manifest for composio 0.7.0 doesn't match this release: The manifest is for the beta channel, not stable."
+      );
+      expect(yield* read('composio')).toBe('old-binary');
+    })
+  );
+
+  it.effect('refuses an exact version whose manifest was changed after signing', () =>
+    Effect.gen(function* () {
+      const routes = { ...release('0.7.0'), ...(yield* manifest('0.7.0', stableKey)) };
+      const tampered = manifestText({
+        version: '0.7.0',
+        channel: 'stable',
+        files: [[BINARY, '1'.repeat(64), zip.byteLength]],
+      });
+      const { result, requests, read } = yield* upgradeAgainst(
+        { ...routes, [downloadUrl('0.7.0', MANIFEST)]: { status: 200, body: tampered } },
+        { options: { tag: tagOf('0.7.0') } }
+      );
+
+      expect(failureOf(result)).toBeInstanceOf(ReleaseVerificationError);
+      expect(failureOf(result).message).toContain("The signature on composio 0.7.0 doesn't match");
+      expect(requests).not.toContain(downloadUrl('0.7.0', BINARY));
+      expect(yield* read('composio')).toBe('old-binary');
+      expect(yield* read('release-tag.txt')).toBe('@composio/cli@0.6.0\n');
+    })
+  );
+
+  it.effect('refuses an exact version whose manifest names another version', () =>
+    Effect.gen(function* () {
+      const { result } = yield* upgradeAgainst(
+        { ...release('0.7.0'), ...(yield* manifest('0.7.0', stableKey, { version: '0.7.1' })) },
+        { options: { tag: tagOf('0.7.0') } }
+      );
+
+      expect(failureOf(result).message).toContain('The manifest is for version 0.7.1, not 0.7.0.');
+    })
+  );
+
+  it.effect('refuses a --beta release whose manifest is for the stable channel', () =>
+    Effect.gen(function* () {
+      const version = '0.8.0-beta.1';
+      const { result, requests } = yield* upgradeAgainst(
+        {
+          [RELEASES_URL]: {
+            status: 200,
+            body: JSON.stringify([
+              {
+                tag_name: tagOf(version),
+                prerelease: true,
+                assets: [{ name: BINARY, browser_download_url: downloadUrl(version, BINARY) }],
+              },
+            ]),
+          },
+          ...release(version),
+          ...(yield* manifest(version, recoveryKey, { channel: 'stable' })),
+        },
+        { options: { prerelease: true } }
+      );
+
+      expect(failureOf(result).message).toContain(
+        'The manifest is for the stable channel, not beta.'
+      );
+      expect(requests).not.toContain(downloadUrl(version, BINARY));
+    })
+  );
+
+  it.effect('falls back to checksums.txt for a release without a manifest', () =>
+    Effect.gen(function* () {
+      const { result, requests, read } = yield* upgradeAgainst(release('0.7.0', zipSha256), {
+        options: { tag: tagOf('0.7.0') },
+      });
+
+      expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+      expect(requests).toContain(downloadUrl('0.7.0', MANIFEST));
+      expect(yield* read('composio')).toBe('new-binary');
+    })
+  );
+
+  it.effect('fails instead of skipping a manifest that cannot be downloaded', () =>
+    Effect.gen(function* () {
+      const { result, read } = yield* upgradeAgainst(
+        {
+          ...release('0.7.0', zipSha256),
+          [downloadUrl('0.7.0', MANIFEST)]: { status: 503, body: '' },
+        },
+        { options: { tag: tagOf('0.7.0') } }
+      );
+
+      expect(failureOf(result).message).toContain(
+        "Couldn't download the signed manifest for composio 0.7.0: HTTP 503."
+      );
+      expect(yield* read('composio')).toBe('old-binary');
+    })
+  );
+
+  describe('with a signing floor', () => {
+    it.effect('refuses a release at or above the floor that has no manifest', () =>
+      Effect.gen(function* () {
+        const { result, requests } = yield* upgradeAgainst(release('0.7.0', zipSha256), {
+          options: { tag: tagOf('0.7.0') },
+          floor: '0.7.0',
+        });
+
+        expect(failureOf(result).message).toContain(
+          'composio 0.7.0 has no signed manifest, and every release from 0.7.0 on must have one.'
+        );
+        expect(requests).not.toContain(downloadUrl('0.7.0', BINARY));
+      })
+    );
+
+    it.effect('still installs an unsigned release below the floor by exact version', () =>
+      Effect.gen(function* () {
+        const { result } = yield* upgradeAgainst(release('0.6.5', zipSha256), {
+          options: { tag: tagOf('0.6.5') },
+          floor: '0.7.0',
+        });
+
+        expect(result).toEqual(Result.succeed(tagOf('0.6.5')));
+      })
+    );
+
+    it.effect('refuses a latest answer below the floor', () =>
+      Effect.gen(function* () {
+        const { result, requests } = yield* upgradeAgainst(
+          {
+            [LATEST_URL]: { status: 200, body: `${tagOf('0.6.5')}\n` },
+            ...release('0.6.5', zipSha256),
+          },
+          { floor: '0.7.0' }
+        );
+
+        expect(failureOf(result).message).toContain(
+          'The latest stable Composio CLI release was reported as 0.6.5, older than 0.7.0'
+        );
+        expect(requests).not.toContain(downloadUrl('0.6.5', BINARY));
+      })
+    );
+  });
+
+  it.effect('stops a download that grows past its signed size', () =>
+    Effect.gen(function* () {
+      // Never ends on its own: only the size check can stop the download.
+      const endless = () =>
+        new ReadableStream<Uint8Array<ArrayBuffer>>({
+          start: controller => controller.enqueue(zip),
+          pull: controller => controller.enqueue(new Uint8Array(1024)),
+        });
+
+      const { result, read } = yield* upgradeAgainst(
+        { ...release('0.7.0', zipSha256, endless), ...(yield* manifest('0.7.0', stableKey)) },
+        { options: { tag: tagOf('0.7.0') } }
+      );
+
+      expect(failureOf(result).message).toContain(
+        `The download of ${BINARY} is larger than its signed size of ${zip.byteLength} bytes.`
+      );
+      expect(yield* read('composio')).toBe('old-binary');
+    })
+  );
+
+  it.effect('learns a rotated stable key from the recovery-signed key list', () =>
+    Effect.gen(function* () {
+      const listed = [betaKey.pinned, rotatedStableKey.pinned];
+      const { result, updateState } = yield* upgradeAgainst(
+        {
+          ...(yield* signed(KEY_LIST_URL, keyListText(2, listed), recoveryKey)),
+          ...(yield* index(7, ['0.7.0'], rotatedStableKey)),
+          ...release('0.7.0'),
+          ...(yield* manifest('0.7.0', rotatedStableKey)),
+        },
+        // This client pins only the stable key that was rotated out.
+        { keys: TEST_KEYS }
+      );
+
+      expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+      expect(yield* updateState).toEqual({ indexSequence: 7, keyListSequence: 2 });
+    })
+  );
+
+  it.effect('refuses a key list not signed by the recovery key', () =>
+    Effect.gen(function* () {
+      const { result } = yield* upgradeAgainst({
+        ...(yield* signed(KEY_LIST_URL, keyListText(2, [rotatedStableKey.pinned]), stableKey)),
+        ...(yield* index(7, ['0.7.0'], rotatedStableKey)),
+        ...release('0.7.0'),
+      });
+
+      expect(failureOf(result).message).toContain(
+        "The signature on the list of stable Composio CLI releases doesn't match the trusted release keys."
+      );
+    })
+  );
+
+  it.effect('refuses latest.txt once an index this install accepted is no longer published', () =>
+    Effect.gen(function* () {
+      const { result, requests, read, updateState } = yield* upgradeAgainst(
+        {
+          [LATEST_URL]: { status: 200, body: `${tagOf('0.7.0')}\n` },
+          ...release('0.7.0', zipSha256),
+          ...(yield* manifest('0.7.0', stableKey)),
+        },
+        { state: { indexSequence: 5, keyListSequence: 0 } }
+      );
+
+      expect(failureOf(result).message).toBe(
+        'This install already accepted a signed list of stable Composio CLI releases, but none is published now. Nothing was installed. Retry later, or report this at https://github.com/ComposioHQ/composio/issues.'
+      );
+      expect(requests).not.toContain(LATEST_URL);
+      expect(requests).not.toContain(downloadUrl('0.7.0', BINARY));
+      expect(yield* read('composio')).toBe('old-binary');
+      expect(yield* updateState).toEqual({ indexSequence: 5, keyListSequence: 0 });
+    })
+  );
+
+  it.effect('treats malformed stored sequences as none seen and keeps other fields', () =>
+    Effect.gen(function* () {
+      const { result, updateState } = yield* upgradeAgainst(
+        {
+          ...(yield* index(3, ['0.7.0'], stableKey)),
+          ...release('0.7.0'),
+          ...(yield* manifest('0.7.0', stableKey)),
+        },
+        { state: { indexSequence: '9', keyListSequence: -1, note: 'kept' } }
+      );
+
+      expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+      expect(yield* updateState).toEqual({ indexSequence: 3, keyListSequence: 0, note: 'kept' });
+    })
+  );
+
+  describe('when a listed release lacks this platform archive', () => {
+    const releaseApiUrl = (version: string) =>
+      `https://api.github.com/repos/ComposioHQ/composio/releases/tags/${encodeURIComponent(tagOf(version))}`;
+
+    /** A release published without this platform's archive, on both the download path and API. */
+    const releaseWithoutBinary = (version: string) =>
+      ({
+        [downloadUrl(version, 'checksums.txt')]: {
+          status: 200,
+          body: `${'0'.repeat(64)}  composio-linux-x64.zip\n`,
+        },
+        [releaseApiUrl(version)]: {
+          status: 200,
+          body: JSON.stringify({
+            tag_name: tagOf(version),
+            assets: [
+              {
+                name: 'composio-linux-x64.zip',
+                browser_download_url: downloadUrl(version, 'composio-linux-x64.zip'),
+              },
+            ],
+          }),
+        },
+      }) satisfies Routes;
+
+    it.effect('installs the newest listed release that has it', () =>
+      Effect.gen(function* () {
+        const { result, requests, read } = yield* upgradeAgainst({
+          ...(yield* index(6, ['0.7.1', '0.7.0', '0.6.0'], stableKey)),
+          ...releaseWithoutBinary('0.7.1'),
+          ...release('0.7.0'),
+          ...(yield* manifest('0.7.0', stableKey)),
+        });
+
+        expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+        expect(yield* read('composio')).toBe('new-binary');
+        expect(requests).toContain(releaseApiUrl('0.7.1'));
+        expect(requests).not.toContain(downloadUrl('0.7.1', MANIFEST));
+        expect(requests).not.toContain(LATEST_URL);
+      })
+    );
+
+    it.effect('fails when no listed release has it', () =>
+      Effect.gen(function* () {
+        const { result, requests, read } = yield* upgradeAgainst({
+          ...(yield* index(6, ['0.7.1'], stableKey)),
+          ...releaseWithoutBinary('0.7.1'),
+        });
+
+        expect(failureOf(result).message).toBe(
+          `No release in the signed list of stable Composio CLI releases has ${BINARY}. Nothing was installed. Report this at https://github.com/ComposioHQ/composio/issues.`
+        );
+        expect(requests).not.toContain(LATEST_URL);
+        expect(requests).not.toContain(RELEASES_URL);
+        expect(yield* read('composio')).toBe('old-binary');
+      })
+    );
+  });
+
+  it.effect('resolves --beta to a beta, not a withdrawn stable flagged as a prerelease', () =>
+    Effect.gen(function* () {
+      const listed = (version: string) => ({
+        tag_name: tagOf(version),
+        prerelease: true,
+        assets: [{ name: BINARY, browser_download_url: downloadUrl(version, BINARY) }],
+      });
+
+      const beta = '0.7.1-beta.3';
+      const { result, requests } = yield* upgradeAgainst(
+        {
+          [RELEASES_URL]: { status: 200, body: JSON.stringify([listed('0.7.1'), listed(beta)]) },
+          ...release('0.7.1'),
+          ...(yield* manifest('0.7.1', stableKey)),
+          ...release(beta),
+          ...(yield* manifest(beta, betaKey)),
+        },
+        { options: { prerelease: true } }
+      );
+
+      expect(result).toEqual(Result.succeed(tagOf(beta)));
+      expect(requests).not.toContain(downloadUrl('0.7.1', MANIFEST));
+      expect(requests).not.toContain(downloadUrl('0.7.1', BINARY));
+    })
+  );
+  describe('automatic update candidates', () => {
+    const NONE = { skipThrough: Option.none(), failed: [] } as const;
+    const unattended = { probe: () => Effect.void, stillWanted: Effect.succeed(true) };
+    const atJanuary10 = TestClock.setTime(Date.parse('2027-01-10T00:00:00Z'));
+
+    it.effect('installs the newest soaked release, unattended and by its exact tag', () =>
+      Effect.gen(function* () {
+        yield* atJanuary10;
+        const { result, read } = yield* against06(
+          {
+            ...(yield* index(3, ['0.7.1', '0.7.0', '0.6.0'], stableKey)),
+            ...(yield* manifest('0.7.1', stableKey, { releasedAt: '2027-01-09T00:00:00Z' })),
+            ...(yield* manifest('0.7.0', stableKey)),
+            ...release('0.7.0'),
+          },
+          service =>
+            Effect.gen(function* () {
+              const choice = yield* service.autoUpdateCandidate(NONE);
+
+              expect(choice).toEqual(CandidateChoice.Chosen({ version: '0.7.0' }));
+              return yield* service.upgrade({ tag: tagOf('0.7.0'), unattended });
+            })
+        );
+
+        expect(result).toEqual(Result.succeed(tagOf('0.7.0')));
+        expect(yield* read('composio')).toBe('new-binary');
+        expect(yield* read('update-policy.txt').pipe(Effect.option)).toEqual(Option.none());
+      })
+    );
+
+    it.effect('refuses an index older than one this install accepted', () =>
+      Effect.gen(function* () {
+        yield* atJanuary10;
+        const { result, requests } = yield* against06(
+          {
+            ...(yield* index(4, ['0.7.0'], stableKey)),
+            ...(yield* manifest('0.7.0', stableKey)),
+          },
+          service => service.autoUpdateCandidate(NONE),
+          { state: { indexSequence: 5 } }
+        );
+
+        expect(failureOf(result)).toBeInstanceOf(ReleaseVerificationError);
+        expect(requests).not.toContain(downloadUrl('0.7.0', MANIFEST));
+      })
+    );
+
+    it.effect.each([
+      {
+        problem: 'signs another version',
+        routes: () =>
+          signed(
+            downloadUrl('0.8.0', MANIFEST),
+            manifestText({ version: '0.7.0', channel: 'stable', files: [[BINARY, zipSha256, 1]] }),
+            stableKey
+          ),
+      },
+      {
+        problem: 'is for the beta channel',
+        routes: () => manifest('0.8.0', recoveryKey, { channel: 'beta' }),
+      },
+      {
+        problem: 'lists no archive for this platform',
+        routes: () =>
+          manifest('0.8.0', stableKey, { files: [['composio-other.zip', zipSha256, 1]] }),
+      },
+    ])('passes over an index entry whose manifest $problem', ({ routes }) =>
+      Effect.gen(function* () {
+        yield* atJanuary10;
+        const { result } = yield* against06(
+          {
+            ...(yield* index(3, ['0.8.0', '0.7.0'], stableKey)),
+            ...(yield* routes()),
+            ...(yield* manifest('0.7.0', stableKey)),
+          },
+          service => service.autoUpdateCandidate(NONE)
+        );
+
+        expect(result).toEqual(Result.succeed(CandidateChoice.Chosen({ version: '0.7.0' })));
+      })
+    );
+
+    it.effect('verifies an index signed by a rotated key once the key list names it', () =>
+      Effect.gen(function* () {
+        yield* atJanuary10;
+        const listed = [betaKey.pinned, rotatedStableKey.pinned];
+        const { result } = yield* against06(
+          {
+            ...(yield* signed(KEY_LIST_URL, keyListText(2, listed), recoveryKey)),
+            ...(yield* index(7, ['0.7.0'], rotatedStableKey)),
+            ...(yield* manifest('0.7.0', rotatedStableKey)),
+          },
+          service => service.autoUpdateCandidate(NONE)
+        );
+
+        expect(result).toEqual(Result.succeed(CandidateChoice.Chosen({ version: '0.7.0' })));
+      })
+    );
+
+    it.effect('an automatic update refuses a release without a signed manifest', () =>
+      Effect.gen(function* () {
+        const { result, requests, read } = yield* upgradeAgainst(release('0.7.0', zipSha256), {
+          options: { tag: tagOf('0.7.0'), unattended },
+        });
+
+        expect(failureOf(result).message).toBe(
+          'composio 0.7.0 has no signed manifest, and automatic updates install only signed releases.'
+        );
+        expect(requests).not.toContain(downloadUrl('0.7.0', BINARY));
+        expect(yield* read('composio')).toBe('old-binary');
+      })
+    );
+  });
 });

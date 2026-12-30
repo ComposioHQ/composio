@@ -16,7 +16,7 @@ from composio.utils.shared import (
     json_schema_to_model,
     validate_and_serialize_tool_arguments,
 )
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 
 @pytest.mark.parametrize(
@@ -705,7 +705,7 @@ def test_owned_model_export_preserves_authored_title_without_synthetic_title():
     assert named.model_json_schema()["title"] == "Authored"
 
 
-_A = {"type": "object", "properties": {"a": {"type": "string"}}}
+_A: dict[str, object] = {"type": "object", "properties": {"a": {"type": "string"}}}
 _B = {"type": "object", "properties": {"b": {"type": "number"}}}
 _UNTYPED = {"properties": {"c": {"type": "string"}}}
 _TEXT = {"type": "string"}
@@ -782,6 +782,61 @@ def test_pydantic_export_of_a_model_with_references_keeps_its_object_policy(clos
     assert list(exported["properties"]) == ["name"]
     assert (exported["additionalProperties"] is False) is closed
     assert model.model_json_schema()["properties"] == source["properties"]
+
+
+def test_draft7_nullable_ref_sibling_does_not_make_an_object_union_nullable():
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "anyOf": [{"$ref": "#/definitions/A", "nullable": True}, _B],
+        "definitions": {"A": _A},
+    }
+
+    assert prepare_json_schema_object_policy(schema)["type"] == "object"
+    with pytest.raises(ValidationError):
+        TypeAdapter(json_schema_to_pydantic_type(schema)).validate_python(None)
+
+
+@pytest.mark.parametrize(
+    "dialect, keyword",
+    [
+        pytest.param({}, "$defs", id="unversioned"),
+        pytest.param(
+            {"$schema": "http://json-schema.org/draft-07/schema#"},
+            "definitions",
+            id="draft-07",
+        ),
+    ],
+)
+def test_unused_self_referencing_union_terminates(dialect, keyword):
+    loop = {"anyOf": [{"$ref": f"#/{keyword}/Loop"}, _A]}
+    schema = {**dialect, "anyOf": [_A, _B], keyword: {"Loop": loop}}
+
+    prepared = prepare_json_schema_object_policy(schema)
+
+    assert prepared["type"] == "object"
+    assert "type" not in prepared[keyword]["Loop"]
+
+
+@pytest.mark.parametrize("declared", ["object", ["object"]])
+def test_an_allof_object_branch_becomes_a_model_however_its_type_is_spelled(declared):
+    branch = {"type": declared, "properties": {"a": {"type": "string"}}}
+    converted = json_schema_to_pydantic_type(
+        {"allOf": [branch], "additionalProperties": True}
+    )
+
+    assert isinstance(converted, type) and issubclass(converted, BaseModel)
+    assert TypeAdapter(converted).validate_python({"a": "ok"}).model_dump() == {
+        "a": "ok"
+    }
+
+
+def test_open_single_branch_anyof_enforces_sibling_required():
+    schema = {"anyOf": [_A], "additionalProperties": True, "required": ["a"]}
+    adapter = TypeAdapter(json_schema_to_pydantic_type(schema))
+
+    assert adapter.validate_python({"a": "ok"}) == {"a": "ok"}
+    with pytest.raises(ValidationError, match="required"):
+        adapter.validate_python({})
 
 
 def test_nullable_object_union_keeps_null_and_deep_chain_does_not_overflow():

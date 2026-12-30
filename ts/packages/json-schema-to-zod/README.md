@@ -43,7 +43,9 @@ const model = jsonSchemaToZod(jsonSchema);
 const declaration = getJsonSchemaSource(model);
 ```
 
-Converted models also supply the declaration to native `z.toJSONSchema()`. A property model from `jsonSchemaToZodShape` states its tuples with the keywords of the dialect you export to. Zod releases that do not pass the target to a schema get a spelling that Draft 2020-12 enforces and Draft 7 ignores.
+Converted models also supply the declaration to native `z.toJSONSchema()`. Property models from `jsonSchemaToZodShape` use the tuple keywords of the target dialect. Draft 7 can enforce `unevaluatedItems` as a tail constraint only when no other keyword can evaluate those items.
+
+Older Zod releases omit the export target. In that case, Draft 2020-12 enforces positional constraints. Draft 7 still enforces the length limit of closed tuples and a common item schema when every position has the same schema. It cannot enforce different schemas by position in this form.
 
 `withoutDefaults` removes schema defaults before validation and materialization. `withoutDescribes` removes descriptions, titles, and examples. `withoutAnnotations` removes unasserted format and content annotations. Assertion formats and integer types remain in the declaration.
 Literal values inside `const`, `enum`, defaults, and examples remain data.

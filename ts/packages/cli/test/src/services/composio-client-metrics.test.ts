@@ -31,7 +31,7 @@ describe('makeClientMetricsCollector fetch', () => {
       headers: { ...agentHeaders, 'x-cli-session-secret': 'verifier' },
     });
 
-    expect(request).rejects.toThrow();
+    await expect(request).rejects.toThrow();
     await request.catch(() => undefined);
     expect(elsewhere).toEqual([]);
   });

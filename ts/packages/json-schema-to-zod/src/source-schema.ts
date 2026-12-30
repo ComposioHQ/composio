@@ -1,5 +1,7 @@
+import { dequal } from 'dequal/lite';
+
 import { MAX_DEREFERENCED_NODES } from './contract-constants';
-import type { JsonSchema } from './types';
+import type { JsonSchema, JsonSchemaObject } from './types';
 import {
   createJsonSchemaReferenceResolver,
   ignoresJsonSchemaReferenceSiblings,
@@ -47,39 +49,72 @@ const DOCUMENT_KEYWORDS = new Set([
   '$anchor',
 ]);
 
-/**
- * The keywords that state the leading items of a tuple and the rest. The array
- * form of `items` is invalid in Draft 2020-12, whose own `items` applies to
- * every position in Draft 7. `portable` is for exporters that do not say which
- * one they target: Draft 2020-12 enforces it, and Draft 7 ignores it rather
- * than reject a valid value.
- */
-const TUPLE_KEYWORDS = {
-  '7': ['items', 'additionalItems'],
-  '2020-12': ['prefixItems', 'items'],
-  portable: ['prefixItems', 'unevaluatedItems'],
-} as const;
+export type TupleSpelling = '7' | '2020-12' | 'portable';
 
-export type TupleSpelling = keyof typeof TUPLE_KEYWORDS;
+// The object policy puts a $ref with assertion siblings in allOf.
+const mayEvaluateItems = (schema: JsonSchemaObject): boolean =>
+  ['contains', 'allOf', 'anyOf', 'oneOf', 'if'].some(key => Object.hasOwn(schema, key));
 
-/** Restates a tuple written in `draft`, in place. */
+/** Both drafts support a single schema for every item and the same length limits. */
+const spellPortable = (schema: JsonSchemaObject, prefix: JsonSchema[], rest: JsonSchema): void => {
+  if (rest === false) schema.maxItems = Math.min(schema.maxItems ?? prefix.length, prefix.length);
+
+  const uniform = rest === false ? prefix[0] : rest;
+
+  if (prefix.every(item => dequal(item, uniform))) {
+    schema.items = uniform;
+    return;
+  }
+
+  if (rest === false) {
+    schema.prefixItems = prefix;
+    return;
+  }
+
+  // Keep other applicators from exempting items from an explicit tail constraint.
+  const tuple = { prefixItems: prefix, unevaluatedItems: rest };
+
+  if (mayEvaluateItems(schema)) (schema.allOf ??= []).push(tuple);
+  else Object.assign(schema, tuple);
+};
+
 const spellTuple = (
-  schema: Record<string, unknown>,
+  schema: JsonSchemaObject,
   draft: '7' | '2020-12',
   spelling: TupleSpelling
 ): void => {
-  const [prefixKeyword, restKeyword] = TUPLE_KEYWORDS[draft];
-  const prefix = schema[prefixKeyword];
-  const rest = schema[restKeyword];
+  if (draft === '7') {
+    delete schema.prefixItems;
+    delete schema.unevaluatedItems;
+  } else if (
+    schema.unevaluatedItems !== undefined &&
+    (schema.items !== undefined || !mayEvaluateItems(schema))
+  ) {
+    schema.items ??= schema.unevaluatedItems;
+    delete schema.unevaluatedItems;
+  }
 
-  if (!Array.isArray(prefix)) return;
+  const { items, additionalItems } = schema;
+  const prefix = Array.isArray(items) ? items : schema.prefixItems;
 
-  for (const keyword of ['items', 'additionalItems', 'prefixItems']) delete schema[keyword];
+  delete schema.additionalItems;
 
-  // Neither dialect allows an empty prefix. Without one, `items` is the rest in both.
-  if (prefix.length > 0) schema[TUPLE_KEYWORDS[spelling][0]] = prefix;
+  if (!prefix) return;
 
-  if (rest !== undefined) schema[prefix.length > 0 ? TUPLE_KEYWORDS[spelling][1] : 'items'] = rest;
+  const rest = Array.isArray(items) ? additionalItems : items;
+
+  delete schema.items;
+  delete schema.prefixItems;
+
+  if (prefix.length && spelling === 'portable' && rest !== undefined) {
+    spellPortable(schema, prefix, rest);
+    return;
+  }
+
+  if (prefix.length) schema[spelling === '7' ? 'items' : 'prefixItems'] = prefix;
+
+  if (rest !== undefined)
+    schema[prefix.length && spelling === '7' ? 'additionalItems' : 'items'] = rest;
 };
 
 /**

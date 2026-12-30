@@ -1,4 +1,5 @@
 import { stubEnv } from 'test/__utils__/test-state';
+import { RUN_SCRIPT_WORKER_FLAG } from 'src/services/run-script-worker';
 import { CommandInputError } from 'src/commands/errors';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -59,9 +60,17 @@ const enabledRuntimeFlagsConfigProvider = ConfigProvider.fromEnvRecord({
   COMPOSIO_TOOL_DEBUG: '1',
 });
 
-/** The run command is `[bun, '--preload', preloadPath, ...]`. */
+/** The run command is `[...cli, flag, preloadPath, mode, target, ...scriptArgs]`. */
+const runParts = (command: ReadonlyArray<string>) => {
+  const [preloadPath, mode, target, ...scriptArgs] = command.slice(
+    command.indexOf(RUN_SCRIPT_WORKER_FLAG) + 1
+  );
+
+  return { preloadPath: String(preloadPath), mode, target: String(target), scriptArgs };
+};
+
 const readRunPreloadSource = (command: ReadonlyArray<string>): string =>
-  fs.readFileSync(String(command[2]), 'utf8');
+  fs.readFileSync(runParts(command).preloadPath, 'utf8');
 
 /** A script file in a temporary directory that is removed when the test's scope closes. */
 const tempScript = Effect.acquireRelease(
@@ -390,19 +399,19 @@ describe('CLI: composio run', () => {
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
 
           expect(spawnConfig.cmd[0]).toBe(process.execPath);
-          expect(spawnConfig.cmd[1]).toBe('--preload');
-          expect(spawnConfig.cmd[2]).toMatch(/globals\.mjs$/);
-          expect(spawnConfig.cmd[3]).toBe('--eval');
-          expect(spawnConfig.cmd[4]).toContain('(async () => {');
-          expect(spawnConfig.cmd[4]).toContain('return (console.log("hi"));');
-          expect(spawnConfig.cmd[4]).toContain('if (__composioResult !== undefined) {');
-          expect(spawnConfig.cmd.slice(5)).toEqual(['--', '--flag', 'value']);
-          expect(spawnConfig.env).toEqual(expect.objectContaining({ BUN_BE_BUN: '1' }));
+          const run = runParts(spawnConfig.cmd);
+
+          expect(run.preloadPath).toMatch(/globals\.mjs$/);
+          expect(run.mode).toBe('eval');
+          expect(run.target).toContain('(async () => {');
+          expect(run.target).toContain('return (console.log("hi"));');
+          expect(run.target).toContain('if (__composioResult !== undefined) {');
+          expect(run.scriptArgs).toEqual(['--flag', 'value']);
           expect(spawnConfig.extendEnv).toBe(true);
           expect(spawnConfig.stdio).toEqual(['inherit', 'inherit', 'inherit']);
           expect(output).toContainEqual(expect.stringMatching(/^RUN_LOG_FILE=.*run\.log$/));
           // The preload file lives in a scoped directory and is removed with it, ...
-          expect(fs.existsSync(spawnConfig.cmd[2]!)).toBe(false);
+          expect(fs.existsSync(run.preloadPath)).toBe(false);
           // ... but the run log is advertised to the caller on stderr, so it has to outlive
           // the run that printed it.
           const runLogPath = String(output.find(line => line.startsWith('RUN_LOG_FILE='))).slice(
@@ -514,7 +523,6 @@ describe('CLI: composio run', () => {
           const command = inspectRunCommand(commandRuns.mock.calls[0]![0]);
 
           expect(command.env).toEqual({
-            BUN_BE_BUN: '1',
             COMPOSIO_CLI_PARENT_RUN_ID: expect.any(String),
             COMPOSIO_PERF_DEBUG: '1',
             COMPOSIO_TOOL_DEBUG: '1',
@@ -597,104 +605,6 @@ describe('CLI: composio run', () => {
           })
       );
     });
-  });
-
-  // A made-up host session ID and the agent session ID it derives to for host `claude`.
-  const CLAUDE_SESSION = '00000000-0000-4000-8000-000000000001';
-  const CLAUDE_AGENT_SESSION_ID = 'df095fd9-410b-5ec9-b678-4ed04b5ab2dd';
-  const FORWARDED_AGENT_SESSION = `"agentSessionHeaders":${JSON.stringify({
-    'x-cli-agent-session-host': 'claude',
-    'x-cli-agent-session-id': CLAUDE_AGENT_SESSION_ID,
-  })}`;
-
-  // The telemetry switches and agent session variables the live environment could supply,
-  // each set here so the shell or agent host that runs the suite cannot. Blank reads as unset.
-  const stubAgentSessionEnvironment = (overrides: Record<string, string>) =>
-    Object.entries({
-      NODE_ENV: 'development',
-      CI: 'false',
-      TELEMETRY_DISABLED: '',
-      CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION,
-      CODEX_SESSION_ID: '',
-      CODEX_THREAD_ID: '',
-      ...overrides,
-    }).forEach(([name, value]) => stubEnv(name, value));
-
-  const agentSessionForwarding: ReadonlyArray<{
-    readonly name: string;
-    readonly env: Record<string, string>;
-    readonly forwarded: boolean;
-  }> = [
-    { name: 'a Claude Code chat with telemetry on', env: {}, forwarded: true },
-    ...[
-      ['COMPOSIO_CLI_TELEMETRY_DISABLED', 'true'],
-      ['COMPOSIO_DISABLE_TELEMETRY', 'true'],
-      ['TELEMETRY_DISABLED', 'true'],
-      ['CI', 'true'],
-      ['NODE_ENV', 'test'],
-    ].map(([name, value]) => ({
-      name: `a Claude Code chat with ${name}=${value}`,
-      env: { [name]: value },
-      forwarded: false,
-    })),
-    { name: 'no agent host', env: { CLAUDE_CODE_SESSION_ID: '' }, forwarded: false },
-  ];
-
-  describe.each(agentSessionForwarding)('$name', testCase => {
-    // `TestLive` hides every `COMPOSIO_*` variable of the live environment, so a case's values
-    // also go in the base provider, whose values win. A blank there falls through to the live
-    // environment, which is why the test stubs it as well.
-    layer(RunTestLive({ baseConfigProvider: ConfigProvider.fromEnvRecord(testCase.env) }))(it => {
-      it.effect(
-        `[Given] ${testCase.name} [Then] helpers get the agent session headers: ${testCase.forwarded}`,
-        () =>
-          Effect.gen(function* () {
-            stubAgentSessionEnvironment(testCase.env);
-            let preloadSource = '';
-            commandRuns.mockImplementation(command => {
-              preloadSource = readRunPreloadSource(inspectRunCommand(command).cmd);
-              return Effect.succeed(ChildProcessSpawner.ExitCode(0));
-            });
-
-            yield* cli(['run', 'console.log("hi")']);
-
-            expect(preloadSource).toContain('"baseURL":');
-            expect(preloadSource.includes(FORWARDED_AGENT_SESSION)).toBe(testCase.forwarded);
-            expect(preloadSource.includes('agentSessionHeaders')).toBe(testCase.forwarded);
-            // The host's own session ID stays in the parent process.
-            expect(preloadSource).not.toContain(CLAUDE_SESSION);
-          })
-      );
-    });
-  });
-
-  layer(RunTestLive())(it => {
-    it.effect(
-      "[Given] a compaction file for the chat [Then] helpers get the chat's compaction count",
-      () =>
-        Effect.gen(function* () {
-          stubAgentSessionEnvironment({});
-          const hostDir = path.join(
-            (yield* NodeOs).homedir,
-            '.composio',
-            'agent-compactions',
-            'claude'
-          );
-
-          fs.mkdirSync(hostDir, { recursive: true });
-          fs.writeFileSync(path.join(hostDir, CLAUDE_SESSION), 'auto\nmanual\n');
-          let preloadSource = '';
-          commandRuns.mockImplementation(command => {
-            preloadSource = readRunPreloadSource(inspectRunCommand(command).cmd);
-            return Effect.succeed(ChildProcessSpawner.ExitCode(0));
-          });
-
-          yield* cli(['run', 'console.log("hi")']);
-
-          expect(preloadSource).toContain('"x-cli-agent-compaction-count":"2"');
-          expect(preloadSource).not.toContain(CLAUDE_SESSION);
-        })
-    );
   });
 
   layer(Layer.merge(RunTestLive(), telemetryDebugModeLayer(true)))(it => {
@@ -783,15 +693,16 @@ describe('CLI: composio run', () => {
 
           expect(commandRuns).toHaveBeenCalledTimes(1);
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
+          const run = runParts(spawnConfig.cmd);
 
-          expect(spawnConfig.cmd[3]).toBe('--eval');
-          expect(spawnConfig.cmd[4]).toContain('const issue = await execute(');
-          expect(spawnConfig.cmd[4]).toContain('"Do not run terminal commands."');
-          expect(spawnConfig.cmd[4]).toContain('].join("\\n"),');
-          expect(spawnConfig.cmd[4]).toContain('owner: "acme"');
-          expect(spawnConfig.cmd[4]).toContain('console.log(JSON.stringify(issue));');
-          expect(spawnConfig.cmd[4]).toContain('return (console.log(JSON.stringify(issue.data)));');
-          expect(spawnConfig.cmd[4]).not.toContain('"Do not run terminal\n');
+          expect(run.mode).toBe('eval');
+          expect(run.target).toContain('const issue = await execute(');
+          expect(run.target).toContain('"Do not run terminal commands."');
+          expect(run.target).toContain('].join("\\n"),');
+          expect(run.target).toContain('owner: "acme"');
+          expect(run.target).toContain('console.log(JSON.stringify(issue));');
+          expect(run.target).toContain('return (console.log(JSON.stringify(issue.data)));');
+          expect(run.target).not.toContain('"Do not run terminal\n');
         })
     );
   });
@@ -807,16 +718,16 @@ describe('CLI: composio run', () => {
         const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
 
         expect(spawnConfig.cmd[0]).toBe(process.execPath);
-        expect(spawnConfig.cmd[1]).toBe('--preload');
-        expect(spawnConfig.cmd[2]).toMatch(/globals\.mjs$/);
-        expect(spawnConfig.cmd[3]).toMatch(/\.composio-run-.*\.ts$/);
-        expect(spawnConfig.cmd[4]).toBe('--');
-        expect(spawnConfig.cmd[5]).toBe('hello');
-        expect(spawnConfig.env).toEqual(expect.objectContaining({ BUN_BE_BUN: '1' }));
+        const run = runParts(spawnConfig.cmd);
+
+        expect(run.preloadPath).toMatch(/globals\.mjs$/);
+        expect(run.mode).toBe('file');
+        expect(run.target).toMatch(/\.composio-run-.*\.ts$/);
+        expect(run.scriptArgs).toEqual(['hello']);
         expect(spawnConfig.extendEnv).toBe(true);
         expect(spawnConfig.stdio).toEqual(['inherit', 'inherit', 'inherit']);
-        expect(fs.existsSync(spawnConfig.cmd[2]!)).toBe(false);
-        expect(fs.existsSync(spawnConfig.cmd[3]!)).toBe(false);
+        expect(fs.existsSync(run.preloadPath)).toBe(false);
+        expect(fs.existsSync(run.target)).toBe(false);
       })
     );
   });
@@ -857,7 +768,7 @@ describe('CLI: composio run', () => {
           // `--file=...` must be recognized as a run flag: file mode compiles a
           // wrapper script (not `--eval` inline code), and `--dry-run` must not
           // leak into the forwarded script arguments.
-          expect(spawnConfig.cmd[3]).toMatch(/\.composio-run-.*\.ts$/);
+          expect(runParts(spawnConfig.cmd).target).toMatch(/\.composio-run-.*\.ts$/);
           expect(spawnConfig.cmd).not.toContain('--dry-run');
         })
     );
@@ -875,7 +786,7 @@ describe('CLI: composio run', () => {
         expect(commandRuns).toHaveBeenCalledTimes(1);
         const spawned = inspectRunCommand(commandRuns.mock.calls[0]![0]);
 
-        expect(spawned.cmd.slice(5)).toEqual(['--', ...SCRIPT_FLAGS]);
+        expect(runParts(spawned.cmd).scriptArgs).toEqual(SCRIPT_FLAGS);
         expect(spawned.env).toMatchObject({
           COMPOSIO_PERF_DEBUG: '0',
           COMPOSIO_TOOL_DEBUG: '0',
@@ -897,7 +808,7 @@ describe('CLI: composio run', () => {
 
           // First `--` is the run/script boundary; the second is a script
           // argument and must reach the script verbatim (v3 behavior).
-          expect(spawnConfig.cmd.slice(5)).toEqual(['--', 'alpha', '--', 'beta']);
+          expect(runParts(spawnConfig.cmd).scriptArgs).toEqual(['alpha', '--', 'beta']);
         })
     );
   });
@@ -912,7 +823,7 @@ describe('CLI: composio run', () => {
           expect(commandRuns).toHaveBeenCalledTimes(1);
           const spawnConfig = inspectRunCommand(commandRuns.mock.calls[0]![0]);
 
-          expect(spawnConfig.cmd.slice(5)).toEqual(['--', '@@composio-run-raw@@literal']);
+          expect(runParts(spawnConfig.cmd).scriptArgs).toEqual(['@@composio-run-raw@@literal']);
         })
     );
   });
@@ -949,15 +860,13 @@ describe('CLI: composio run', () => {
 });
 
 describe('buildRunHelpersSource', () => {
-  it('[Given] consumer context [Then] it embeds auth and consumer metadata in the helper source', () => {
+  it('[Given] a helper context [Then] it is embedded in the helper source', () => {
     const source = buildRunHelpersSource(
       ['/tmp/composio'],
       {
         apiKey: 'test_api_key',
         baseURL: 'https://api.example.test',
         webURL: 'https://app.example.test',
-        orgId: 'org_test',
-        consumerUserId: 'consumer_user_test',
         dryRun: true,
         runLogFilePath: '/tmp/composio-run/run.log',
       },
@@ -970,7 +879,7 @@ describe('buildRunHelpersSource', () => {
     expect(source).toContain('await installRunHelpers(');
     expect(source).toContain('"cliPrefix":["/tmp/composio"]');
     expect(source).toContain('"runLogFilePath":"/tmp/composio-run/run.log"');
-    expect(source).toContain('"consumerUserId":"consumer_user_test"');
+    expect(source).toContain('"dryRun":true');
     expect(source).not.toContain('globalThis.execute = async (slug, data = {}) => {');
   });
 });

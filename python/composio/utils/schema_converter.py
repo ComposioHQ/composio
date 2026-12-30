@@ -328,15 +328,19 @@ def _is_object_model(schema: t.Dict[str, t.Any]) -> bool:
     """
     if "const" in schema or "enum" in schema:
         return False
-    if schema.get("type") in ("object", ["object"]):
+    if _declares_object(schema):
         return (
             bool(schema.get("properties") or schema.get("patternProperties"))
             or schema.get("additionalProperties", True) is not True
         )
     return "type" not in schema and any(
-        isinstance(branch, dict) and branch.get("type") == "object"
+        isinstance(branch, dict) and _declares_object(branch)
         for branch in schema.get("allOf", ())
     )
+
+
+def _declares_object(schema: t.Dict[str, t.Any]) -> bool:
+    return schema.get("type") in ("object", ["object"])
 
 
 def _source_model(

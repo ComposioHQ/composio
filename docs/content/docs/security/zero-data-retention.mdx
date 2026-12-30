@@ -34,14 +34,16 @@ Projects without ZDR keep storing payloads. Send requests that need ZDR only to 
 
 ## What ZDR covers
 
-In a ZDR project, Composio does not store payloads for the following.
+In a ZDR project, Composio does not store payloads for the following, except for [calls that run on Composio's credentials](#what-zdr-does-not-cover).
 
 - Tool calls, whether you execute a tool directly or through a session.
 - [Proxy Execute](/docs/extending-sessions/proxy-execute) requests.
 - [Trigger events](#triggers-in-zdr-projects).
 - [Files that tools upload or download](#files-in-zdr-projects), when the project stores them in your own S3 bucket.
 
-**ZDR covers calls through Composio Managed apps only on the Enterprise plan.**
+<Callout type="warn">
+ZDR does not cover calls that run on Composio's credentials. Composio may store their request and response payloads even when ZDR is on. These are [Instant Tools](/docs/instant-tools) calls on every plan, and calls through Composio Managed apps on every plan except Enterprise.
+</Callout>
 
 <ZdrLogVisual />
 
@@ -68,8 +70,8 @@ ZDR does not cover the following, even in a ZDR project. For how long Composio k
 
 | Feature | Details | What to do |
 | --- | --- | --- |
-| Composio Managed apps, except on the Enterprise plan | Auth configs that use Composio's own OAuth app. | Use [your own OAuth app](/docs/authentication/custom-app-vs-managed-app#create-a-custom-auth-config) for toolkits that need ZDR. Existing users reconnect through the new auth config. You can also [contact sales](https://composio.dev/contact?utm_source=docs&cta_placement=docs-zero-data-retention) about Enterprise. |
-| Instant Tools | Composio does not store their payloads, but the third-party provider behind each [hosted account](/docs/instant-tools#know-which-account-runs-the-tool) may keep data under its own policy. | Set `instant=False` in Python or `instant: false` in TypeScript when you create Sessions that handle data that needs ZDR. |
+| Composio Managed apps, except on the Enterprise plan | Auth configs that use Composio's own OAuth app. Composio may store request and response payloads for these calls. | Use [your own OAuth app](/docs/authentication/custom-app-vs-managed-app#create-a-custom-auth-config) for toolkits that need ZDR. Existing users reconnect through the new auth config. You can also [contact sales](https://composio.dev/contact?utm_source=docs&cta_placement=docs-zero-data-retention) about Enterprise. |
+| Instant Tools, on every plan | Calls that run on a [hosted account](/docs/instant-tools#know-which-account-runs-the-tool). Composio may store request and response payloads for these calls. The third-party provider behind the account may also keep data under its own policy. | Set `instant=False` in Python or `instant: false` in TypeScript when you create Sessions that handle data that needs ZDR. |
 | Sandbox | The sandbox includes the Workbench and remote Bash. Sessions also offload large responses to it. Sessions turn on the sandbox by default. | [Disable the sandbox](#disable-the-sandbox-in-sessions) when you create sessions. |
 | Tool search in sessions | Composio can cache search queries to improve results. | Keep sensitive data out of search queries, or use the [direct tools preset](/docs/sessions/loading-tools#direct-tools-preset) to turn off tool search. |
 | Third parties | The destination apps you connect, your model provider, external MCP servers, and your own logs keep their own data policies. | Review each provider's data policy, and set retention for your own logs. |

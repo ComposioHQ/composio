@@ -3,8 +3,9 @@ name: E2E Test Typescript SDK
 on:
   push:
     branches: [master, next, main]
-    paths:
+    paths: &test-paths
       - 'ts/**'
+      - '!ts/packages/cli/CHANGELOG.md'
       # A catalog pin or lockfile change swaps what every ts/** package
       # resolves without touching one of their files -- @composio/client
       # 0.1.0-alpha.76 -> 2.0.0-rc.5 skipped this suite entirely that way.
@@ -20,22 +21,7 @@ on:
       - 'mise.lock'
       - 'toolchain-versions.json'
   pull_request:
-    paths:
-      - 'ts/**'
-      # A catalog pin or lockfile change swaps what every ts/** package
-      # resolves without touching one of their files -- @composio/client
-      # 0.1.0-alpha.76 -> 2.0.0-rc.5 skipped this suite entirely that way.
-      - 'pnpm-workspace.yaml'
-      - 'pnpm-lock.yaml'
-      - 'patches/**'
-      # The e2e images build the CLI through scripts that use the script kit.
-      - 'scripts/lib/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/actions/build-e2e-image/action.yml'
-      - '.github/workflows/ts.test-e2e.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'toolchain-versions.json'
+    paths: *test-paths
   workflow_dispatch:
 
 concurrency:

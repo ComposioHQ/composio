@@ -1,6 +1,4 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { cliRequestHeaders } from './client-provenance';
-import { fetchWithAgentSessionRedirects } from './agent-session-fetch';
 // This module is preloaded into the user's spawned child process, where no Effect
 // runtime or @effect/platform layers are provided, so it uses sync Node builtins.
 // eslint-disable-next-line no-restricted-imports -- sync fs for run-log appends and run-file writes in the child process, outside the Effect runtime
@@ -9,25 +7,18 @@ import { ssrfSafeFetch } from '@composio/core/utils/ssrf-guard';
 import { ChildProcess as Command } from 'effect/process';
 import * as Path from 'effect/Path';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Effect, Formatter, Result, ManagedRuntime, Option, Predicate, Schema } from 'effect';
+import { Effect, Formatter, Result, ManagedRuntime, Predicate, Schema, Stream } from 'effect';
 import { z } from 'zod';
 import { TerminalUI, TerminalUILive } from 'src/services/terminal-ui';
 import { NodeOs } from 'src/services/node-os';
 import { collectText } from 'src/services/command-runner';
 import { debugFlagsToChildEnv } from 'src/services/runtime-flags';
-import { toolInputRequiredError } from 'src/utils/tool-input-required';
 import { RUN_STAGED_ARGUMENTS_FILE, RUN_STAGED_FILES_PREFIX } from 'src/constants';
-import { Auth } from '@composio/client/effect';
-import { FetchHttpClient, HttpClient } from 'effect/http';
-import { ApiErrorEnvelope, relayedApiError } from 'src/services/relayed-api-error';
-import { buildCliComposioClient } from 'src/services/composio-client-factory';
 import {
-  findBillingRefusal,
-  billingRecoveryText,
-  type BillingRecovery,
-  type BillingRefusal,
-} from 'src/services/billing-refusal';
-import { billingRecoveryWith } from 'src/services/billing-workspace';
+  PROXY_METHODS,
+  RunProxyResponse,
+  type RunProxyRequest,
+} from 'src/services/run-proxy-protocol';
 
 // One Bun platform runtime shared by every CLI child process this module spawns. ManagedRuntime
 // builds the layer lazily on first use, so importers that never spawn a child pay nothing, and a
@@ -38,16 +29,7 @@ export type RunHelperContext = {
   readonly apiKey?: string;
   readonly baseURL?: string;
   readonly webURL?: string;
-  /**
-   * The configured Dashboard, linked when `proxy()` reports an empty wallet. Unlike `webURL`,
-   * which selects the Dashboard transport of a spawned `composio execute`, it is never forwarded.
-   */
-  readonly dashboardURL?: string;
-  readonly orgId?: string;
   readonly runId?: string;
-  readonly consumerUserId?: string;
-  readonly consumerProjectId?: string;
-  readonly consumerProjectName?: string;
   readonly perfDebug?: boolean;
   readonly toolDebug?: boolean;
   readonly telemetryDebug?: boolean;
@@ -58,11 +40,6 @@ export type RunHelperContext = {
   readonly debug?: boolean;
   readonly runOutputDir?: string;
   readonly runLogFilePath?: string;
-  /**
-   * The agent session headers the parent command resolved, for `proxy()` requests. This
-   * module reads no environment variable, so the parent passes them in.
-   */
-  readonly agentSessionHeaders?: Readonly<Record<string, string>>;
 };
 
 type RunHelpersInstallParams = {
@@ -70,119 +47,11 @@ type RunHelpersInstallParams = {
   readonly helperContext?: RunHelperContext;
 };
 
-type RunCliResult = unknown;
+type RunCliResult = Schema.Json | undefined;
 
 type HelperDebugLog = (step: string, details?: Record<string, unknown>) => void;
 
-const ProxySessionResponse = Schema.Struct({ session_id: Schema.NonEmptyString });
-const ProxyExecuteCompletedResponse = Schema.Struct({
-  // Absent when an older server answers; any other value fails the decode
-  // instead of being read as a completed call.
-  result_type: Schema.optional(Schema.Literal('completed')),
-  headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  binary_data: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
-  data: Schema.optional(Schema.Unknown),
-  status: Schema.optional(Schema.Number),
-});
-type ProxyExecuteCompletedResponse = Schema.Schema.Type<typeof ProxyExecuteCompletedResponse>;
-const ProxyExecuteInputRequiredResponse = Schema.Struct({
-  result_type: Schema.Literal('input_required'),
-  input_requests: Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      type: Schema.Literal('elicitation'),
-      mode: Schema.Literal('form'),
-      message: Schema.String,
-      requested_schema: Schema.Record(Schema.String, Schema.Unknown),
-    })
-  ),
-  request_state: Schema.optional(Schema.String),
-});
-const ProxyExecuteResponse = Schema.Union([
-  ProxyExecuteInputRequiredResponse,
-  ProxyExecuteCompletedResponse,
-]);
-const isProxyInputRequired = Schema.is(ProxyExecuteInputRequiredResponse);
-const decodeErrorEnvelope = Schema.decodeUnknownOption(Schema.Struct({ error: ApiErrorEnvelope }));
-
-const proxyBillingRefusal = (params: {
-  readonly url: string;
-  readonly status: number;
-  readonly body: unknown;
-}): Option.Option<BillingRefusal> =>
-  decodeErrorEnvelope(params.body).pipe(
-    Option.map(({ error }) => relayedApiError('POST', params.url, params.status, error)),
-    Option.flatMap(findBillingRefusal)
-  );
-
-/**
- * The recovery `proxy()` reports for a billing refusal: the workspace and the user's role in it,
- * verified with the run's own key, backend and org, linking the configured Dashboard. Runs only
- * after a refusal, and never sends the refused request again; resolves to the manual direction
- * when a lookup fails.
- */
-const proxyBillingRecovery = (params: {
-  readonly refusal: BillingRefusal;
-  readonly helperContext: RunHelperContext;
-  readonly apiKey: string;
-  readonly orgId: string;
-  readonly composioBaseURL: string;
-}): Promise<BillingRecovery> =>
-  Effect.runPromise(
-    Effect.gen(function* () {
-      const httpClient = yield* HttpClient.HttpClient;
-      const client = Result.try(() =>
-        buildCliComposioClient({
-          auth: Auth.user(params.apiKey),
-          schemas: {
-            'org.list': async () =>
-              (await import('@composio/client/effect/schemas/org/list')).OrgListResponse,
-          },
-          baseURL: params.composioBaseURL,
-          agentSessionHeaders: params.helperContext.agentSessionHeaders,
-          httpClient,
-        })
-      ).pipe(Result.getSuccess);
-
-      return yield* billingRecoveryWith({
-        client,
-        refusal: params.refusal,
-        // `proxy()` only runs in the consumer project.
-        context: { orgId: params.orgId, projectMode: 'consumer' },
-        webURL: params.helperContext.dashboardURL ?? '',
-      });
-    }).pipe(Effect.provide(FetchHttpClient.layer))
-  );
-
-const proxySchema = {
-  type: 'function',
-  description:
-    "Call proxy(toolkit) to get a fetch-compatible function bound to that toolkit's connected account.",
-  parameters: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['toolkit'],
-    properties: {
-      toolkit: {
-        type: 'string',
-        description: 'Toolkit slug whose connected account should be used',
-      },
-    },
-  },
-  returns: {
-    type: 'function',
-    signature: 'fetch(input, init?) => Promise<Response>',
-    requestInit: {
-      type: 'object',
-      additionalProperties: true,
-      properties: {
-        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },
-        headers: { description: 'Standard fetch headers init' },
-        body: { description: 'String, JSON-ish value, Blob, ArrayBuffer, or Uint8Array' },
-      },
-    },
-  },
-};
+const decodeProxyResponse = Schema.decodeUnknownPromise(RunProxyResponse);
 
 const REMOVED_SUB_AGENT_MESSAGE =
   'experimental_subAgent() was removed from composio run because its agent transport automatically approved permission requests. Print the tool results and let the calling agent summarize them instead.';
@@ -208,7 +77,7 @@ const encodeBase64 = (bytes: Uint8Array): string => {
 // Pure helpers — no run-context captures, hoisted to module scope
 // ---------------------------------------------------------------------------
 
-export const parseJson = (text: string): unknown => {
+export const parseJson = (text: string): RunCliResult => {
   const value = text.trim();
 
   if (!value) {
@@ -217,23 +86,9 @@ export const parseJson = (text: string): unknown => {
 
   // Non-JSON output is returned verbatim by design.
   return Result.getOrElse(
-    Result.try((): unknown => JSON.parse(value)),
+    Result.try((): Schema.Json => JSON.parse(value)),
     () => value
   );
-};
-
-// The most specific text a failed proxy response carries: a bare JSON string,
-// then its `message`, then its `error`, then the raw body.
-const proxyFailureDetail = (parsed: unknown, raw: string): string | undefined => {
-  if (typeof parsed === 'string') return parsed;
-
-  if (Predicate.isObject(parsed)) {
-    if (typeof parsed.message === 'string') return parsed.message;
-
-    if (typeof parsed.error === 'string') return parsed.error;
-  }
-
-  return raw.trim() || undefined;
 };
 
 const executeId = () => crypto.randomUUID().slice(0, 8);
@@ -373,18 +228,17 @@ const normalizeProxyToolkit = (toolkit: string) => {
     throw new Error('proxy() requires a non-empty toolkit string.');
   }
 
-  return toolkit.trim();
+  // Tool permissions and session account pins are keyed on the lowercase slug.
+  return toolkit.trim().toLowerCase();
 };
 
 const normalizeFetchHeaders = (headers: HeadersInit | undefined) => {
-  if (!headers) return [];
-
-  const normalized: Array<{ name: string; type: string; value: string }> = [];
+  const parameters: Array<RunProxyRequest['parameters'][number]> = [];
 
   new Headers(headers).forEach((value, name) => {
-    normalized.push({ name, type: 'header', value });
+    parameters.push({ name, type: 'header', value });
   });
-  return normalized;
+  return parameters;
 };
 
 const normalizeFetchBody = async (body: unknown) => {
@@ -417,10 +271,11 @@ const normalizeFetchInput = async (input: unknown, init: RequestInit = {}) => {
     throw new Error('proxy fetch requires a non-empty URL string or URL object.');
   }
 
-  const method = typeof init.method === 'string' ? init.method.toUpperCase() : 'GET';
+  const requested = typeof init.method === 'string' ? init.method.toUpperCase() : 'GET';
+  const method = PROXY_METHODS.find(supported => supported === requested);
 
-  if (!['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-    throw new Error('proxy fetch only supports GET, POST, PUT, DELETE, PATCH.');
+  if (!method) {
+    throw new Error(`proxy fetch only supports ${PROXY_METHODS.join(', ')}.`);
   }
 
   return {
@@ -431,10 +286,10 @@ const normalizeFetchInput = async (input: unknown, init: RequestInit = {}) => {
   };
 };
 
-const toProxyResponse = async (result: ProxyExecuteCompletedResponse) => {
-  const headers = new Headers(result?.headers || {});
+const toProxyResponse = async (result: RunProxyResponse) => {
+  const headers = new Headers(result.headers);
 
-  if (result?.binary_data?.url) {
+  if (result.binary_data?.url) {
     const binaryResponse = await ssrfSafeFetch(
       result.binary_data.url,
       {},
@@ -452,8 +307,8 @@ const toProxyResponse = async (result: ProxyExecuteCompletedResponse) => {
     });
   }
 
-  if (result?.data === undefined || result?.data === null) {
-    return new Response(null, { status: result?.status ?? 200, headers });
+  if (result.data === undefined || result.data === null) {
+    return new Response(null, { status: result.status ?? 200, headers });
   }
 
   if (typeof result.data === 'string') {
@@ -516,10 +371,6 @@ const createRunHelperLoggers = (params: {
   return { perfDebugLog, helperDebugLog };
 };
 
-/**
- * An `execute()` payload with every File and Blob written to disk: the spawned
- * `composio execute` takes `--data` JSON, so each one becomes its staged path.
- */
 /** What the upload reports for a staged file, in place of its staged path's. */
 type StagedFileLabel = { readonly name: string; readonly mimetype?: string };
 
@@ -614,10 +465,28 @@ const createExecutePayloadMaterializer = (path: Path.Path) => {
 const isReportedFailure = (result: RunCliResult): boolean =>
   Predicate.isObject(result) && result.successful === false;
 
-type RunCliJson = (
-  args: ReadonlyArray<string>,
-  extraEnv?: Readonly<Record<string, string>>
-) => Promise<RunCliResult>;
+/** Throws the error a `successful: false` result reports, with the result and `details` on it. */
+const throwReportedFailure = (
+  result: RunCliResult,
+  fallbackMessage: string,
+  details: Readonly<Record<string, unknown>>
+) => {
+  if (!Predicate.isObject(result) || !isReportedFailure(result)) return;
+
+  const message = typeof result.error === 'string' ? result.error.trim() : '';
+  const error = new Error(message.length > 0 ? message : fallbackMessage);
+
+  Object.assign(error, { result, ...details });
+  throw error;
+};
+
+type RunCliOptions = {
+  readonly env?: Readonly<Record<string, string>>;
+  /** Sent as the child's whole stdin, in place of the script's own. */
+  readonly stdin?: string;
+};
+
+type RunCliJson = (args: ReadonlyArray<string>, options?: RunCliOptions) => Promise<RunCliResult>;
 
 const createCliRunner = (params: {
   readonly cliPrefix: ReadonlyArray<string>;
@@ -644,13 +513,11 @@ const createCliRunner = (params: {
     });
     const outputFilePath = typeof result.outputFilePath === 'string' ? result.outputFilePath : null;
 
-    return attachPromptMethod({
-      ...result,
-      data: {
-        storedInFilePath: outputFilePath !== null,
-        outputFilePath,
-      },
-    });
+    return attachPromptMethod(
+      Object.assign(result, {
+        data: { storedInFilePath: outputFilePath !== null, outputFilePath },
+      })
+    );
   };
 
   const logCliResultPreview = (
@@ -683,17 +550,17 @@ const createCliRunner = (params: {
 
   // Invariant for the life of the run session, so built once rather than per
   // spawned CLI call.
-  const env: Record<string, string> = {
-    // The platform command inherits the ambient environment by default. An
-    // empty BUN_BE_BUN masks the parent run process's Bun compatibility flag
-    // without copying or enumerating unrelated values.
-    BUN_BE_BUN: '',
-    ...(helperContext.apiKey ? { COMPOSIO_USER_API_KEY: helperContext.apiKey } : {}),
-    ...(helperContext.baseURL ? { COMPOSIO_BASE_URL: helperContext.baseURL } : {}),
-    ...(helperContext.webURL ? { COMPOSIO_WEB_URL: helperContext.webURL } : {}),
+  const forwarded = {
+    COMPOSIO_USER_API_KEY: helperContext.apiKey,
+    COMPOSIO_BASE_URL: helperContext.baseURL,
+    COMPOSIO_WEB_URL: helperContext.webURL,
+    COMPOSIO_CLI_PARENT_RUN_ID: helperContext.runId,
+    COMPOSIO_RUN_OUTPUT_DIR: sharedRunOutputDir ?? undefined,
+  };
+  const env = {
+    // An absent value is left out: set to undefined, it would unset the inherited variable.
+    ...Object.fromEntries(Object.entries(forwarded).filter(([, value]) => value)),
     COMPOSIO_CLI_INVOCATION_ORIGIN: 'run',
-    ...(helperContext.runId ? { COMPOSIO_CLI_PARENT_RUN_ID: helperContext.runId } : {}),
-    ...(sharedRunOutputDir ? { COMPOSIO_RUN_OUTPUT_DIR: sharedRunOutputDir } : {}),
     ...debugFlagsToChildEnv({
       perfDebug: perfDebugEnabled,
       toolDebug: toolDebugEnabled,
@@ -703,7 +570,7 @@ const createCliRunner = (params: {
 
   const runCliJson = async (
     args: ReadonlyArray<string>,
-    extraEnv: Readonly<Record<string, string>> = {}
+    options: RunCliOptions = {}
   ): Promise<RunCliResult> => {
     const requestId = `${args[0] ?? 'cli'}#${++perfDebugSeq}`;
 
@@ -715,9 +582,12 @@ const createCliRunner = (params: {
       Effect.scoped(
         Effect.gen(function* () {
           const child = yield* Command.make(executable, commandArgs, {
-            env: { ...env, ...extraEnv },
+            env: { ...env, ...options.env },
             extendEnv: true,
-            stdin: 'inherit',
+            stdin:
+              options.stdin === undefined
+                ? 'inherit'
+                : Stream.make(options.stdin).pipe(Stream.encodeText),
             stderr: inheritStderr ? 'inherit' : 'pipe',
           });
           const [childExitCode, childStdout, childStderr] = yield* Effect.all(
@@ -882,19 +752,10 @@ const createSearchAndExecuteHelpers = (params: {
 
       // Always set, so a value this process inherited never reaches the child.
       const result = await runCliJson(args, {
-        COMPOSIO_RUN_STAGED_FILES_FILE: metadataFile,
+        env: { COMPOSIO_RUN_STAGED_FILES_FILE: metadataFile },
       });
 
-      if (Predicate.isObject(result) && result.successful === false) {
-        const message =
-          typeof result.error === 'string' && result.error.trim().length > 0
-            ? result.error.trim()
-            : `composio execute ${slug} failed`;
-        const error = new Error(message);
-
-        Object.assign(error, { result, slug });
-        throw error;
-      }
+      throwReportedFailure(result, `composio execute ${slug} failed`, { slug });
 
       return result;
     };
@@ -909,149 +770,50 @@ const createSearchAndExecuteHelpers = (params: {
 
 const createProxyHelper = (params: {
   readonly helperContext: RunHelperContext;
-  readonly composioBaseURL: string;
+  readonly runCliJson: RunCliJson;
   readonly helperDebugLog: HelperDebugLog;
 }) => {
-  const { helperContext, composioBaseURL, helperDebugLog } = params;
-  const proxySessionCache = new Map<string, string>();
+  const { helperContext, runCliJson, helperDebugLog } = params;
 
-  const requireConsumerProxyContext = () => {
+  const proxy = async (toolkit: string, options: { account?: string } = {}) => {
+    const normalizedToolkit = normalizeProxyToolkit(toolkit);
+    const account = typeof options.account === 'string' ? options.account.trim() : '';
+
     if (!helperContext.apiKey) {
       throw new Error('proxy() requires an authenticated Composio user session.');
     }
 
-    if (!helperContext.orgId || !helperContext.consumerProjectId || !helperContext.consumerUserId) {
-      throw new Error(
-        'proxy() requires a consumer project context so it can use the consumer project credentials.'
-      );
-    }
-
-    return {
-      apiKey: helperContext.apiKey,
-      orgId: helperContext.orgId,
-      projectId: helperContext.consumerProjectId,
-      userId: helperContext.consumerUserId,
-    };
-  };
-
-  const fetchComposioJson = async (pathname: string, body: Record<string, unknown>) => {
-    const auth = requireConsumerProxyContext();
-    const url = `${composioBaseURL}${pathname}`;
-    const response = await fetchWithAgentSessionRedirects(url, {
-      method: 'POST',
-      headers: {
-        ...cliRequestHeaders(),
-        ...helperContext.agentSessionHeaders,
-        'content-type': 'application/json',
-        'x-user-api-key': auth.apiKey,
-        'x-org-id': auth.orgId,
-        'x-project-id': auth.projectId,
-      },
-      body: JSON.stringify(body),
-    });
-    const raw = await response.text();
-    const parsed = parseJson(raw);
-
-    if (!response.ok) {
-      const billingRefusal = proxyBillingRefusal({ url, status: response.status, body: parsed });
-      const recovery = Option.isSome(billingRefusal)
-        ? await proxyBillingRecovery({
-            refusal: billingRefusal.value,
-            helperContext,
-            apiKey: auth.apiKey,
-            orgId: auth.orgId,
-            composioBaseURL,
-          })
-        : undefined;
-      const detail = recovery ? billingRecoveryText(recovery) : proxyFailureDetail(parsed, raw);
-      const error = new Error(
-        `Composio proxy request failed with status ${response.status}${detail ? `: ${detail}` : ''}`
-      );
-
-      Object.assign(error, {
-        status: response.status,
-        response: parsed ?? raw,
-        ...(recovery?.url ? { action_url: recovery.url } : {}),
-      });
-      throw error;
-    }
-
-    return parsed;
-  };
-
-  const getProxySessionId = async (toolkit: string) => {
-    const cached = proxySessionCache.get(toolkit);
-
-    if (cached) return cached;
-
-    const auth = requireConsumerProxyContext();
-    const created = await Schema.decodeUnknownPromise(ProxySessionResponse)(
-      await fetchComposioJson('/api/v3/tool_router/session', {
-        user_id: auth.userId,
-        manage_connections: { enable: false },
-        toolkits: { enable: [toolkit] },
-      })
-    );
-    const sessionId = created.session_id;
-
-    proxySessionCache.set(toolkit, sessionId);
-    return sessionId;
-  };
-
-  const proxy = async (toolkit: string) => {
-    const normalizedToolkit = normalizeProxyToolkit(toolkit);
-
-    helperDebugLog('proxy.session', {
-      toolkit: normalizedToolkit,
-      cached: proxySessionCache.has(normalizedToolkit),
-    });
-    const sessionId = await getProxySessionId(normalizedToolkit);
-
+    // Each request is one CLI process, as for `execute()`: the CLI checks the user's tool
+    // permissions, sends the call, and hands back the response.
     const proxyFetch = async (input: string | URL, init: RequestInit = {}) => {
-      const request = await normalizeFetchInput(input, init);
+      const request = {
+        ...(await normalizeFetchInput(input, init)),
+        toolkit: normalizedToolkit,
+        account: account.length > 0 ? account : undefined,
+      } satisfies RunProxyRequest;
 
       helperDebugLog('proxy.request', {
         toolkit: normalizedToolkit,
         method: request.method,
         endpoint: request.endpoint,
       });
-      const result = await Schema.decodeUnknownPromise(ProxyExecuteResponse)(
-        await fetchComposioJson(`/api/v3/tool_router/session/${sessionId}/proxy_execute`, {
-          toolkit_slug: normalizedToolkit,
-          endpoint: request.endpoint,
-          method: request.method,
-          ...(request.body !== undefined ? { body: request.body } : {}),
-          ...(request.parameters.length > 0
-            ? {
-                parameters: request.parameters.map(parameter => ({
-                  name: parameter.name,
-                  type: parameter.type,
-                  value: String(parameter.value),
-                })),
-              }
-            : {}),
-        })
+      // On stdin, so that headers and bodies stay out of process listings.
+      const result = await runCliJson(['internal', 'proxy'], { stdin: JSON.stringify(request) });
+
+      throwReportedFailure(
+        result,
+        `${request.method} proxy call via "${normalizedToolkit}" failed`,
+        {
+          action_url: Predicate.isObject(result) ? result.action_url : undefined,
+        }
       );
-
-      // An approval request is not a response from the proxied API: converting
-      // it would hand the script an empty 200 for a call that never ran.
-      if (isProxyInputRequired(result)) {
-        // The error is thrown into the user's script, where it is likely to be
-        // logged whole. `request_state` is continuation state the CLI cannot
-        // use yet, so it is left off the error.
-        throw toolInputRequiredError(`${request.method} proxy call via "${normalizedToolkit}"`, {
-          input_requests: result.input_requests,
-        });
-      }
-
-      return toProxyResponse(result);
+      return toProxyResponse(await decodeProxyResponse(result));
     };
 
     Object.defineProperty(proxyFetch, 'toolkit', { value: normalizedToolkit });
     return proxyFetch;
   };
 
-  Object.defineProperty(proxy, 'schema', { value: proxySchema });
   return proxy;
 };
 
@@ -1073,10 +835,6 @@ export const installRunHelpers = async ({
   const perfDebugEnabled = helperContext.perfDebug === true;
   const toolDebugEnabled = helperContext.toolDebug === true;
   const perfDebugStart = Date.now();
-  const composioBaseURL = (helperContext.baseURL || 'https://backend.composio.dev').replace(
-    /\/$/,
-    ''
-  );
   const sharedRunOutputDir =
     typeof helperContext.runOutputDir === 'string' && helperContext.runOutputDir.length > 0
       ? helperContext.runOutputDir
@@ -1115,22 +873,9 @@ export const installRunHelpers = async ({
   Reflect.set(globalThis, 'experimental_subAgent', removedSubAgent);
   Reflect.set(globalThis, 'invokeAgent', removedSubAgent);
 
-  const proxy = createProxyHelper({ helperContext, composioBaseURL, helperDebugLog });
+  const proxy = createProxyHelper({ helperContext, runCliJson, helperDebugLog });
 
   Reflect.set(globalThis, 'search', search);
   Reflect.set(globalThis, 'execute', execute);
   Reflect.set(globalThis, 'proxy', proxy);
-
-  Object.defineProperty(globalThis, '__composioRunContext', {
-    value: Object.freeze({
-      outputDir: sharedRunOutputDir,
-      logFilePath: sharedRunLogFilePath,
-    }),
-    configurable: true,
-  });
-
-  Object.defineProperty(globalThis, '__composioConsumerContext', {
-    value: helperContext,
-    configurable: true,
-  });
 };

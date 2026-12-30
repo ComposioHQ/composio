@@ -31,7 +31,7 @@ Run in PowerShell:
 irm https://raw.githubusercontent.com/ComposioHQ/composio/next/install.ps1 | iex
 ```
 
-The installer verifies the release's SHA-256 checksum, installs `composio.exe` and its support files in `$HOME\.composio`, and adds that directory to your User PATH. Then run `composio login`. You don't need administrator access.
+The installer verifies the release's signature, or its SHA-256 checksum for a release published before signing (see [Release verification](#release-verification)). It installs `composio.exe` and its support files in `$HOME\.composio`, and adds that directory to your User PATH. Then run `composio login`. You don't need administrator access.
 
 To install a specific stable or beta release, set `COMPOSIO_INSTALL_VERSION` first:
 
@@ -76,7 +76,25 @@ curl -fsSL https://composio.dev/install | sh -s -- @composio/cli@0.3.1
 | `--agent` | Log in as a Composio agent after installation. | Off |
 | `--no-plugins` | Skip agent plugin setup, even when `COMPOSIO_INSTALL_PLUGINS=1`. | Off |
 
-The installer checks every download against the release's `checksums.txt`, and stops if the file is missing, has no entry for your platform, or doesn't match. This also applies when a `COMPOSIO_GITHUB_*` variable points to another source. The check needs `sha256sum` or `shasum`.
+The installer verifies every download before it changes your installation. See [Release verification](#release-verification).
+
+## Release verification
+
+Each release publishes a signed manifest, `cli-release-manifest.txt`, and its signature, `cli-release-manifest.txt.sig`. The manifest names the release's version and channel and records the SHA-256 and size of every archive. The installers and `composio upgrade` carry Composio's public release keys and check a release in this order:
+
+1. Verify the manifest's signature. A beta version must be signed with the beta key and a stable version with the stable key, so a beta key can't vouch for a stable release.
+2. Check that the manifest names the version and channel you asked for.
+3. Check the downloaded archive's size and SHA-256 against the manifest.
+
+If a release publishes a manifest and any check fails, installation stops before your current installation changes.
+
+Without a version, the installers and `composio upgrade` take the latest stable release from a signed index, `stable-index.txt` on the repository's `cli-release-metadata` branch. A release withdrawn from the index is no longer installed as the latest one.
+
+Releases published before signing have no manifest. They still install by exact version, such as `COMPOSIO_INSTALL_VERSION=0.3.1` or `composio upgrade 0.3.1`, and are checked against the release's `checksums.txt` instead. The installer stops if that file is missing, has no entry for your platform, or doesn't match. On Linux and macOS this check needs `sha256sum` or `shasum`.
+
+On Linux and macOS, `install.sh` checks signatures with `openssl`. If a release is signed and `openssl` isn't installed, the installer stops and prints how to install it. The PowerShell installer uses .NET, and `composio upgrade` uses its own cryptography, so neither needs `openssl`.
+
+When a `COMPOSIO_GITHUB_*` variable points `install.sh` to another source, the same checks apply, so that source must serve the original signed files. The signed index is read only from the official repository.
 
 ## Shell setup overrides
 
@@ -150,7 +168,55 @@ composio setup skill codex
 composio upgrade
 ```
 
-This replaces the bundle in place. Pass a version, such as `composio upgrade 0.3.1`, to pin a release, or `--beta` for the latest prerelease.
+This replaces the bundle in place. Pass a version, such as `composio upgrade 0.3.1`, to install that release, or `--beta` for the latest prerelease.
+
+Before it replaces anything, `composio upgrade` verifies the release the same way the installers do. See [Release verification](#release-verification).
+
+### Automatic updates
+
+The CLI checks for a new stable release at most once a day. When it finds one, it installs the release in the background while your command runs, and the next command uses the new version. The next command you run in a terminal then prints one line saying which version it installed, or why the update failed.
+
+The background updater installs only releases signed with the Composio release key. It reads the signed list of stable releases and takes the newest one that:
+
+- was published at least 48 hours ago. A release marked urgent can install at once.
+- has a signed manifest that lists the archive for your platform
+- is newer than any release you went back from
+- didn't fail to install in the last 24 hours
+
+The CLI checks the archive against the signed manifest and runs the new executable once before replacing the installed one. If any step fails, your installed version stays in place. Run `composio upgrade` to see the error.
+
+Turn background updates off or back on for this install:
+
+```bash
+composio upgrade --auto off
+composio upgrade --auto on
+```
+
+The choice is saved in `update-policy.txt` next to the executable, and the installer keeps `off` when you reinstall. To turn updates off for one shell or script instead, set `COMPOSIO_NO_AUTO_UPDATE=1`. The CLI keeps checking and prints a notice when an update is available.
+
+To stay on one release, pin it with `composio upgrade 0.3.1 --pin`. Installing with `COMPOSIO_INSTALL_VERSION` or the installer's `version-tag` argument also pins. Run `composio upgrade` without a version to resume automatic updates. `composio upgrade --auto on` also lifts the pin, and says so.
+
+To go back to an older release, run `composio upgrade <older-version>`. Background updates stay on, but they skip the release you left and every release before it, and install the next newer one. The CLI saves that version in `update-skip.txt`. Running `composio upgrade` without a version, or the installer without one, clears it. Releases from before background updates existed can't update themselves, and the CLI warns when you install one.
+
+The CLI doesn't update itself when:
+
+- you turned updates off with `composio upgrade --auto off` or `COMPOSIO_NO_AUTO_UPDATE=1`
+- you pinned a release
+- you use a beta release
+- `CI` is set, or the CLI runs in a container: `/.dockerenv` or `/run/.containerenv` exists, or `KUBERNETES_SERVICE_HOST` or `container` is set. Set `COMPOSIO_NO_AUTO_UPDATE=0` to allow updates there.
+- the command runs inside a `composio run` script, which keeps the version it started with
+- the current directory has a `.env` file, such as `.env` or `.env.local`. The CLI updates when you next run it from another directory.
+- the install directory is read-only, or you copied the CLI to a directory other than `~/.composio` without the installer
+
+### One update at a time
+
+The installers, `composio upgrade`, and the background updater share a lock in the `.composio-update.lock` folder beside the executable. If another update holds the lock, the background updater stops. The installers and `composio upgrade` name the process holding the lock and wait up to two minutes. You can press Ctrl+C to stop waiting.
+
+A paused process keeps its lock. After two minutes, another update can remove an empty lock or one whose local process has exited. The updater checks the process start time when available to detect a reused process ID. After a hostname change, it also needs to verify that the lock came from the same boot session. If it can't identify the owner, remove the lock manually only after you confirm that no update is running on any machine that shares the install.
+
+If an update fails while it replaces files, the CLI puts back the files it already replaced, so the install keeps one release. After an update, it removes what earlier updates left behind: executables set aside on Windows (`composio.exe.old-*`), unfinished downloads, and support files the installed release no longer lists.
+
+### Upgrade requirements
 
 The CLI uses the archive's `release-manifest.json` to determine which support files to install. On Windows, the CLI retries renaming a busy executable for up to two seconds.
 
@@ -188,6 +254,10 @@ rm -f \
   "$bin_dir/composio" \
   "$install_dir/composio" \
   "$install_dir/release-tag.txt" \
+  "$install_dir/update-policy.txt" \
+  "$install_dir/update-skip.txt" \
+  "$install_dir/update-outcome.json" \
+  "$install_dir/update-state.json" \
   "$install_dir/release-manifest.json" \
   "$install_dir/run-helpers-runtime.mjs" \
   "$install_dir/run-subagent-shared.mjs" \
@@ -199,7 +269,8 @@ rm -f \
 rm -rf \
   "$install_dir/services" \
   "$install_dir/acp-adapters" \
-  "$install_dir/local-tools-binaries"
+  "$install_dir/local-tools-binaries" \
+  "$install_dir/.composio-update.lock"
 
 for file in \
   "$HOME/.zshrc" \
