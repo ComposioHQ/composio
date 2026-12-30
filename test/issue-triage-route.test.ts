@@ -1,10 +1,10 @@
 import { describe, expect, test } from 'bun:test';
 import {
-  DASHBOARD_SUPPORT_URL,
   MISSING_DETAILS_COMMENT,
   REDIRECT_COMMENT,
   REDIRECT_MARKER,
   REDIRECT_PENDING,
+  DASHBOARD_SUPPORT_URL,
   THRESHOLDS,
   TOOL_REQUEST_COMMENT,
   needsClassification,
@@ -46,25 +46,21 @@ describe('needsClassification', () => {
   test('gating across opened, support states, overrides, triage, and dispatch', () => {
     expect(needsClassification({ type: 'opened' }, [])).toBe(true);
     expect(needsClassification({ type: 'edited' }, ['support'])).toBe(false);
-    expect(needsClassification({ type: 'reopened' }, ['support: forwarded'])).toBe(false);
+    expect(needsClassification({ type: 'reopened' }, ['support: redirected'])).toBe(false);
     expect(needsClassification({ type: 'author-comment' }, ['support: redirected'])).toBe(false);
     expect(needsClassification({ type: 'labeled', label: 'support' }, ['support'])).toBe(false);
-    expect(
-      needsClassification({ type: 'labeled', label: 'support: forwarded' }, [
-        'support: needs human',
-      ])
-    ).toBe(false);
+
+    for (const legacy of ['support: forwarded', 'support: forward failed']) {
+      expect(needsClassification({ type: 'labeled', label: 'triage' }, ['support', legacy])).toBe(
+        false
+      );
+      expect(needsClassification({ type: 'dispatch' }, ['support', legacy])).toBe(false);
+    }
+
     expect(needsClassification({ type: 'labeled', label: 'triage' }, ['support', 'triage'])).toBe(
       true
     );
-    expect(
-      needsClassification({ type: 'labeled', label: 'triage' }, [
-        'support',
-        'support: forward failed',
-        'triage',
-      ])
-    ).toBe(false);
-    // Triage or a numbered dispatch on needs human is a fresh classification; other explicit states are preserved.
+    // Triage or a numbered dispatch on needs human is a fresh classification; a redirect is preserved.
     expect(
       needsClassification({ type: 'labeled', label: 'triage' }, [
         'support',
@@ -76,13 +72,16 @@ describe('needsClassification', () => {
       true
     );
     expect(needsClassification({ type: 'dispatch' }, [])).toBe(true);
-
-    for (const state of ['support: forwarded', 'support: redirected', 'support: forward failed']) {
-      expect(needsClassification({ type: 'dispatch' }, ['support', state])).toBe(false);
-      expect(
-        needsClassification({ type: 'labeled', label: 'triage' }, ['support', state, 'triage'])
-      ).toBe(false);
-    }
+    expect(needsClassification({ type: 'dispatch' }, ['support', 'support: redirected'])).toBe(
+      false
+    );
+    expect(
+      needsClassification({ type: 'labeled', label: 'triage' }, [
+        'support',
+        'support: redirected',
+        'triage',
+      ])
+    ).toBe(false);
   });
 });
 
@@ -103,9 +102,7 @@ describe('non-support triage characterization', () => {
       expect(actions.find(a => a.type === 'add-assignees')).toEqual(
         assignees.length > 0 ? { type: 'add-assignees', assignees: [...assignees] } : undefined
       );
-      expect(
-        actions.some(a => a.type === 'comment' || a.type === 'close' || a.type === 'forward')
-      ).toBe(false);
+      expect(actions.some(a => a.type === 'comment' || a.type === 'close')).toBe(false);
     }
   });
 
@@ -173,19 +170,28 @@ describe('support routing outcomes', () => {
 
     expect(comment).toBe(REDIRECT_COMMENT);
     expect(comment).toContain(DASHBOARD_SUPPORT_URL);
+    expect(comment).toContain('reply here');
+    expect(comment).toContain('support@composio.dev');
+    expect(comment).toContain('security@composio.dev');
     expect(actions.some(a => a.type === 'close')).toBe(true);
-    expect(actions.some(a => a.type === 'add-assignees' || a.type === 'forward')).toBe(false);
+    expect(actions.some(a => a.type === 'add-assignees')).toBe(false);
   });
 
-  test('hosted above threshold forwards without close, missing-details note, or tool-request close', () => {
-    const hosted = runAnswers({ hosted_problem: 0.9, missing_details: 0.9, new_toolkit: 0.95 });
+  test('hosted above threshold redirects to the dashboard like an account issue, even with SDK signals', () => {
+    const hosted = runAnswers({
+      hosted_problem: 0.9,
+      is_bug: 0.9,
+      missing_details: 0.9,
+      sdk_area: { ts: 0.02, py: 0.9, cli: 0.02, docs: 0.02, none: 0.04 },
+    });
 
-    expect(added(hosted)).toEqual(['support', 'support: forwarded']);
-    expect(hosted.some(a => a.type === 'forward')).toBe(true);
-    expect(hosted.some(a => a.type === 'close' || a.type === 'comment')).toBe(false);
+    expect(added(hosted)).toEqual(['support', 'support: redirected']);
+    expect(hosted.filter(a => a.type === 'comment').map(a => a.body)).toEqual([REDIRECT_COMMENT]);
+    expect(hosted.some(a => a.type === 'close')).toBe(true);
+    expect(hosted.some(a => a.type === 'add-assignees')).toBe(false);
   });
 
-  test('unclear bands (including account-unclear with high hosted) set needs human without forward or close', () => {
+  test('unclear bands (including account-unclear with high hosted) set needs human without a comment or close', () => {
     for (const answers of [
       { account_specific: THRESHOLDS.accountUnclear },
       { hosted_problem: THRESHOLDS.hostedUnclear },
@@ -194,35 +200,18 @@ describe('support routing outcomes', () => {
       const actions = runAnswers(answers);
 
       expect(added(actions)).toEqual(['support', 'support: needs human']);
-      expect(actions.some(a => a.type === 'forward' || a.type === 'close')).toBe(false);
+      expect(actions.some(a => a.type === 'comment' || a.type === 'close')).toBe(false);
     }
   });
 
-  test('Python SDK bug with hosted signal keeps py, bug, and assignees alongside forwarded', () => {
-    const actions = runAnswers({
-      hosted_problem: 0.9,
-      is_bug: 0.9,
-      sdk_area: { ts: 0.02, py: 0.9, cli: 0.02, docs: 0.02, none: 0.04 },
-    });
+  test('a redirect is preserved when unrelated edits have saved answers', () => {
+    const actions = runAnswers(
+      { account_specific: 0.99, hosted_problem: 0.9, new_toolkit: 0.95 },
+      { labels: ['support', 'support: redirected'] },
+      { type: 'edited' }
+    );
 
-    expect(added(actions)).toEqual(['support', 'support: forwarded', 'bug', 'py']);
-    expect(actions.find(a => a.type === 'add-assignees')).toEqual({
-      type: 'add-assignees',
-      assignees: ['jkomyno'],
-    });
-    expect(actions.some(a => a.type === 'forward')).toBe(true);
-  });
-
-  test('existing support states are preserved when unrelated edits have saved answers', () => {
-    for (const state of ['support: forwarded', 'support: redirected', 'support: forward failed']) {
-      const actions = runAnswers(
-        { account_specific: 0.99, hosted_problem: 0.9, new_toolkit: 0.95 },
-        { labels: ['support', state] },
-        { type: 'edited' }
-      );
-
-      expect(actions).toEqual([]);
-    }
+    expect(actions).toEqual([]);
   });
 
   test('only opened events and explicit triage may auto-close; edits and reopens go to needs human', () => {
@@ -247,7 +236,7 @@ describe('support routing outcomes', () => {
     }
   });
 
-  test('fresh classification of needs human can redirect or forward, and weak signals keep needs human', () => {
+  test('fresh classification of needs human can redirect, and weak signals keep needs human', () => {
     const labels = ['support', 'support: needs human', 'triage'];
     const redirect = runAnswers(
       { account_specific: 0.95 },
@@ -259,14 +248,14 @@ describe('support routing outcomes', () => {
     expect(removed(redirect)).toEqual(['support: needs human', 'triage']);
     expect(redirect.some(a => a.type === 'close')).toBe(true);
 
-    const forward = runAnswers(
+    const hosted = runAnswers(
       { hosted_problem: 0.9 },
       { labels },
       { type: 'labeled', label: 'triage' }
     );
 
-    expect(added(forward)).toEqual(['support: forwarded']);
-    expect(forward.some(a => a.type === 'forward')).toBe(true);
+    expect(added(hosted)).toEqual(['support: redirected']);
+    expect(hosted.some(a => a.type === 'close')).toBe(true);
 
     const weak = runAnswers(
       { new_toolkit: 0.95 },
@@ -276,94 +265,13 @@ describe('support routing outcomes', () => {
 
     expect(added(weak)).toEqual([]);
     expect(removed(weak)).toEqual(['triage']);
-    expect(weak.some(a => a.type === 'forward' || a.type === 'close' || a.type === 'comment')).toBe(
-      false
-    );
+    expect(weak.some(a => a.type === 'close' || a.type === 'comment')).toBe(false);
   });
 });
 
 describe('overrides, recovery, closed issues, and boundaries', () => {
-  test('author-comment reopens and forwards only workflow-closed redirected issues', () => {
-    const ok = route(
-      { type: 'author-comment' },
-      { labels: ['support', 'support: redirected'], state: 'closed', closedByWorkflow: true },
-      { kind: 'none' }
-    );
-
-    expect(ok.some(a => a.type === 'reopen')).toBe(true);
-    expect(ok.some(a => a.type === 'forward')).toBe(true);
-    expect(removed(ok)).toEqual(['support: redirected']);
-    expect(added(ok)).toEqual(['support: forwarded']);
-    expect(ok.some(a => a.type === 'comment')).toBe(false);
-
-    expect(
-      route(
-        { type: 'author-comment' },
-        { labels: ['support', 'support: redirected'], state: 'closed', closedByWorkflow: false },
-        { kind: 'none' }
-      )
-    ).toEqual([]);
-    expect(
-      route(
-        { type: 'author-comment' },
-        { labels: ['bug'], state: 'closed', closedByWorkflow: true },
-        { kind: 'none' }
-      )
-    ).toEqual([]);
-  });
-
-  test('author-comment resumes a half-recovered open issue but never a maintainer-reopened redirect', () => {
-    const open = (labels: string[]) => ({
-      labels,
-      state: 'open' as const,
-      closedByWorkflow: false,
-    });
-
-    const resumed = route(
-      { type: 'author-comment' },
-      open(['support', 'support: redirected', 'support: forward failed']),
-      { kind: 'none' }
-    );
-
-    expect(resumed.some(a => a.type === 'forward')).toBe(true);
-    expect(resumed.some(a => a.type === 'reopen')).toBe(false);
-    expect(
-      route({ type: 'author-comment' }, open(['support', 'support: redirected']), { kind: 'none' })
-    ).toEqual([]);
-
-    // An early reply that lands before an unfinished redirect closes is forwarded, not lost to a later close.
-    const early = route(
-      { type: 'author-comment' },
-      open(['support', 'support: redirected', REDIRECT_PENDING]),
-      { kind: 'none' }
-    );
-
-    expect(early.some(a => a.type === 'forward')).toBe(true);
-    expect(removed(early)).toEqual(['support: redirected']);
-    expect(early.some(a => a.type === 'close' || a.type === 'reopen')).toBe(false);
-  });
-
-  test('forward failed retries directly on dispatch or triage, and unfinished redirects resume only with the pending marker', () => {
+  test('unfinished redirects resume only with the pending marker', () => {
     const none = { kind: 'none' } as const;
-    const failed = { ...openIssue, labels: ['support', 'support: forward failed'] };
-    const dispatch = route({ type: 'dispatch' }, failed, none);
-
-    expect(dispatch.some(a => a.type === 'forward')).toBe(true);
-    expect(added(dispatch)).toEqual(['support: forwarded']);
-    expect(removed(dispatch)).toEqual(['support: forward failed']);
-    // Failed state wins over a stale redirected label left by a partial recovery.
-    const both = route(
-      { type: 'dispatch' },
-      {
-        ...openIssue,
-        labels: ['support', 'support: redirected', 'support: forward failed', 'triage'],
-      },
-      none
-    );
-
-    expect(both.some(a => a.type === 'forward')).toBe(true);
-    expect(both.some(a => a.type === 'close')).toBe(false);
-
     const pending = {
       ...openIssue,
       labels: ['support', 'support: redirected', REDIRECT_PENDING, 'triage'],
@@ -408,39 +316,92 @@ describe('overrides, recovery, closed issues, and boundaries', () => {
     ]);
   });
 
-  test('maintainer overrides, bare support, triage retry on forward failed, and no-op edits', () => {
+  test('a maintainer support label redirects once; labels left by Plain forwarding are ignored', () => {
+    const none = { kind: 'none' } as const;
+    const labeled = { type: 'labeled', label: 'support' } as const;
+    const bare = route(labeled, { ...openIssue, labels: ['support'] }, none);
+
+    expect(added(bare)).toEqual(['support: redirected']);
+    expect(bare.filter(a => a.type === 'comment').map(a => a.body)).toEqual([REDIRECT_COMMENT]);
+    expect(bare.some(a => a.type === 'close')).toBe(true);
+
     const swap = route(
-      { type: 'labeled', label: 'support: forwarded' },
-      { ...openIssue, labels: ['support', 'support: needs human', 'support: forwarded'] },
-      { kind: 'none' }
+      labeled,
+      { ...openIssue, labels: ['support', 'support: needs human'] },
+      none
     );
 
-    expect(swap.some(a => a.type === 'forward')).toBe(true);
     expect(removed(swap)).toEqual(['support: needs human']);
-
-    const bare = route(
-      { type: 'labeled', label: 'support' },
-      { ...openIssue, labels: ['support'] },
-      { kind: 'none' }
+    expect(
+      route(labeled, { ...openIssue, labels: ['support', 'support: redirected'] }, none)
+    ).toEqual([]);
+    // A rerun finishes a maintainer's override that was interrupted, needs human still present.
+    const override = route(
+      labeled,
+      {
+        ...openIssue,
+        labels: ['support', 'support: needs human', 'support: redirected', REDIRECT_PENDING],
+        rerun: true,
+      },
+      none
     );
 
-    expect(bare.some(a => a.type === 'forward')).toBe(true);
-    expect(added(bare)).toEqual(['support: forwarded']);
-
-    const retry = route(
-      { type: 'labeled', label: 'triage' },
-      { ...openIssue, labels: ['support', 'support: forward failed', 'triage'] },
-      { kind: 'none' }
-    );
-
-    expect(retry.some(a => a.type === 'forward')).toBe(true);
-    expect(removed(retry)).toEqual(['support: forward failed', 'triage']);
-    expect(added(retry)).toEqual(['support: forwarded']);
+    expect(override.some(a => a.type === 'close')).toBe(true);
 
     const forwarded = { ...openIssue, labels: ['support', 'support: forwarded'] };
 
-    expect(route({ type: 'edited' }, forwarded, { kind: 'none' })).toEqual([]);
-    expect(route({ type: 'reopened' }, forwarded, { kind: 'none' })).toEqual([]);
+    for (const event of [
+      { type: 'edited' },
+      { type: 'reopened' },
+      { type: 'labeled', label: 'support: forwarded' },
+    ] as const) {
+      expect(route(event, forwarded, none)).toEqual([]);
+    }
+  });
+
+  test('a rerun after the reporter replied completes the handoff instead of closing', () => {
+    const answered = {
+      kind: 'answers',
+      answers: { ...baseAnswers, account_specific: 0.95 },
+    } as const;
+    const states = [
+      ['support', 'support: needs human'],
+      ['support', 'support: redirected', REDIRECT_PENDING, 'triage'],
+      ['support', 'support: needs human', 'support: redirected', REDIRECT_PENDING],
+    ];
+    const events = [
+      { type: 'labeled', label: 'support' },
+      { type: 'labeled', label: 'triage' },
+      { type: 'dispatch' },
+      { type: 'opened' },
+    ] as const;
+
+    for (const labels of states) {
+      for (const event of events) {
+        for (const input of [{ kind: 'none' } as const, answered]) {
+          const actions = route(
+            event,
+            { ...openIssue, labels, rerun: true, handedOff: true },
+            input
+          );
+
+          expect(actions.some(a => a.type === 'close' || a.type === 'comment')).toBe(false);
+          expect(added(actions).filter(label => label.startsWith('support:'))).toEqual(
+            labels.includes('support: needs human') ? [] : ['support: needs human']
+          );
+          expect(removed(actions)).not.toContain('support: needs human');
+        }
+      }
+    }
+    // A fresh maintainer request is not a rerun, so it may still reclassify.
+
+    const fresh = route(
+      { type: 'labeled', label: 'triage' },
+      { ...openIssue, labels: ['support', 'support: needs human'], handedOff: true },
+      answered
+    );
+
+    expect(fresh.some(a => a.type === 'close')).toBe(true);
   });
 
   test('exact threshold boundaries route to the documented side', () => {
@@ -452,11 +413,11 @@ describe('overrides, recovery, closed issues, and boundaries', () => {
       'support',
       'support: needs human',
     ]);
-    expect(added(runAnswers({ hosted_problem: THRESHOLDS.hostedForward }))).toEqual([
+    expect(added(runAnswers({ hosted_problem: THRESHOLDS.hostedRedirect }))).toEqual([
       'support',
-      'support: forwarded',
+      'support: redirected',
     ]);
-    expect(added(runAnswers({ hosted_problem: THRESHOLDS.hostedForward - 0.001 }))).toEqual([
+    expect(added(runAnswers({ hosted_problem: THRESHOLDS.hostedRedirect - 0.001 }))).toEqual([
       'support',
       'support: needs human',
     ]);

@@ -14,7 +14,6 @@ import { runCommand } from '../lib/runtime.ts';
 import { GitHub, PositiveInt, paginateArray } from '../lib/github.ts';
 import { JEV_MODEL, Jev, JevAnswers } from './jev.ts';
 import {
-  FORWARDED,
   NEEDS_HUMAN,
   REDIRECTED,
   SUPPORT_LABEL,
@@ -111,11 +110,8 @@ export function evaluate(
       tp: isSupport && routedSupport,
       fp: !isSupport && sdk !== undefined && routedSupport,
       fn: isSupport && !routedSupport,
-      badRedirect: redirected && (sdk !== undefined || kinds[item.number] === 'hosted'),
-      badSupportForward:
-        added.has(FORWARDED) &&
-        !isSupport &&
-        (sdk !== undefined || item.labels.includes('tool-request')),
+      badRedirect:
+        redirected && (sdk !== undefined || (!isSupport && item.labels.includes('tool-request'))),
       caughtAccount: redirected && kinds[item.number] === 'account',
       needsHuman: added.has(NEEDS_HUMAN),
       badToolClose:
@@ -131,7 +127,7 @@ export function evaluate(
   const count = (key: 'tp' | 'fp' | 'fn' | 'needsHuman' | 'sdkCohort' | 'sdkCorrect') =>
     outcomes.filter(outcome => outcome[key]).length;
 
-  const numbers = (key: 'badRedirect' | 'badSupportForward' | 'caughtAccount' | 'badToolClose') =>
+  const numbers = (key: 'badRedirect' | 'caughtAccount' | 'badToolClose') =>
     outcomes.flatMap(outcome => (outcome[key] ? [outcome.number] : []));
 
   const [tp, fp, fn] = [count('tp'), count('fp'), count('fn')];
@@ -144,7 +140,6 @@ export function evaluate(
     recall: tp / (tp + fn || 1),
     precisionVsSdkLabeledNegatives: tp / (tp + fp || 1),
     badRedirects: numbers('badRedirect'),
-    badSupportForwards: numbers('badSupportForward'),
     caughtAccount: numbers('caughtAccount'),
     badToolCloses: numbers('badToolClose'),
     needsHuman: count('needsHuman'),
