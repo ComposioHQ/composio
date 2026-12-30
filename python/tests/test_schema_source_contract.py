@@ -877,6 +877,70 @@ def test_fields_of_an_open_allof_come_from_all_its_branches():
 
 
 @pytest.mark.parametrize(
+    "schema",
+    [
+        pytest.param({"anyOf": [_A, _B]}, id="union"),
+        pytest.param(
+            {"allOf": [{"$ref": "#/$defs/A", **_B}], "additionalProperties": True},
+            id="reference-siblings",
+        ),
+    ],
+)
+def test_a_subschema_converted_with_its_root_keeps_all_its_names(schema):
+    model = json_schema_to_pydantic_type(
+        schema,
+        root_schema={"type": "object", "properties": {"p": schema}, "$defs": {"A": _A}},
+    )
+
+    assert set(model.model_fields) == {"a", "b"}
+
+
+@pytest.mark.parametrize("dialect", ["draft-07", "2020-12"])
+def test_fields_of_a_nested_resource_resolve_against_its_own_identifier(dialect):
+    uri, keyword = {
+        "draft-07": ("http://json-schema.org/draft-07/schema#", "definitions"),
+        "2020-12": ("https://json-schema.org/draft/2020-12/schema", "$defs"),
+    }[dialect]
+
+    def resource(name: str) -> dict[str, t.Any]:
+        return {
+            "type": "object",
+            "properties": {"own": _TEXT},
+            "allOf": [{"$ref": f"#/{keyword}/part"}],
+            "additionalProperties": True,
+            keyword: {
+                "part": {
+                    "type": "object",
+                    "properties": {name: _TEXT},
+                    "required": [name],
+                }
+            },
+        }
+
+    middle = {**resource("middle"), "$id": "https://example.com/middle"}
+    middle["properties"] = {
+        "leaf": {**resource("leaf"), "$id": "https://example.com/leaf"}
+    }
+    model = json_schema_to_pydantic_type(
+        {**resource("root"), "$schema": uri, "properties": {"middle": middle}}
+    )
+    names = []
+    for child in ("middle", "leaf", None):
+        names.append(set(model.model_fields))
+        if child:
+            model = next(
+                item
+                for item in (
+                    model.model_fields[child].annotation,
+                    *t.get_args(model.model_fields[child].annotation),
+                )
+                if isinstance(item, type) and issubclass(item, BaseModel)
+            )
+
+    assert names == [{"middle", "root"}, {"leaf", "middle"}, {"own", "leaf"}]
+
+
+@pytest.mark.parametrize(
     "schema, required",
     [
         pytest.param({"required": ["a"]}, {"a": True}, id="own-required"),
