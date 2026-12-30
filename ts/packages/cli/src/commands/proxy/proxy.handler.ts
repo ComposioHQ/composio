@@ -69,13 +69,16 @@ export const parseProxyHeader = (value: string): { name: string; value: string }
 export const parseProxyBody = (raw: string): unknown =>
   Result.getOrElse(parseJsonRecord(raw), (): unknown => raw);
 
-/** Reports a proxied call that was not made, on stderr and as JSON on stdout, then fails. */
+/**
+ * Reports a proxied call that was not made, on stderr and as JSON on stdout, then fails. Without a
+ * `billingContext`, a billing refusal is reported like any other failure.
+ */
 export const handleProxyExecutionError = (params: {
   readonly ui: TerminalUI;
   readonly error: unknown;
   readonly toolkit: string;
   readonly endpoint: string;
-  readonly billingContext: BillingRefusalContext;
+  readonly billingContext?: BillingRefusalContext;
 }) =>
   Effect.gen(function* () {
     const mapped = mapComposioError({
@@ -87,7 +90,7 @@ export const handleProxyExecutionError = (params: {
     // A response from the proxied API is a result. Only Composio's refusal gets billing guidance.
     const billingRefusal = findBillingRefusal(params.error);
 
-    if (Option.isSome(billingRefusal)) {
+    if (Option.isSome(billingRefusal) && params.billingContext) {
       const recovery = yield* resolveBillingRecovery(billingRefusal.value, params.billingContext);
 
       yield* params.ui.log.error(escapeTerminalText(recovery.headline));

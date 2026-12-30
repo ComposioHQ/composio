@@ -5,6 +5,7 @@ import { vi } from 'bun:test';
 import type { RunProxyRequest } from 'src/services/run-proxy-protocol';
 import * as toolPermissions from 'src/services/tool-permissions';
 import { cli, TestLive } from 'test/__utils__';
+import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 import { redirectedTerminalUI } from 'test/__utils__/services/redirected-terminal-ui';
 
 const gmailAccount = (id: string, alias: string) => ({
@@ -33,6 +34,7 @@ const ENDPOINT = 'https://gmail.googleapis.com/gmail/v1/users/me/drafts';
 const sendRequest = (params: {
   readonly accounts: ReadonlyArray<ReturnType<typeof gmailAccount>>;
   readonly request?: Partial<RunProxyRequest>;
+  readonly accountData?: TestLiveInput['accountData'];
   readonly overrides?: toolPermissions.ToolRouterPermissionsConfig['overrides'];
 }) => {
   const request: RunProxyRequest = {
@@ -74,6 +76,7 @@ const sendRequest = (params: {
         }),
         fixture: 'global-test-user-id',
         stdin: { isTTY: false, data: JSON.stringify(request) },
+        accountData: params.accountData,
         connectedAccountsData: { items: [...params.accounts] },
         toolRouter: {
           create: session =>
@@ -174,6 +177,19 @@ describe('CLI: composio internal proxy', () => {
       expect(result.answer).toMatchObject({
         successful: false,
         error: expect.stringContaining('Multiple connected accounts exist for toolkit "gmail"'),
+      });
+      expect(result.sent).toEqual([]);
+    })
+  );
+
+  it.effect('[Given] no user to act as [Then] prints the reason', () =>
+    Effect.gen(function* () {
+      const result = yield* sendRequest({ accounts: [], accountData: { consumerUserId: null } });
+
+      expect(Exit.isFailure(result.exit)).toBe(true);
+      expect(result.answer).toMatchObject({
+        successful: false,
+        error: 'Missing consumer user id. Run `composio login` and try again.',
       });
       expect(result.sent).toEqual([]);
     })

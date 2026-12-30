@@ -19,7 +19,9 @@ export const runInternalProxy = Effect.gen(function* () {
   const toolkit = request.toolkit.toLowerCase();
   const { endpoint, method, parameters, body } = request;
   const clientSingleton = yield* ComposioClientSingleton;
-  const { userId: consumerUserId, project } = yield* actingUser();
+  const { userId: consumerUserId, project } = yield* actingUser().pipe(
+    Effect.catch(error => handleProxyExecutionError({ ui, error, toolkit, endpoint }))
+  );
   const { orgId, projectId } = project;
 
   yield* Effect.gen(function* () {
