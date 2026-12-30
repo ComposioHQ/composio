@@ -16,33 +16,39 @@ const unit = (keyword: string, error: string, instanceLocation = '#'): OutputUni
 describe('interpreter message drift', () => {
   it('keeps the child diagnostic when an unknown-property message changes', () => {
     expect(
-      validationIssues([
-        unit('additionalProperties', 'Unexpected property "extra".'),
-        unit('false', 'False boolean schema.', '#/extra'),
-      ])
+      validationIssues(
+        [
+          unit('additionalProperties', 'Unexpected property "extra".'),
+          unit('false', 'False boolean schema.', '#/extra'),
+        ],
+        { extra: 1 }
+      )
     ).toEqual([{ code: 'false', message: 'False boolean schema.', path: ['extra'] }]);
   });
 
   it('still reports an invalid value whose only error is an unknown-property wrapper', () => {
     expect(
-      validationIssues([
-        unit(
-          'additionalProperties',
-          'Property "extra" does not match additional properties schema.'
-        ),
-      ])
+      validationIssues(
+        [
+          unit(
+            'additionalProperties',
+            'Property "extra" does not match additional properties schema.'
+          ),
+        ],
+        { extra: 1 }
+      )
     ).toEqual([{ code: 'schema', message: 'Input does not match the JSON schema.', path: [] }]);
   });
 
   it('reports a failure at the root when its location is not a pointer', () => {
-    expect(validationIssues([unit('type', 'Wrong type.', '#nested')])).toEqual([
+    expect(validationIssues([unit('type', 'Wrong type.', '#nested')], 1)).toEqual([
       { code: 'type', message: 'Wrong type.', path: [] },
     ]);
   });
 
   it('reports a required failure at its location when the message changes', () => {
-    expect(validationIssues([unit('required', 'A field is missing.', '#/nested')])).toEqual([
-      { code: 'required', message: 'A field is missing.', path: ['nested'] },
-    ]);
+    expect(
+      validationIssues([unit('required', 'A field is missing.', '#/nested')], { nested: {} })
+    ).toEqual([{ code: 'required', message: 'A field is missing.', path: ['nested'] }]);
   });
 });
