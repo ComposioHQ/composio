@@ -607,6 +607,7 @@ const createObjectRequirement = () => {
         ? targetRequiresObject
         : node.nullable !== true &&
           (node.type === 'object' ||
+            (Array.isArray(node.type) && node.type.length === 1 && node.type[0] === 'object') ||
             targetRequiresObject ||
             (Array.isArray(node.allOf) && node.allOf.some(visit)) ||
             ['anyOf', 'oneOf'].some(keyword => {
