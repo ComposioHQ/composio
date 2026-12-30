@@ -33,6 +33,7 @@ from composio.utils.schema_references import SchemaReferenceResolver
 _COMPOSITIONS = frozenset({"allOf", "anyOf", "oneOf"})
 _SAME_LOCATION = frozenset({"then", "else", "dependencies", "dependentSchemas"})
 _PREDICATES = frozenset({"if", "not", "contains", "propertyNames"})
+_SAME_INSTANCE = _COMPOSITIONS | _SAME_LOCATION | {"if", "not"}
 
 
 class _Walk(t.NamedTuple):
@@ -308,15 +309,17 @@ def prepare_json_schema_object_policy(
         patterns: t.Set[str] = set()
         infer = False
         open_scope = False
-        seen: t.Set[int] = set()
+        # A node can be both a predicate, which declares names, and an
+        # assertion, which also closes the object.
+        seen: t.Set[t.Tuple[int, bool]] = set()
 
         def collect(
             value: t.Any, predicate: bool = False, inherited: SchemaDraft = draft
         ) -> None:
             nonlocal infer, open_scope
-            if not isinstance(value, dict) or id(value) in seen:
+            if not isinstance(value, dict) or (id(value), predicate) in seen:
                 return
-            seen.add(id(value))
+            seen.add((id(value), predicate))
             current_draft = json_schema_draft(value, inherited)
             reference = value.get("$ref")
             if isinstance(reference, str):
@@ -458,7 +461,8 @@ def prepare_json_schema_object_policy(
         ):
             combined = {key: child for key, child in value.items() if key != "$ref"}
             reference_node = {"$ref": reference}
-            combined["allOf"] = [reference_node, *combined.get("allOf", [])]
+            # Appended, so authored branches stay at the pointers that name them.
+            combined["allOf"] = [*combined.get("allOf", []), reference_node]
             contexts[id(reference_node)] = contexts.get(id(value), value)
             contexts[id(combined)] = contexts.get(id(value), value)
             return walk(combined, position, depth + 1, state)
@@ -472,7 +476,7 @@ def prepare_json_schema_object_policy(
             if isinstance(target, dict):
                 target = inline(target, value, state.draft)
                 siblings = {key: child for key, child in value.items() if key != "$ref"}
-                specialized = {"allOf": [target, siblings]} if siblings else target
+                specialized = {**siblings, "allOf": [target]} if siblings else target
                 return walk(
                     specialized,
                     "schema",
@@ -485,7 +489,7 @@ def prepare_json_schema_object_policy(
 
         result = {}
         for key, child in value.items():
-            same_scope = position == "schema" and key in _COMPOSITIONS | _SAME_LOCATION
+            same_scope = position == "schema" and key in _SAME_INSTANCE
             result[key] = walk(
                 child,
                 dialect_child_position(position, key, child, state.draft),
