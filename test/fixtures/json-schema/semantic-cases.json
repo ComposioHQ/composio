@@ -4948,7 +4948,8 @@
           },
           "accepted": false
         }
-      ]
+      ],
+      "unsupportedProviders": ["python/typesafe", "typescript/typesafe"]
     },
     {
       "id": "unused-self-referencing-definition",
@@ -5048,7 +5049,8 @@
           },
           "accepted": true
         }
-      ]
+      ],
+      "unsupportedProviders": ["python/typesafe", "typescript/typesafe"]
     },
     {
       "id": "referenced-negation-ignores-undeclared-properties",
@@ -5098,7 +5100,8 @@
           },
           "accepted": false
         }
-      ]
+      ],
+      "unsupportedProviders": ["python/typesafe", "typescript/typesafe"]
     }
   ]
 }
