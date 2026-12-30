@@ -846,9 +846,45 @@ def test_an_allof_object_branch_becomes_a_model_however_its_type_is_spelled(decl
     )
 
     assert isinstance(converted, type) and issubclass(converted, BaseModel)
+    assert list(converted.model_fields) == ["a"]
     assert TypeAdapter(converted).validate_python({"a": "ok"}).model_dump() == {
         "a": "ok"
     }
+
+
+def test_fields_of_an_open_allof_come_from_all_its_branches():
+    text, number = {"type": "string"}, {"type": "number"}
+    schema = {
+        "allOf": [
+            {"type": "object", "properties": {"a": text}, "required": ["a"]},
+            {"properties": {"a": {"minLength": 2}, "b": number}},
+        ],
+        "additionalProperties": True,
+    }
+    converted = json_schema_to_pydantic_type(schema)
+
+    assert {
+        name: field.is_required() for name, field in converted.model_fields.items()
+    } == {"a": True, "b": False}
+    assert converted.model_validate({"a": "ok", "c": 1}).model_dump() == {
+        "a": "ok",
+        "b": None,
+        "c": 1,
+    }
+    for invalid in ({}, {"a": "x"}, {"a": "ok", "b": "x"}):
+        with pytest.raises(ValidationError):
+            converted.model_validate(invalid)
+
+    ignored = {"$ref": "#/definitions/Any", "properties": {"z": text}, "required": "z"}
+    draft7 = json_schema_to_pydantic_type(
+        {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "definitions": {"Any": True},
+            **schema,
+            "allOf": [*schema["allOf"], ignored],
+        }
+    )
+    assert list(draft7.model_fields) == list(converted.model_fields)
 
 
 @pytest.mark.parametrize("declared", ["object", ["object"]])

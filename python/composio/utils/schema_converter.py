@@ -318,7 +318,26 @@ def json_schema_to_pydantic_type(
     )
     root = schema if root_schema is None else root_schema
     if _is_object_model(schema):
-        return _source_model(schema.get("title", "GeneratedModel"), schema, root)
+        fields = None
+        if "properties" not in schema:
+            # An open composition keeps its property names in its branches.
+            branches = [
+                branch
+                for branch in schema.get("allOf", ())
+                if isinstance(branch, dict) and "$ref" not in branch
+            ]
+            fields = _property_fields(
+                {
+                    name: prop
+                    for branch in reversed(branches)
+                    for name, prop in branch.get("properties", {}).items()
+                },
+                {name for branch in branches for name in branch.get("required", ())},
+                root,
+            )
+        return _source_model(
+            schema.get("title", "GeneratedModel"), schema, root, fields
+        )
     label = _python_type(schema)
     return t.Annotated[label, _SourceJsonSchema(schema, root)]  # ty: ignore[invalid-type-form]
 
@@ -358,19 +377,25 @@ def _source_model(
         # A prepared schema has properties beside `$ref` only where Draft 7
         # ignores them.
         properties = {} if "$ref" in schema else schema.get("properties", {})
-        required = schema.get("required", [])
-        # The source document inserts defaults, so an absent field reads None.
-        taken = set(properties)
-        fields = {}
-        for prop_name, prop in properties.items():
-            field_name, field_def = _model_field(
-                prop_name, prop, required, None, root_schema, taken
-            )
-            taken.add(field_name)
-            fields[field_name] = field_def
+        fields = _property_fields(properties, schema.get("required", []), root_schema)
     model = create_model(name, __base__=_SourceModel, **fields)
     setattr(model, _SOURCE_SCHEMA_ATTRIBUTE, source)
     return model
+
+
+def _property_fields(
+    properties: t.Dict[str, t.Any],
+    required: t.Collection[str],
+    root_schema: t.Dict[str, t.Any],
+) -> t.Dict[str, t.Any]:
+    # The source document inserts defaults, so an absent field reads None.
+    taken = set(properties)
+    fields = {}
+    for name, prop in properties.items():
+        field_name, field = _model_field(name, prop, required, None, root_schema, taken)
+        taken.add(field_name)
+        fields[field_name] = field
+    return fields
 
 
 def _model_field(
