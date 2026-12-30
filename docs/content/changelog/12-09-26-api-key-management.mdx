@@ -1,0 +1,31 @@
+---
+title: 'Manage project API keys programmatically'
+description: 'List, get, and update a project API key, including its IP allowlist and permissions, through the API.'
+date: '2026-12-09'
+---
+
+You can now list, read, and update a project's API keys through the API. Use it to change a key's IP allowlist or permissions without opening the dashboard.
+
+### What's new
+
+Three endpoints, authenticated with your organization API key in the `x-org-api-key` header:
+
+| Method  | Endpoint                                                 | Description                                                                                             |
+| ------- | -------------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `GET`   | `/api/v3.1/org/owner/project/{id}/api_keys`              | [List a project's API keys](/reference/api-reference/projects/getOrgOwnerProjectByIdApiKeys)            |
+| `GET`   | `/api/v3.1/org/owner/project/{id}/api_keys/{api_key_id}` | [Get a project API key](/reference/api-reference/projects/getOrgOwnerProjectByIdApiKeysByApiKeyId)      |
+| `PATCH` | `/api/v3.1/org/owner/project/{id}/api_keys/{api_key_id}` | [Update a project API key](/reference/api-reference/projects/patchOrgOwnerProjectByIdApiKeysByApiKeyId) |
+
+The update endpoint accepts these fields. All are optional, but the body must include at least one:
+
+- `allowed_ips`: the IPv4 and IPv6 addresses the key may be used from, up to 1,024. It replaces the whole list, and an empty list lets the key be used from any address.
+- `policy`: `{ "mode": "full" }`, or `{ "mode": "scoped", "permissions": [...] }` with an access level per permission preset. Presets you leave out are set to `none`.
+- `name`: a new name for the key.
+
+Changes apply together or not at all, and take effect on the next request the key makes.
+
+### Access and limits
+
+- Listing returns one page of keys, newest first, with each key's policy mode and the number of addresses in its IP allowlist. Get a single key for its full permissions and allowlist.
+- The full key value is never returned. It is shown once, when the key is created.
+- An org admin's key can read and update any key in the project. A developer's key can only access keys its owner created, and a viewer's key can read those keys but not update any.
