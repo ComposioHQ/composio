@@ -578,44 +578,54 @@ const objectGroup = (
   return result;
 };
 
-const requiresObject = (
-  source: SchemaObject,
+/**
+ * Whether a schema rejects every non-object instance. Answers are shared across the document, and a
+ * schema counts as `false` while its own answer is pending, so diamonds stay linear and a cycle in a
+ * definition that no reference reaches still terminates.
+ */
+const createObjectRequirement = (
   resolver: JsonSchemaReferenceResolver,
   ignoreRefSiblings: boolean
-): boolean => {
-  const ignoreSiblings = ignoreRefSiblings && typeof source.$ref === 'string';
+) => {
+  const answers = new WeakMap<object, boolean>();
 
-  if (!ignoreSiblings && source.nullable === true) return false;
+  const evaluate = (source: SchemaObject): boolean => {
+    const ignoreSiblings = ignoreRefSiblings && typeof source.$ref === 'string';
 
-  if (!ignoreSiblings && source.type === 'object') return true;
+    if (!ignoreSiblings && source.nullable === true) return false;
 
-  if (typeof source.$ref === 'string') {
-    const target = resolver.resolve(source, source.$ref);
+    if (!ignoreSiblings && source.type === 'object') return true;
 
-    if (isObject(target) && requiresObject(target, resolver, ignoreRefSiblings)) return true;
+    if (typeof source.$ref === 'string') {
+      if (requiresObject(resolver.resolve(source, source.$ref))) return true;
 
-    if (ignoreSiblings) return false;
-  }
+      if (ignoreSiblings) return false;
+    }
 
-  if (
-    Array.isArray(source.allOf) &&
-    source.allOf.some(
-      branch => isObject(branch) && requiresObject(branch, resolver, ignoreRefSiblings)
-    )
-  )
-    return true;
+    if (Array.isArray(source.allOf) && source.allOf.some(requiresObject)) return true;
 
-  return ['anyOf', 'oneOf'].some(keyword => {
-    const branches = source[keyword];
+    return ['anyOf', 'oneOf'].some(keyword => {
+      const branches = source[keyword];
 
-    return (
-      Array.isArray(branches) &&
-      branches.length > 0 &&
-      branches.every(
-        branch => isObject(branch) && requiresObject(branch, resolver, ignoreRefSiblings)
-      )
-    );
-  });
+      return Array.isArray(branches) && branches.length > 0 && branches.every(requiresObject);
+    });
+  };
+
+  const requiresObject = (value: unknown): boolean => {
+    if (!isObject(value)) return false;
+
+    const known = answers.get(value);
+
+    if (known !== undefined) return known;
+
+    answers.set(value, false);
+    const answer = evaluate(value);
+
+    answers.set(value, answer);
+    return answer;
+  };
+
+  return requiresObject;
 };
 
 const createReferenceInliner = (
@@ -772,6 +782,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   const inlineTarget = createReferenceInliner(draft, resolver, contexts);
   const caches = new Map<string, WeakMap<object, unknown>>();
   const explicitOld = ignoresJsonSchemaReferenceSiblings(schema);
+  const requiresObject = createObjectRequirement(resolver, explicitOld);
   const active = new WeakSet<object>();
   const originals = new WeakMap<object, SchemaObject>();
   const wrapped: string[][] = [];
@@ -987,11 +998,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
 
           output.additionalProperties = false;
 
-          if (
-            composed &&
-            source.type === undefined &&
-            requiresObject(source, resolver, explicitOld)
-          )
+          if (composed && source.type === undefined && requiresObject(source))
             output.type = 'object';
         }
       }

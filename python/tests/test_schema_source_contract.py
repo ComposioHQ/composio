@@ -790,6 +790,27 @@ def test_draft7_nullable_ref_sibling_does_not_make_an_object_union_nullable():
         TypeAdapter(json_schema_to_pydantic_type(schema)).validate_python(None)
 
 
+@pytest.mark.parametrize(
+    "dialect, keyword",
+    [
+        pytest.param({}, "$defs", id="unversioned"),
+        pytest.param(
+            {"$schema": "http://json-schema.org/draft-07/schema#"},
+            "definitions",
+            id="draft-07",
+        ),
+    ],
+)
+def test_unused_self_referencing_union_terminates(dialect, keyword):
+    loop = {"anyOf": [{"$ref": f"#/{keyword}/Loop"}, _A]}
+    schema = {**dialect, "anyOf": [_A, _B], keyword: {"Loop": loop}}
+
+    prepared = prepare_json_schema_object_policy(schema)
+
+    assert prepared["type"] == "object"
+    assert "type" not in prepared[keyword]["Loop"]
+
+
 def test_open_single_branch_anyof_enforces_sibling_required():
     schema = {"anyOf": [_A], "additionalProperties": True, "required": ["a"]}
     adapter = TypeAdapter(json_schema_to_pydantic_type(schema))

@@ -359,9 +359,10 @@ def prepare_json_schema_object_policy(
     def requires_object(root_node: dict) -> bool:
         """Whether ``root_node`` rejects every non-object instance.
 
-        ``_reject_nonproductive_reference_cycles`` has already rejected cycles
-        through ``$ref`` and compositions, so this iterative postorder walk
-        traverses a DAG and shares ``object_answers`` across the document.
+        An iterative postorder walk that shares ``object_answers`` across the
+        document. A node counts as ``False`` while its own answer is pending, so
+        a cycle in a definition no reference reaches, which
+        ``_reject_nonproductive_reference_cycles`` allows, still terminates.
         Storing the node alongside its boolean keeps temporary rewrite dicts
         alive so Python cannot recycle their ``id()`` during the pass.
         """
@@ -369,7 +370,7 @@ def prepare_json_schema_object_policy(
         while stack:
             node, expanded = stack.pop()
             node_id = id(node)
-            if node_id in object_answers:
+            if not expanded and node_id in object_answers:
                 continue
             reference = node.get("$ref")
             ignore_siblings = isinstance(reference, str) and not root_conjoins
@@ -380,6 +381,7 @@ def prepare_json_schema_object_policy(
                 resolve(reference, node) if isinstance(reference, str) else None
             )
             if not expanded:
+                object_answers[node_id] = (node, False)
                 stack.append((node, True))
                 if (
                     isinstance(ref_target, dict)
