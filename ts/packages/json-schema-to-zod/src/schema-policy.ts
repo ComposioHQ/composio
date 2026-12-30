@@ -579,45 +579,48 @@ const objectGroup = (
 };
 
 /**
- * Whether a schema rejects every non-object instance. A node counts as `false` while its own answer
- * is pending, so a cycle in a definition that no reference reaches still terminates.
+ * Whether a schema rejects every non-object instance. Create one per document: its answers are
+ * shared, so all calls together walk the document at most once. A node counts as `false` while its
+ * own answer is pending, so a cycle in a definition that no reference reaches still terminates.
  */
-const requiresObject = (
-  source: SchemaObject,
-  resolver: JsonSchemaReferenceResolver,
-  ignoreRefSiblings: boolean
-): boolean => {
-  const answers = new Map<object, boolean>();
+const createObjectRequirement = () => {
+  const answers = new WeakMap<object, boolean>();
 
-  const visit = (node: unknown): boolean => {
-    if (!isObject(node)) return false;
+  return (
+    source: SchemaObject,
+    resolver: JsonSchemaReferenceResolver,
+    ignoreRefSiblings: boolean
+  ): boolean => {
+    const visit = (node: unknown): boolean => {
+      if (!isObject(node)) return false;
 
-    const known = answers.get(node);
+      const known = answers.get(node);
 
-    if (known !== undefined) return known;
+      if (known !== undefined) return known;
 
-    answers.set(node, false);
-    const reference = node.$ref;
-    const targetRequiresObject =
-      typeof reference === 'string' && visit(resolver.resolve(node, reference));
-    const siblingsAreIgnored = ignoreRefSiblings && typeof reference === 'string';
-    const answer = siblingsAreIgnored
-      ? targetRequiresObject
-      : node.nullable !== true &&
-        (node.type === 'object' ||
-          targetRequiresObject ||
-          (Array.isArray(node.allOf) && node.allOf.some(visit)) ||
-          ['anyOf', 'oneOf'].some(keyword => {
-            const branches = node[keyword];
+      answers.set(node, false);
+      const reference = node.$ref;
+      const targetRequiresObject =
+        typeof reference === 'string' && visit(resolver.resolve(node, reference));
+      const siblingsAreIgnored = ignoreRefSiblings && typeof reference === 'string';
+      const answer = siblingsAreIgnored
+        ? targetRequiresObject
+        : node.nullable !== true &&
+          (node.type === 'object' ||
+            targetRequiresObject ||
+            (Array.isArray(node.allOf) && node.allOf.some(visit)) ||
+            ['anyOf', 'oneOf'].some(keyword => {
+              const branches = node[keyword];
 
-            return Array.isArray(branches) && branches.length > 0 && branches.every(visit);
-          }));
+              return Array.isArray(branches) && branches.length > 0 && branches.every(visit);
+            }));
 
-    answers.set(node, answer);
-    return answer;
+      answers.set(node, answer);
+      return answer;
+    };
+
+    return visit(source);
   };
-
-  return visit(source);
 };
 
 const createReferenceInliner = (
@@ -774,6 +777,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   const inlineTarget = createReferenceInliner(draft, resolver, contexts);
   const caches = new Map<string, WeakMap<object, unknown>>();
   const explicitOld = ignoresJsonSchemaReferenceSiblings(schema);
+  const requiresObject = createObjectRequirement();
   const active = new WeakSet<object>();
   const originals = new WeakMap<object, SchemaObject>();
   const wrapped: string[][] = [];

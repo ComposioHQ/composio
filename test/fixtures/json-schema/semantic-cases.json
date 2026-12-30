@@ -4991,6 +4991,114 @@
           "accepted": false
         }
       ]
+    },
+    {
+      "id": "referenced-condition-ignores-undeclared-properties",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "extra": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          }
+        },
+        "if": {
+          "$ref": "#/$defs/Secure"
+        },
+        "then": {
+          "required": ["token"]
+        },
+        "$defs": {
+          "Secure": {
+            "properties": {
+              "mode": {
+                "const": "secure"
+              }
+            },
+            "required": ["mode"]
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "mode": "secure",
+            "extra": "x",
+            "token": "t"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "mode": "secure",
+            "extra": "x"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "mode": "open",
+            "extra": "x"
+          },
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "referenced-negation-ignores-undeclared-properties",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string"
+          },
+          "extra": {
+            "type": "string"
+          }
+        },
+        "not": {
+          "$ref": "#/$defs/Banned"
+        },
+        "$defs": {
+          "Banned": {
+            "properties": {
+              "mode": {
+                "const": "banned"
+              }
+            },
+            "required": ["mode"]
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "mode": "ok",
+            "extra": "x"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "mode": "banned"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "mode": "banned",
+            "extra": "x"
+          },
+          "accepted": false
+        }
+      ]
     }
   ]
 }
