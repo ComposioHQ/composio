@@ -1,0 +1,20 @@
+---
+title: 'See plan usage and cost in the new Cost tab'
+description: 'The organization Usage and cost page has a Cost tab that compares your billing-cycle usage with what your plan includes and shows what was charged.'
+date: '2026-12-05'
+---
+
+The organization **Usage and cost** page now has a **Cost** tab next to **Usage**. It shows what each billable item used in a billing cycle, how that compares with what your plan includes, and what was actually charged.
+
+### What's new
+
+- **Plan usage by billing cycle.** The **Plan usage** table shows usage against what your plan includes, with the rate and charge for each row. Use the cycle selector to switch from the current cycle to a different one.
+- **Breakdown by item.** Tool calls are split into managed app, shared connection, direct execution, proxy execute, sandbox, and [Instant](/docs/instant-tools) calls. These rows are marked "already in the total above", so they are not counted twice. The table also covers trigger events, sandbox LLM tokens, managed app connections, and add-ons such as advanced [white-labeling](/docs/authentication/white-labeling-authentication), [Firewall](/docs/firewall), IP allowlist, [Zero Data Retention](/docs/security/zero-data-retention), and BAA (HIPAA). Many rows carry a **From Dec 3** tag.
+- **List price and amount charged.** **Total at list price** shows the cost of all usage at list rates. **Charged this cycle** shows what your organization was charged. Only Instant is charged right now, so the page shows a struck-through amount labelled **Not charged** on other rows that have a list price.
+- **Daily Instant credit usage.** The **Credit balance used each day** chart shows what Instant tools took from your credit balance on each UTC day.
+
+Times on the page are in UTC, and usage can take a few minutes to appear.
+
+### Availability
+
+The **Plan usage** table is not shown for Enterprise organizations. Enterprise organizations only see the prepaid part that is deducted for Instant tools.
