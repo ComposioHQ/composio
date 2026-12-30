@@ -861,6 +861,7 @@ def test_a_type_that_draft7_ignores_beside_a_reference_selects_no_model(declared
 
     for source in (
         {**schema, "allOf": [reference]},
+        {**schema, "$ref": "#/definitions/text", "allOf": [{"type": declared}]},
         {**schema, **reference, "properties": {"a": True}},
     ):
         adapter = TypeAdapter(json_schema_to_pydantic_type(source))
@@ -930,6 +931,7 @@ def test_a_param_model_ignores_what_draft7_ignores_beside_a_reference():
     with pytest.raises(ValidationError):
         adapter.validate_python({"b": "x"})
     assert json_schema_to_fields_dict(schema) == {}
+    assert get_signature_format_from_schema_params(schema) == []
 
 
 def test_open_single_branch_anyof_enforces_sibling_required():

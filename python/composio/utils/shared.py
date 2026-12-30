@@ -935,8 +935,7 @@ def get_signature_format_from_schema_params(
     none_default_parameters = []
 
     required_params = schema_params.get("required", [])
-    schema_params_object = schema_params.get("properties", {})
-    for param_name, param_schema in schema_params_object.items():
+    for param_name, param_schema in _declared_properties(schema_params).items():
         schema_object = param_schema if isinstance(param_schema, dict) else {}
         annotation = json_schema_to_pydantic_type(
             param_schema, root_schema=schema_params
