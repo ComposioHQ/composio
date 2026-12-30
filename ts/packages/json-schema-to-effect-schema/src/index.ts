@@ -1,4 +1,3 @@
-import type { Validator } from '@cfworker/json-schema';
 import {
   createJsonSchemaValidator,
   validationIssues,
@@ -43,10 +42,16 @@ export const jsonSchemaToEffectSchema = (
 
   return Schema.Unknown.check(
     Schema.makeFilter((input): Schema.FilterOutput => {
-      let validation: ReturnType<Validator['validate']>;
+      let issues: ReturnType<typeof validationIssues>;
 
       try {
-        validation = validate(input);
+        const validation = validate(input);
+
+        if (validation.valid) {
+          return true;
+        }
+
+        issues = validationIssues(validation.errors, input);
       } catch (error) {
         // Schema defects are rejected at construction, so what reaches here is
         // input the interpreter cannot represent at all — a `bigint`, `symbol`,
@@ -56,11 +61,7 @@ export const jsonSchemaToEffectSchema = (
         return `JSON Schema validation failed: ${error instanceof Error ? error.message : 'Unsupported input'}`;
       }
 
-      if (validation.valid) {
-        return true;
-      }
-
-      const messages = formatIssues(validationIssues(validation.errors, input));
+      const messages = formatIssues(issues);
 
       if (messages.length === 0) {
         return 'Input does not match the JSON schema.';
