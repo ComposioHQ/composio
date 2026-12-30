@@ -79,12 +79,7 @@ const ANNOTATIONS = [
 ] as const;
 
 /** The carried declaration with the annotations edited on the model since. */
-const declarationOf = (
-  model: z.core.$ZodType,
-  carrier: Carrier,
-  tuples?: TupleSpelling
-): JsonSchema => {
-  const source = carrier.declaration(tuples);
+const declarationOf = (model: z.core.$ZodType, source: JsonSchema): JsonSchema => {
   const metadata = z.globalRegistry.get(model) ?? {};
   const edited = ANNOTATIONS.filter(key => Object.hasOwn(metadata, key));
 
@@ -118,7 +113,7 @@ const carry = (inst: z.ZodType, carrier: Carrier): void => {
       delete zod.parent;
     }
 
-    return schemaObjectOf(declarationOf(inst, carrier, tuples));
+    return schemaObjectOf(declarationOf(inst, carrier.declaration(tuples)));
   };
 
   // Zod calls toJSONSchema first, without the target dialect.
@@ -227,13 +222,20 @@ export const carryObject = (carrier: ObjectCarrier): z.ZodType =>
 
 /**
  * Returns the effective source of a converted model. A model whose structure
- * was edited, or that has refinements of its own, no longer has one.
+ * was edited, or that has refinements of its own, no longer has one. An optional
+ * model, such as a property of a raw shape that may be omitted, has its model's.
  */
 export const getJsonSchemaSource = (schema: unknown): JsonSchema | undefined => {
   if (!(schema instanceof z.core.$ZodType)) return undefined;
 
   const def: z.core.$ZodTypeDef & Partial<Carrying<Carrier>> = schema._zod.def;
-  const carrier = def[carrierKey];
 
-  return carrier && !def.checks?.length ? declarationOf(schema, carrier) : undefined;
+  if (def.checks?.length) return undefined;
+
+  const source =
+    schema instanceof z.core.$ZodOptional
+      ? getJsonSchemaSource(schema._zod.def.innerType)
+      : def[carrierKey]?.declaration();
+
+  return source === undefined ? undefined : declarationOf(schema, source);
 };

@@ -554,6 +554,20 @@ describe('property schemas of a raw shape', () => {
     });
   });
 
+  it('keeps the source of a property that may be omitted', () => {
+    const value = { type: 'string', minLength: 2, description: 'Name' } as const;
+    const shape = jsonSchemaToZodShape({ type: 'object', properties: { value, any: true } });
+
+    expect(getJsonSchemaSource(shape.value)).toEqual(value);
+    expect(getJsonSchemaSource(shape.any)).toBe(true);
+    expect(getJsonSchemaSource(shape.value.describe('Edited'))).toEqual({
+      ...value,
+      description: 'Edited',
+    });
+    expect(getJsonSchemaSource(shape.value.refine(() => true))).toBeUndefined();
+    expect(getJsonSchemaSource(z.string().optional())).toBeUndefined();
+  });
+
   it('keeps the authored keywords in the source of the property', () => {
     const tuple: JsonSchema = {
       type: 'array',
