@@ -191,6 +191,7 @@ export const schemaChildPosition = (
 };
 
 type SchemaObject = Record<string, unknown>;
+type JsonNode = SchemaObject | unknown[] | string | number | boolean | null | undefined;
 const isObject = (value: unknown): value is SchemaObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -579,49 +580,46 @@ const objectGroup = (
 };
 
 /**
- * Whether a schema rejects every non-object instance. Create one per document: its answers are
- * shared, so all calls together walk the document at most once. A node counts as `false` while its
- * own answer is pending, so a cycle in a definition that no reference reaches still terminates.
+ * Asks whether a schema of one document rejects every non-object instance. Answers are shared, so
+ * all calls together walk the document at most once. A node counts as `false` while its own answer
+ * is pending, so a cycle in a definition that no reference reaches still terminates.
  */
-const createObjectRequirement = () => {
+const createObjectRequirement = (
+  resolver: JsonSchemaReferenceResolver,
+  ignoreRefSiblings: boolean
+) => {
   const answers = new WeakMap<object, boolean>();
 
-  return (
-    source: SchemaObject,
-    resolver: JsonSchemaReferenceResolver,
-    ignoreRefSiblings: boolean
-  ): boolean => {
-    const visit = (node: unknown): boolean => {
-      if (!isObject(node)) return false;
+  const requiresObject = (node: unknown): boolean => {
+    if (!isObject(node)) return false;
 
-      const known = answers.get(node);
+    const known = answers.get(node);
 
-      if (known !== undefined) return known;
+    if (known !== undefined) return known;
 
-      answers.set(node, false);
-      const reference = node.$ref;
-      const targetRequiresObject =
-        typeof reference === 'string' && visit(resolver.resolve(node, reference));
-      const siblingsAreIgnored = ignoreRefSiblings && typeof reference === 'string';
-      const answer = siblingsAreIgnored
-        ? targetRequiresObject
-        : node.nullable !== true &&
-          (node.type === 'object' ||
-            (Array.isArray(node.type) && node.type.length === 1 && node.type[0] === 'object') ||
-            targetRequiresObject ||
-            (Array.isArray(node.allOf) && node.allOf.some(visit)) ||
-            ['anyOf', 'oneOf'].some(keyword => {
-              const branches = node[keyword];
+    answers.set(node, false);
+    const reference = node.$ref;
+    const targetRequiresObject =
+      typeof reference === 'string' && requiresObject(resolver.resolve(node, reference));
+    const siblingsAreIgnored = ignoreRefSiblings && typeof reference === 'string';
+    const answer = siblingsAreIgnored
+      ? targetRequiresObject
+      : node.nullable !== true &&
+        (node.type === 'object' ||
+          (Array.isArray(node.type) && node.type.length === 1 && node.type[0] === 'object') ||
+          targetRequiresObject ||
+          (Array.isArray(node.allOf) && node.allOf.some(requiresObject)) ||
+          ['anyOf', 'oneOf'].some(keyword => {
+            const branches = node[keyword];
 
-              return Array.isArray(branches) && branches.length > 0 && branches.every(visit);
-            }));
+            return Array.isArray(branches) && branches.length > 0 && branches.every(requiresObject);
+          }));
 
-      answers.set(node, answer);
-      return answer;
-    };
-
-    return visit(source);
+    answers.set(node, answer);
+    return answer;
   };
+
+  return requiresObject;
 };
 
 const createReferenceInliner = (
@@ -776,9 +774,9 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   };
   const evaluated = assertReferenceGraph(schema, false, resolver);
   const inlineTarget = createReferenceInliner(draft, resolver, contexts);
-  const caches = new Map<string, WeakMap<object, unknown>>();
+  const caches = new Map<string, WeakMap<object, JsonNode>>();
   const explicitOld = ignoresJsonSchemaReferenceSiblings(schema);
-  const requiresObject = createObjectRequirement();
+  const requiresObject = createObjectRequirement(resolver, explicitOld);
   const active = new WeakSet<object>();
   const originals = new WeakMap<object, SchemaObject>();
   const wrapped: string[][] = [];
@@ -799,7 +797,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
     references: ReadonlySet<string> = new Set(),
     path: readonly string[] = [],
     literal = false
-  ): unknown => {
+  ): JsonNode => {
     spend();
 
     if (typeof value === 'number' && !Number.isFinite(value))
@@ -808,7 +806,10 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
     if (position === 'value' && !literal && isObject(value) && evaluated.has(value))
       position = 'schema';
 
-    if (typeof value !== 'object' || value === null) return value;
+    if (typeof value !== 'object' || value === null) {
+      // SAFETY: a schema holds JSON data, so what is not an object here is a JSON primitive.
+      return value as JsonNode;
+    }
 
     const cacheKey = `${position}:${deferred}:${predicate}`;
 
@@ -971,7 +972,13 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
       const composed = compositions.some(keyword => Array.isArray(source[keyword]));
 
       if (deferred || predicate) {
-        if (source.additionalProperties === undefined && named) output.additionalProperties = true;
+        // An explicit `true` would count every property as evaluated.
+        if (
+          named &&
+          source.additionalProperties === undefined &&
+          source.unevaluatedProperties === undefined
+        )
+          output.additionalProperties = true;
       } else if (
         source.$ref === undefined &&
         source.additionalProperties === undefined &&
@@ -994,11 +1001,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
 
           output.additionalProperties = false;
 
-          if (
-            composed &&
-            source.type === undefined &&
-            requiresObject(source, resolver, explicitOld)
-          )
+          if (composed && source.type === undefined && requiresObject(source))
             output.type = 'object';
         }
       }

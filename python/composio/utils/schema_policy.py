@@ -551,6 +551,8 @@ def prepare_json_schema_object_policy(
             position == "schema"
             and (state.predicate or state.in_composition)
             and isinstance(value.get("properties"), dict)
+            # An explicit `True` would count every property as evaluated.
+            and "unevaluatedProperties" not in value
         ):
             result.setdefault("additionalProperties", True)
         return result
