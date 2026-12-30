@@ -111,11 +111,13 @@ Earlier versions ran scripts in Bun with access to its JavaScript, Node.js, and 
 These common patterns also behave differently:
 
 - `String(date)` and `${date}` give ISO 8601 text, such as `2026-01-31T09:00:00.000Z`.
-- When a promise you don't await rejects, the script keeps running and exits `1` at the end. Await each `execute()` call that a later step depends on. An error in a timer callback stops the script at once.
+- When a promise you don't await rejects, the script keeps running and exits `1` at the end. Await each `execute()` call that a later step depends on. An error in a timer callback stops the script at once only if the callback throws it or returns the rejected promise, so make a callback that calls tools `async` and await the calls in it. Otherwise a script with a running `setInterval()` never reports the failure.
 - Objects can't contain circular references, and values can nest at most 32 levels.
-- `performance`, `Response`, `FormData`, `ArrayBuffer`, `Reflect`, `Proxy`, `process.nextTick()`, `console.time()`, and `console.group()` are not available.
+- `performance`, `Request`, `Response`, `FormData`, `crypto.subtle`, `ArrayBuffer`, typed arrays other than `Uint8Array`, `Reflect`, and `Proxy` are not available. Neither are `process.nextTick()`, `process.hrtime()`, `console.time()`, `console.group()`, `console.count()`, `console.assert()`, or `unref()` on a timer.
+- Convert a BigInt with `String()` before you log it.
+- A script can have at most 10,000 pending promises. Run large batches in smaller groups.
 - `new` works only with classes, and a class can extend only other classes and errors.
-- CPU-heavy code runs several times slower than in Bun.
+- CPU-heavy code runs about 6 to 40 times slower than in Bun.
 
 ## Listen to trigger events
 

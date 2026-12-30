@@ -276,6 +276,16 @@ describe.concurrent('composio run contract', () => {
       expect(result.stderr).not.toContain('bunfs');
     });
 
+    it('prints nested errors without CLI frames', async () => {
+      const result = await run(
+        'const error = new Error("outer", { cause: new Error("inner") }); console.log({ error }, [error], await Promise.allSettled([Promise.reject(error)]))'
+      );
+
+      expect(result.stdout).toContain('outer');
+      expect(result.stdout).toContain('inner');
+      expect(result.stdout).not.toContain('    at ');
+    });
+
     it('supports top-level await and Promise.all', async () => {
       const result = await run(
         'const [a, b] = await Promise.all([Promise.resolve(1), Promise.resolve(2)]); a + b'

@@ -82,16 +82,28 @@ const EPILOGUE = [
   '__composioFinish(process.exitCode);',
 ].join(' ');
 
-/** A script's error without its stack, which names the CLI's frames instead of the script's. */
-const withoutHostStack = (value: unknown) => {
-  if (value instanceof Error) value.stack = `${value.name}: ${value.message}`;
+/**
+ * Drops the stack of every error in `value`, at any depth: it names the CLI's frames instead of the
+ * script's. `value` is the host's own copy, and the VM passes no circular values.
+ */
+const dropHostStacks = (value: unknown): void => {
+  if (!isRecord(value)) return;
 
-  return value;
+  if (value instanceof Error) {
+    value.stack = `${value.name}: ${value.message}`;
+    dropHostStacks(value.cause);
+  }
+
+  if (value instanceof Map) value.forEach(dropHostStacks);
+  else if (!ArrayBuffer.isView(value)) Object.values(value).forEach(dropHostStacks);
 };
 
 /** Each line of a console call, formatted the way Node and Bun print them. */
-const formatConsoleArgs = (args: ReadonlyArray<unknown>, colors: boolean): string =>
-  `${formatWithOptions({ colors, depth: 4 }, ...args.map(withoutHostStack))}\n`;
+const formatConsoleArgs = (args: ReadonlyArray<unknown>, colors: boolean): string => {
+  args.forEach(dropHostStacks);
+
+  return `${formatWithOptions({ colors, depth: 4 }, ...args)}\n`;
+};
 
 const formatConsoleTable = ([data, columns]: ReadonlyArray<unknown>, colors: boolean): string =>
   isRecord(data)
