@@ -18,7 +18,6 @@ const instancePath = (location: string, instance: unknown): ReadonlyArray<Proper
 
   return (decodeJsonPointer(location.slice(1)) ?? []).map(part => {
     const key = Array.isArray(node) ? Number(part) : part;
-
     const members: Record<PropertyKey, unknown> = Object(node);
 
     node = members[key];
