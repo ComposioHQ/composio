@@ -13,7 +13,9 @@ from composio.utils.schema_policy import prepare_json_schema_object_policy
 from composio.utils.shared import (
     alias_tool_input_schema,
     get_signature_format_from_schema_params,
+    json_schema_to_fields_dict,
     json_schema_to_model,
+    pydantic_model_from_param_schema,
     validate_and_serialize_tool_arguments,
 )
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
@@ -877,6 +879,46 @@ def test_a_model_ignores_the_properties_that_draft7_ignores_beside_a_reference()
     assert model.model_validate({"a": "x"}).model_dump() == {"a": "x"}
     with pytest.raises(ValidationError):
         model.model_validate({"b": "x"})
+
+
+def test_pydantic_export_drops_only_the_annotation_that_holds_a_literal_reference():
+    def exported(schema):
+        return TypeAdapter(json_schema_to_pydantic_type(schema)).json_schema()
+
+    text = {"type": "string", "minLength": 2}
+    literal = [{"$ref": "x"}]
+
+    assert exported({**text, "examples": literal, "title": "T"}) == {
+        **text,
+        "title": "T",
+    }
+    nested = exported({"type": "array", "items": {**text, "examples": literal}})
+    assert nested == {"type": "array", "items": text}
+    # An assertion cannot be dropped without changing what the schema accepts.
+    assert exported({"const": {"$ref": "x"}}) == {}
+
+
+def test_a_param_model_ignores_what_draft7_ignores_beside_a_reference():
+    schema = {
+        "title": "Params",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {
+            "A": {
+                "type": "object",
+                "properties": {"a": {"type": "string"}},
+                "required": ["a"],
+            }
+        },
+        "$ref": "#/definitions/A",
+        "properties": {"b": {"type": "string"}},
+        "required": ["b"],
+    }
+    adapter = TypeAdapter(pydantic_model_from_param_schema(schema))
+
+    assert adapter.validate_python({"a": "x"}) == {"a": "x"}
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"b": "x"})
+    assert json_schema_to_fields_dict(schema) == {}
 
 
 def test_open_single_branch_anyof_enforces_sibling_required():

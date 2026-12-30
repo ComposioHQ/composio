@@ -104,7 +104,9 @@ class _SourceJsonSchema:
         Pydantic resolves every ``$ref`` key against its own definitions,
         including keys inside literal data.
         """
-        projected = _project_source_schema(self)
+        projected = _without_literal_references(
+            _project_source_schema(self), draft=json_schema_draft(self.root_schema)
+        )
         return None if _contains_reference_data(projected) else projected
 
 
@@ -894,6 +896,29 @@ def _validate_json_schema(
         return value
 
     return validate
+
+
+def _without_literal_references(
+    value: t.Any,
+    position: SchemaPosition = "schema",
+    draft: SchemaDraft = "7",
+) -> t.Any:
+    """Drop annotations that hold a literal ``$ref``, which assert nothing."""
+    if isinstance(value, list) and position == "schema-array":
+        return [_without_literal_references(child, draft=draft) for child in value]
+    if not isinstance(value, dict) or position == "value":
+        return value
+    output = {}
+    for key, child in value.items():
+        child_position = dialect_child_position(position, key, child, draft)
+        if (
+            child_position == "value"
+            and key not in ("const", "enum")
+            and _contains_reference_data(child)
+        ):
+            continue
+        output[key] = _without_literal_references(child, child_position, draft)
+    return output
 
 
 def _contains_reference_data(value: t.Any) -> bool:

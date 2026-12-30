@@ -776,6 +776,13 @@ def json_schema_to_pydantic_field(
     return field_name, annotation, field
 
 
+def _declared_properties(schema: t.Dict[str, t.Any]) -> t.Dict[str, t.Any]:
+    """The properties a document declares, which Draft 7 ignores beside ``$ref``."""
+    if "$ref" in schema and ignores_ref_siblings(schema):
+        return {}
+    return schema.get("properties", {})
+
+
 def json_schema_to_fields_dict(json_schema: t.Dict[str, t.Any]) -> t.Dict[str, t.Any]:
     """
     Converts a JSON schema to a dictionary of param name, and a tuple of type & Field.
@@ -793,7 +800,7 @@ def json_schema_to_fields_dict(json_schema: t.Dict[str, t.Any]) -> t.Dict[str, t
 
     """
     field_definitions = {}
-    for name, prop in json_schema.get("properties", {}).items():
+    for name, prop in _declared_properties(json_schema).items():
         updated_name, pydantic_type, pydantic_field = json_schema_to_pydantic_field(
             name,
             prop,
@@ -849,7 +856,7 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
     if param_schema.get("type") == "array":
         return t.cast(t.Type, json_schema_to_pydantic_type(param_schema))
 
-    for prop_name, prop_info in param_schema.get("properties", {}).items():
+    for prop_name, prop_info in _declared_properties(param_schema).items():
         prop_object = prop_info if isinstance(prop_info, dict) else {}
         prop_type = prop_object.get("type")
         prop_title = prop_object.get("title", prop_name).replace(" ", "")
