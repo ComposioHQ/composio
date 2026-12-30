@@ -1,5 +1,5 @@
 ---
-'@composio/cli': patch
+'@composio/cli': minor
 ---
 
 Security fixes. Upgrade before you run the CLI in a directory you don't trust.
