@@ -507,6 +507,61 @@ export const makeTerminalUI = (streams: TerminalUIStreams): TerminalUI => {
 // TerminalUILive — production layer using @clack/prompts
 // ---------------------------------------------------------------------------
 
+/** A script's own output streams; see `scriptOutputStreams`. */
+export type ScriptOutputStreams = {
+  readonly stdout: (chunk: string) => void;
+  readonly stderr: (chunk: string) => void;
+  readonly stdoutIsTTY: boolean;
+  readonly stderrIsTTY: boolean;
+  /** Resolves once everything written so far reached the reader, or the reader went away. */
+  readonly drain: () => Promise<void>;
+};
+
+/**
+ * The process's stdout and stderr for a `composio run` script, which writes its own bytes (no
+ * added newline, no TTY gating). A reader that closed stdout early (EPIPE) chose to stop reading: later stdout
+ * writes are dropped and the script goes on, as `TerminalUI.output` does.
+ */
+export const scriptOutputStreams = (): ScriptOutputStreams => {
+  let stdoutClosed = false;
+  let unwritten = 0;
+  let waiting: Array<() => void> = [];
+  const stdout = process.stdout;
+
+  const written = () => {
+    unwritten--;
+
+    if (unwritten > 0) return;
+
+    waiting.forEach(resolve => resolve());
+    waiting = [];
+  };
+
+  stdout.on('error', error => {
+    if (isBrokenPipe(error)) stdoutClosed = true;
+  });
+  return {
+    stdout: chunk => {
+      if (!stdoutClosed) {
+        unwritten++;
+        stdout.write(chunk, error => {
+          written();
+
+          if (error !== null && error !== undefined && isBrokenPipe(error)) stdoutClosed = true;
+        });
+      }
+    },
+    stderr: chunk => {
+      unwritten++;
+      process.stderr.write(chunk, written);
+    },
+    drain: () =>
+      unwritten === 0 ? Promise.resolve() : new Promise(resolve => waiting.push(resolve)),
+    stdoutIsTTY: stdout.isTTY === true,
+    stderrIsTTY: process.stderr.isTTY === true,
+  };
+};
+
 export const TerminalUILive = Layer.succeed(
   TerminalUI,
   makeTerminalUI({

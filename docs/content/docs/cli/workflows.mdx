@@ -31,12 +31,12 @@ Use `composio execute <slug> --get-schema` to print the tool's input schema as J
 
 The commands you'll reach for most:
 
-| Command | Use it for |
-|---------|------------|
-| `composio search` | Find relevant tools by natural language |
-| `composio execute` | Execute a known tool slug |
-| `composio link` | Connect an app account |
-| `composio proxy` | Call provider APIs with Composio-managed auth |
+| Command            | Use it for                                    |
+| ------------------ | --------------------------------------------- |
+| `composio search`  | Find relevant tools by natural language       |
+| `composio execute` | Execute a known tool slug                     |
+| `composio link`    | Connect an app account                        |
+| `composio proxy`   | Call provider APIs with Composio-managed auth |
 
 Use `composio proxy` when the agent already knows the provider's API endpoint and just needs Composio to inject auth from your connected account:
 
@@ -99,6 +99,32 @@ Run a checked-in script:
 ```bash
 composio run --file ./workflow.ts -- --repo composiohq/composio
 ```
+
+### Script compatibility
+
+`composio run` strips TypeScript syntax without type-checking. Inline scripts and `.ts` files accept type annotations, interfaces, type aliases, generic declarations and calls, type-only imports, `as` assertions, and `satisfies`. They also support enums and constructor parameter properties. Scripts can use top-level `await`, `Promise.all()`, destructuring, ordinary classes, and generators.
+
+Use `execute()`, `search()`, `proxy()`, and `fetch()` for tool calls and HTTP requests. The runtime provides `console`, timers, `File`, `Blob`, and a subset of `process` that includes `argv`, `env`, `cwd()`, `loadEnvFile()`, and `exit()`. The `zod` and `zod/v4` imports bind to a built-in shim. Zod schemas support `parse()` and `safeParse()`. Methods that take JavaScript callbacks, such as `refine()` and `transform()`, are unsupported.
+
+Scripts can read and write files, and split code across local files:
+
+- `node:fs` provides the common synchronous functions, such as `readFileSync()`, `writeFileSync()`, `existsSync()`, `mkdirSync()`, and `readdirSync()`. `node:fs/promises` provides the same functions as promises. Streams, file watchers, and the callback functions are not available.
+- `Bun.file()` reads a file with `text()`, `json()`, `bytes()`, or `arrayBuffer()`. `Bun.write()` writes text, bytes, a `Blob`, a `Response`, or another file.
+- `node:path`, `node:url`, and `import.meta` build paths. `node:os` provides `homedir()`, `tmpdir()`, `hostname()`, `platform()`, and `EOL`.
+- `import` loads local `.js`, `.mjs`, `.ts`, `.mts`, and `.json` files by relative path. `import()` needs the path as a string literal. Files can't import each other in a cycle, and an importer doesn't see later changes to an exported `let`.
+
+Earlier versions ran scripts in Bun with access to all of its JavaScript, Node.js, and Bun APIs. The current script runtime rejects npm packages, CommonJS files, and other Node.js modules. It cannot read stdin, spawn processes, or handle signals from a script. JSX, decorators, private class members, `Intl`, `AbortController`, `eval()`, and direct `Symbol()` calls are unsupported.
+
+These common patterns also behave differently:
+
+- `String(date)` and `${date}` give ISO 8601 text, such as `2026-01-31T09:00:00.000Z`.
+- When a promise you don't await rejects, the script keeps running and exits `1` at the end. Await each `execute()` call that a later step depends on. An error in a timer callback stops the script at once only if the callback throws it or returns the rejected promise, so make a callback that calls tools `async` and await the calls in it. Otherwise a script with a running `setInterval()` never reports the failure.
+- Objects can't contain circular references, and values you pass to a helper or read with `Bun.file().json()` can nest at most 32 levels. A string your script builds can hold at most 16,777,216 characters.
+- `performance`, `Request`, `Response`, `FormData`, `crypto.subtle`, `ArrayBuffer`, typed arrays other than `Uint8Array`, `Reflect`, and `Proxy` are not available. Neither are `process.nextTick()`, `process.hrtime()`, `console.time()`, `console.group()`, `console.count()`, `console.assert()`, or `unref()` on a timer.
+- Convert a BigInt with `String()` before you log it.
+- A script can have at most 10,000 pending promises. Run large batches in smaller groups.
+- `new` works only with classes, and a class can extend only other classes and errors.
+- CPU-heavy code runs about 6 to 40 times slower than in Bun.
 
 ## Listen to trigger events
 

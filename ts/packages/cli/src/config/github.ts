@@ -31,8 +31,7 @@ export const githubConfig = (isReleaseBuild = constants.IS_RELEASE_BUILD) =>
   });
 
 /**
- * Where `composio upgrade`, `composio setup skill`, the update check, and self-repair of a
- * packaged install fetch releases from.
+ * Where `composio upgrade`, `composio setup skill`, and the update check fetch releases from.
  */
 export const GITHUB_CONFIG = githubConfig();
 

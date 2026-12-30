@@ -11,6 +11,7 @@ $ErrorActionPreference = 'Stop'
 $ArchivePath = (Resolve-Path -LiteralPath $ArchivePath).Path
 $artifactName = if ($ExpectedArch -eq 'arm64') { 'composio-windows-aarch64' } else { 'composio-windows-x64' }
 $archiveName = "$artifactName.zip"
+$bun = (Get-Command bun.exe -CommandType Application).Source
 $testRoot = Join-Path ([IO.Path]::GetTempPath()) "composio windows $([Guid]::NewGuid())"
 $envNames = @(
     'COMPOSIO_CACHE_DIR', 'COMPOSIO_DISABLE_TELEMETRY', 'COMPOSIO_GITHUB_API_BASE_URL', 'COMPOSIO_INSTALL_DIR',
@@ -105,8 +106,7 @@ Assert ($machineArch -eq $expectedMachineArch) "Expected $expectedMachineArch Wi
 
 New-Item -ItemType Directory -Path $testRoot | Out-Null
 try {
-    # The archive under test serves its own release. The CLI's script worker runs the server in
-    # that one process, so stopping it below leaves no child behind.
+    # Bun serves the archive under test as its own release.
     # For the installer, the first path segment of the API base URL selects a scenario:
     #   /stable   lists a stable release behind a newer beta, for the default (latest) install
     #   /corrupt  publishes a checksum that does not match the archive
@@ -226,10 +226,7 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     # A leaked beta key must not be able to name the latest stable release.
     New-SignedIndex "$signed/index-beta-signed" @('1.2.4') $testKeys.beta
     New-SignedManifest "$signed/index-beta-signed/1.2.4" '1.2.4' 'stable' $testKeys.stable
-    $preload = Join-Path $testRoot 'preload.mjs'
-    Set-Content -LiteralPath $preload -Value ''
-    $serverArgs = @('--run-script-worker', ('"' + $preload + '"'), 'file', ('"' + $serverFile + '"'))
-    $server = Start-Process -FilePath (Join-Path $source "$artifactName/composio.exe") -ArgumentList $serverArgs -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
+    $server = Start-Process -FilePath $bun -ArgumentList @('"' + $serverFile + '"') -PassThru -RedirectStandardError (Join-Path $testRoot 'server.err')
     for ($attempt = 0; $attempt -lt 100 -and -not (Test-Path -LiteralPath $portsFile); $attempt++) {
         if ($server.HasExited) { throw "Release fixture server failed: $(Get-Content -LiteralPath (Join-Path $testRoot 'server.err') -Raw)" }
         Start-Sleep -Milliseconds 100
@@ -260,10 +257,10 @@ await Bun.write(process.env.COMPOSIO_WINDOWS_SMOKE_PORTS, JSON.stringify({instal
     Assert ((Get-Content -LiteralPath (Join-Path $installDir 'update-policy.txt')) -eq 'pinned') 'A requested version was not pinned.'
     Invoke-Cli @('--help') | Out-Host
     Assert ((Invoke-Cli @('run', 'console.log(process.arch)')) -eq $ExpectedArch) 'The installed CLI is not native to the expected architecture.'
-    Assert ((Invoke-Cli @('run', 'console.log("windows-inline-ok")')) -eq 'windows-inline-ok') 'Inline companion execution failed.'
+    Assert ((Invoke-Cli @('run', 'console.log("windows-inline-ok")')) -eq 'windows-inline-ok') 'Inline script execution failed.'
     $scriptFile = Join-Path $testRoot 'script with spaces.ts'
     Set-Content -LiteralPath $scriptFile -Value 'console.log("windows-file-ok");'
-    Assert ((Invoke-Cli @('run', '--file', $scriptFile)) -eq 'windows-file-ok') 'File companion execution failed.'
+    Assert ((Invoke-Cli @('run', '--file', $scriptFile)) -eq 'windows-file-ok') 'Script file execution failed.'
     $expectedBinaryHash = Get-Sha256 $binary
 
     # SysWOW64 runs x86 PowerShell, so this also checks installation through emulation on ARM64.
@@ -650,10 +647,12 @@ function Get-Content {
     $leftovers = @(Get-ChildItem -LiteralPath $installDir -Force | Where-Object { $_.Name -like 'composio.exe.old*' -or $_.Name -like '.composio-upgrade-*' -or $_.Name -like '.composio-atomic-replace-*' })
     Assert ($leftovers.Count -eq 0) "Leftovers remain after the upgrades: $($leftovers.Name -join ', ')"
 
-    # A missing companion module is downloaded again on demand.
+    # Scripts run with the compatibility file missing. An explicit upgrade restores it.
     $companion = Join-Path $installDir 'services/generation-runtime.mjs'
     Remove-Item -LiteralPath $companion
-    Assert ((Invoke-Cli @('run', 'console.log("windows-repair-ok")')) -eq 'windows-repair-ok') 'Companion repair failed.'
+    Assert ((Invoke-Cli @('run', 'console.log("windows-bundled-run-ok")')) -eq 'windows-bundled-run-ok') 'Script execution with a missing companion failed.'
+    Assert (-not (Test-Path -LiteralPath $companion)) 'Run unexpectedly restored the companion.'
+    Invoke-Cli @('upgrade', $ExpectedVersion) | Out-Host
     Assert (Test-Path -LiteralPath $companion) 'Companion was not restored.'
 
     # The CLI skill is linked into the agent's directory with a junction, which needs no
@@ -683,9 +682,8 @@ echo []
     Assert ($output -notlike '*not available on PATH*') "Setup did not find the claude.cmd shim: $output"
     Assert ($output -like '*--yes*') "Setup did not reach the approval step: $output"
 
-    # Credentials can be kept in Windows Credential Manager. `composio run` executes the
-    # store's roundtrip check in the compiled CLI's own runtime.
-    & $binary run --file (Join-Path $PSScriptRoot '../../../ts/packages/cli-keyring/test/windows-credential.smoke.ts') | Out-Host
+    # Run the store's Windows Credential Manager roundtrip with Bun.
+    & $bun (Join-Path $PSScriptRoot '../../../ts/packages/cli-keyring/test/windows-credential.smoke.ts') | Out-Host
     Assert ($LASTEXITCODE -eq 0) 'The Windows Credential Manager roundtrip failed.'
 
     # Shell setup has nothing to do on Windows and says so.

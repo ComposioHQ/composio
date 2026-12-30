@@ -66,17 +66,17 @@ curl -fsSL https://composio.dev/install | sh -s -- @composio/cli@0.3.1-beta.329
 
 The positional argument takes precedence over `COMPOSIO_INSTALL_VERSION`.
 
-| Variable or argument | Description | Default |
-|---|---|---|
-| `COMPOSIO_INSTALL_DIR` | Complete CLI bundle directory. | `$HOME/.composio` |
-| `COMPOSIO_BIN_DIR` | `composio` entry-point directory. Treat this as trusted input: anyone who can write to this directory can replace commands that future terminals run. | `$HOME/.local/bin` |
-| `COMPOSIO_INSTALL_VERSION` | Stable or beta version, with or without the package prefix. | Latest stable release |
-| `COMPOSIO_QUIET` | Set to `1` or `true` to hide progress output. Warnings and errors still print. | Unset |
-| `COMPOSIO_DEBUG` | Set to `1` or `true` to print installer traces. | Unset |
-| `COMPOSIO_INSTALL_HELP` | Set to `0` to hide normal post-install guidance. Shell-setup failures still warn and print a recovery command to stderr. | `1` |
-| `COMPOSIO_INSTALL_PLUGINS` | Set to `0` to skip plugin setup for detected agent hosts. | `1` |
-| `COMPOSIO_INSTALL_SHELL` | Shell setup mode: `auto` infers your login shell from `$SHELL`, `zsh`, `bash`, or `fish` force a specific shell, and `none` skips shell configuration. | `auto` |
-| `--no-plugins` | Skip plugin setup, even when `COMPOSIO_INSTALL_PLUGINS=1`. | Off |
+| Variable or argument       | Description                                                                                                                                            | Default               |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------- |
+| `COMPOSIO_INSTALL_DIR`     | Complete CLI bundle directory.                                                                                                                         | `$HOME/.composio`     |
+| `COMPOSIO_BIN_DIR`         | `composio` entry-point directory. Treat this as trusted input: anyone who can write to this directory can replace commands that future terminals run.  | `$HOME/.local/bin`    |
+| `COMPOSIO_INSTALL_VERSION` | Stable or beta version, with or without the package prefix.                                                                                            | Latest stable release |
+| `COMPOSIO_QUIET`           | Set to `1` or `true` to hide progress output. Warnings and errors still print.                                                                         | Unset                 |
+| `COMPOSIO_DEBUG`           | Set to `1` or `true` to print installer traces.                                                                                                        | Unset                 |
+| `COMPOSIO_INSTALL_HELP`    | Set to `0` to hide normal post-install guidance. Shell-setup failures still warn and print a recovery command to stderr.                               | `1`                   |
+| `COMPOSIO_INSTALL_PLUGINS` | Set to `0` to skip plugin setup for detected agent hosts.                                                                                              | `1`                   |
+| `COMPOSIO_INSTALL_SHELL`   | Shell setup mode: `auto` infers your login shell from `$SHELL`, `zsh`, `bash`, or `fish` force a specific shell, and `none` skips shell configuration. | `auto`                |
+| `--no-plugins`             | Skip plugin setup, even when `COMPOSIO_INSTALL_PLUGINS=1`.                                                                                             | Off                   |
 
 ## Manual Installation
 
@@ -89,7 +89,7 @@ Download the archive for your platform from [GitHub Releases](https://github.com
 - `composio-windows-x64.zip`
 - `composio-windows-aarch64.zip`
 
-Extract and install the complete bundle. The CLI loads support files beside the executable, so do not copy only the nested `composio` or `composio.exe` file.
+Extract and install the complete bundle. `composio upgrade` expects the files beside the executable, so do not copy only the nested `composio` or `composio.exe` file.
 
 ```bash
 bundle=composio-linux-x64

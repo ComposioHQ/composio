@@ -9,7 +9,6 @@ import { AUTO_UPDATE_WORKER_FLAG } from 'src/services/auto-update';
 import { NodeOs } from 'src/services/node-os';
 import { TerminalUILive } from 'src/services/terminal-ui';
 import { readTelemetryDebugOverride, telemetryDebugModeLayer } from 'src/services/runtime-flags';
-import { RUN_SCRIPT_WORKER_FLAG, runScriptFromArgv } from 'src/services/run-script-worker';
 import { SKILL_REFRESH_WORKER_FLAG } from 'src/services/skill-refresh';
 
 // Read process.argv once and pass it unchanged to the worker or command framework.
@@ -23,9 +22,7 @@ const workerLayers = Layer.mergeAll(
   TerminalUILive
 );
 
-if (argv[2] === RUN_SCRIPT_WORKER_FLAG) {
-  void runScriptFromArgv(argv);
-} else if (argv.length === 3 && argv[2] === SKILL_REFRESH_WORKER_FLAG) {
+if (argv.length === 3 && argv[2] === SKILL_REFRESH_WORKER_FLAG) {
   void import('./effects/install-skill').then(({ refreshInstalledSkills }) =>
     refreshInstalledSkills.pipe(Effect.provide(workerLayers), effect =>
       BunRuntime.runMain(effect, {

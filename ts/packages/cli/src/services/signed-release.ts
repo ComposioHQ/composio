@@ -34,8 +34,8 @@ import {
 } from './release-signature';
 
 /**
- * Fetching and checking the signed release metadata before `composio upgrade` or companion
- * repair writes anything: the stable index that answers "latest", each release's manifest, and
+ * Fetching and checking the signed release metadata before `composio upgrade` writes
+ * anything: the stable index that answers "latest", each release's manifest, and
  * the key list that names rotated keys.
  */
 

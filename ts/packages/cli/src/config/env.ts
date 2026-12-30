@@ -23,8 +23,7 @@ export const optionalString = (name: string): Config.Config<string | undefined> 
 /**
  * A string setting for working on the CLI itself. The executable of a release build always reads
  * it as unset, so it takes effect only when the CLI runs from source or in a build without a
- * release tag. The companion modules are bundled without the tag and must not read one.
- */
+ * release tag. */
 export const developerOverride = (
   name: string,
   isReleaseBuild = IS_RELEASE_BUILD
