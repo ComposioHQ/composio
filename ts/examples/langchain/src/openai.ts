@@ -9,6 +9,7 @@ const composio = new Composio({
 });
 
 const userId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user id from your database
+
 if (!userId) {
   throw new Error('Set COMPOSIO_EXAMPLES_USER_ID');
 }
@@ -16,7 +17,7 @@ if (!userId) {
 const gmailTool = await composio.tools.get(userId, 'GMAIL_FETCH_EMAILS');
 
 const agent = createAgent({
-  model: new ChatOpenAI({ model: 'gpt-5' }),
+  model: new ChatOpenAI({ model: 'gpt-6.2-sol', useResponsesApi: true }),
   tools: gmailTool,
 });
 

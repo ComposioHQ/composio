@@ -45,6 +45,7 @@ const list = Flag.Boolean('list').pipe(
  */
 const linkExamples = ({ commandPath }: { readonly commandPath: ReadonlyArray<string> }) => {
   const command = commandPath.join(' ');
+
   return [
     { command: `${command} github` },
     { command: `${command} gmail --alias work` },

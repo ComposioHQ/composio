@@ -15,6 +15,7 @@ const composio = new Composio({
 });
 
 const externalUserId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user id from your database
+
 if (!externalUserId) {
   throw new Error('Set COMPOSIO_EXAMPLES_USER_ID');
 }

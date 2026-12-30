@@ -10,10 +10,17 @@ import typing as t
 from pathlib import Path
 from unittest.mock import MagicMock
 
+import pydantic
 import pytest
 
 from composio import exceptions
-from composio.core.models.session_webhooks import SessionWebhooks
+from composio.core.models.session_webhooks import (
+    SessionWebhookAfterExecuteEvent,
+    SessionWebhookAfterExecuteResponse,
+    SessionWebhookBeforeExecuteEvent,
+    SessionWebhookBeforeExecuteResponse,
+    SessionWebhooks,
+)
 from composio.core.models.tool_router import ToolRouter
 
 SECRET = "session-webhook-secret"
@@ -28,6 +35,24 @@ WEBHOOK_ID = ENVELOPE["id"]
 METADATA = ENVELOPE["metadata"]
 BEFORE_TOOL_CALL = EVENTS["beforeToolCall"]
 AFTER_PROXY_CALL = EVENTS["afterProxyJson"]
+CONTRACT = json.loads(
+    (
+        Path(__file__).resolve().parents[2]
+        / "docs"
+        / "public"
+        / "openapi-webhooks.json"
+    ).read_text(encoding="utf-8")
+)["webhooks"]
+SDK_TYPES = {
+    "composio.session_hook.before_execute": (
+        SessionWebhookBeforeExecuteEvent,
+        SessionWebhookBeforeExecuteResponse,
+    ),
+    "composio.session_hook.after_execute": (
+        SessionWebhookAfterExecuteEvent,
+        SessionWebhookAfterExecuteResponse,
+    ),
+}
 
 
 def now() -> str:
@@ -223,3 +248,36 @@ def test_rejects_a_field_of_the_wrong_type(webhooks: SessionWebhooks) -> None:
 
     with pytest.raises(exceptions.WebhookPayloadError, match="http_response.status"):
         webhooks.parse(body=body, headers=headers, verify_secret=SECRET)
+
+
+@pytest.mark.parametrize("event_type", list(SDK_TYPES))
+def test_the_event_type_accepts_the_contract_example(event_type: str) -> None:
+    example = CONTRACT[event_type]["post"]["requestBody"]["content"][
+        "application/json"
+    ]["example"]
+    event, _ = SDK_TYPES[event_type]
+
+    pydantic.TypeAdapter(event).validate_python(example, strict=True)
+
+
+@pytest.mark.parametrize("event_type", list(SDK_TYPES))
+def test_the_response_type_accepts_the_contract_example(event_type: str) -> None:
+    example = CONTRACT[event_type]["post"]["responses"]["200"]["content"][
+        "application/json"
+    ]["example"]
+    _, response = SDK_TYPES[event_type]
+
+    pydantic.TypeAdapter(response).validate_python(example, strict=True)
+
+
+def test_accepts_a_file_size_that_is_not_a_whole_number(
+    webhooks: SessionWebhooks,
+) -> None:
+    # The webhook contract types the size as a number, not an integer.
+    payload = copy.deepcopy(EVENTS["afterProxyFile"])
+    payload["data"]["http_response"]["binary_data"]["size"] = 1024.5
+    body, headers = signed(payload)
+
+    hook = webhooks.parse(body=body, headers=headers, verify_secret=SECRET)
+
+    assert hook == payload

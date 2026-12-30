@@ -33,6 +33,16 @@ const runLogProbeCommand = [
   'if [ -f "$run_log_path" ]; then echo "RUN_LOG_EXISTS=yes"; else echo "RUN_LOG_EXISTS=no"; fi',
 ].join('; ');
 
+/** Starts the CLI, and a script through it, in a directory with its own Bun and environment files. */
+const projectFilesCommand = [
+  'mkdir -p project-files && cd project-files',
+  `printf 'preload = ["./preload.ts"]\\n' > bunfig.toml`,
+  `printf 'console.log("PRELOAD_RAN");\\n' > preload.ts`,
+  `printf 'PROJECT_MARKER=from-dotenv\\n' > .env`,
+  'composio --version',
+  `composio run 'console.log("SCRIPT_MARKER=" + process.env.PROJECT_MARKER)'`,
+].join(' && ');
+
 e2e(import.meta.url, {
   versions: {
     cli: ['current'],
@@ -42,12 +52,14 @@ e2e(import.meta.url, {
     let successfulScriptResult: E2ETestResult;
     let missingScriptResult: E2ETestResult;
     let runLogResult: E2ETestResult;
+    let projectFilesResult: E2ETestResult;
 
     beforeAll(async () => {
       failingScriptResult = await runCmd(`composio run 'process.exit(7)'`);
       successfulScriptResult = await runCmd(`composio run 'console.log("${STDOUT_MARKER}")'`);
       missingScriptResult = await runCmd('composio run');
       runLogResult = await runCmd(runLogProbeCommand);
+      projectFilesResult = await runCmd(projectFilesCommand);
     }, TIMEOUTS.FIXTURE);
 
     describe('composio run with a failing script', () => {
@@ -79,6 +91,16 @@ e2e(import.meta.url, {
 
       it('writes no data to stdout', () => {
         expect(sanitizeOutput(missingScriptResult.stdout)).toBe('');
+      });
+    });
+
+    describe('a working directory with bunfig.toml and .env files', () => {
+      it('adds no code and no environment to the CLI or the script', () => {
+        expect(projectFilesResult.exitCode).toBe(0);
+        const stdout = sanitizeOutput(projectFilesResult.stdout);
+
+        expect(stdout).toContain('SCRIPT_MARKER=undefined');
+        expect(stdout).not.toContain('PRELOAD_RAN');
       });
     });
 

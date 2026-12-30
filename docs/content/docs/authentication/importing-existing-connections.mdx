@@ -4,6 +4,7 @@ description: Pass existing API keys, bearer tokens, or other credentials into Co
 keywords: [import connections, existing tokens, pass through credentials, bring your own tokens, no re-auth, pre-authenticated, patch credentials, update token, rotate credentials, oauth bearer token]
 ---
 
+
 If your users have already authenticated with a service and you have their credentials (API keys, bearer tokens, etc.), you can pass those directly into Composio. No re-authentication required.
 
 This is useful when:
@@ -27,6 +28,33 @@ For services that use API key authentication (e.g., SendGrid, Tavily, PostHog):
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio.types import auth_scheme
+
+
+async def main():
+    async with AsyncComposio(api_key="your-api-key") as composio:
+        connection = await composio.connected_accounts.initiate(
+            user_id="user_123",
+            auth_config_id="ac_your_auth_config",
+            # The helper fills status="ACTIVE"; its generated input type still requires it.
+            config=auth_scheme.api_key({  # type: ignore[arg-type]
+                "api_key": "sg-existing-sendgrid-key",
+            }),
+        )
+
+        # API key connections are immediately active
+        print(f"Connected: {connection.id}")
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio.types import auth_scheme
@@ -45,6 +73,8 @@ connection = composio.connected_accounts.initiate(
 # API key connections are immediately active
 print(f"Connected: {connection.id}")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -94,6 +124,33 @@ After [creating an auth config](/docs/authentication/programmatic-auth-configs) 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio.types import auth_scheme
+
+
+async def main():
+    async with AsyncComposio(api_key="your-api-key") as composio:
+        connection = await composio.connected_accounts.initiate(
+            user_id="user_123",
+            auth_config_id="ac_your_auth_config",
+            # The helper fills status="ACTIVE"; its generated input type still requires it.
+            config=auth_scheme.bearer_token({  # type: ignore[arg-type]
+                "token": "existing-bearer-token",
+            }),
+        )
+
+        # Bearer token connections are immediately active
+        print(f"Connected: {connection.id}")
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio.types import auth_scheme
@@ -112,6 +169,8 @@ connection = composio.connected_accounts.initiate(
 # Bearer token connections are immediately active
 print(f"Connected: {connection.id}")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -155,6 +214,34 @@ curl -X POST https://backend.composio.dev/api/v3.1/connected_accounts \
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+from composio.types import auth_scheme
+
+
+async def main():
+    async with AsyncComposio(api_key="your-api-key") as composio:
+        connection = await composio.connected_accounts.initiate(
+            user_id="user_123",
+            auth_config_id="ac_your_auth_config",
+            # The helper fills status="ACTIVE"; its generated input type still requires it.
+            config=auth_scheme.basic({  # type: ignore[arg-type]
+                "username": "user@example.com",
+                "password": "existing-password",
+            }),
+        )
+
+        # Basic auth connections are immediately active
+        print(f"Connected: {connection.id}")
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 from composio.types import auth_scheme
@@ -174,6 +261,8 @@ connection = composio.connected_accounts.initiate(
 # Basic auth connections are immediately active
 print(f"Connected: {connection.id}")
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -222,6 +311,22 @@ When credentials expire or rotate, update them in place without recreating the c
 <Tab value="Bearer token">
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+from composio.client.types import connected_account_patch_params
+
+connection: connected_account_patch_params.Connection = {
+    "state": {
+        "auth_scheme": "BEARER_TOKEN",
+        "val": {"token": "new-access-token"},
+    },
+}
+await composio.connected_accounts.update("ca_your_connection_id", connection=connection)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio.client.types import connected_account_patch_params
 
@@ -233,6 +338,8 @@ connection: connected_account_patch_params.Connection = {
 }
 composio.connected_accounts.update("ca_your_connection_id", connection=connection)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -263,6 +370,22 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/connected_accounts/ca_your_c
 <Tab value="API key">
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+from composio.client.types import connected_account_patch_params
+
+connection: connected_account_patch_params.Connection = {
+    "state": {
+        "auth_scheme": "API_KEY",
+        "val": {"generic_api_key": "new-api-key"},
+    },
+}
+await composio.connected_accounts.update("ca_your_connection_id", connection=connection)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio.client.types import connected_account_patch_params
 
@@ -274,6 +397,8 @@ connection: connected_account_patch_params.Connection = {
 }
 composio.connected_accounts.update("ca_your_connection_id", connection=connection)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -304,6 +429,22 @@ curl -X PATCH https://backend.composio.dev/api/v3.1/connected_accounts/ca_your_c
 <Tab value="Basic auth">
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+from composio.client.types import connected_account_patch_params
+
+connection: connected_account_patch_params.Connection = {
+    "state": {
+        "auth_scheme": "BASIC",
+        "val": {"username": "user@example.com", "password": "new-password"},
+    },
+}
+await composio.connected_accounts.update("ca_your_connection_id", connection=connection)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio.client.types import connected_account_patch_params
 
@@ -315,6 +456,8 @@ connection: connected_account_patch_params.Connection = {
 }
 composio.connected_accounts.update("ca_your_connection_id", connection=connection)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -350,6 +493,18 @@ Pass the auth config or connection ID when creating a session:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+session = await composio.create(
+    user_id="user_123",
+    auth_configs={"gmail": "ac_your_auth_config"},
+    toolkits=["gmail"],
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
@@ -357,6 +512,8 @@ session = composio.create(
     toolkits=["gmail"],
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

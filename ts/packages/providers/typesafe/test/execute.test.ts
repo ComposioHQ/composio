@@ -88,6 +88,7 @@ describe('execute', () => {
     const error = await provider
       .execute('user_1', partial, { arguments: { body: undefined } })
       .catch(caught => caught);
+
     expect(error).toBeInstanceOf(TypesafeIncompleteDecisionError);
     expect(error.missing).toEqual([['body']]);
     expect(executeTool).not.toHaveBeenCalled();
@@ -95,6 +96,7 @@ describe('execute', () => {
 
   it('forwards execution options and modifiers on the user-ID overload', async () => {
     const modifiers = { beforeExecute: vi.fn(), afterExecute: vi.fn() };
+
     await provider.execute('user_1', call, undefined, { connectedAccountId: 'ca_1' }, modifiers);
     expect(executeTool).toHaveBeenCalledWith(
       'ISSUES_CREATE',
@@ -107,6 +109,7 @@ describe('execute', () => {
     'requires an explicitly supplied value for the argument %s',
     async name => {
       const decision: TypesafePartialDecision = { ...partial, missing: [[name]] };
+
       await expect(provider.execute('user_1', decision)).rejects.toMatchObject({
         name: 'TypesafeIncompleteDecisionError',
         missing: [[name]],
@@ -134,6 +137,7 @@ describe('execute', () => {
     const result = await provider.execute(session as ToolCallSession, partial, {
       arguments: { body: 'text' },
     });
+
     expect(session.execute).toHaveBeenCalledWith('ISSUES_CREATE', {
       priority: 'low',
       body: 'text',
@@ -153,6 +157,7 @@ describe('execute', () => {
         TypesafeConfirmationRequiredError
       );
     }
+
     expect(executeTool).not.toHaveBeenCalled();
     await provider.execute('user_1', destructive, { confirm: true });
     expect(executeTool).toHaveBeenCalledTimes(1);
@@ -170,6 +175,7 @@ describe('execute', () => {
         provider.execute('user_1', malformed as TypesafeDecision)
       ).rejects.toBeInstanceOf(TypesafeMalformedDecisionError);
     }
+
     expect(executeTool).not.toHaveBeenCalled();
   });
 });

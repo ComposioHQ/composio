@@ -32,6 +32,7 @@ describe('terminal approvals', () => {
         async () => choice,
         () => {}
       );
+
       expect(response).toEqual(
         choice === 'decline' || choice === 'cancel'
           ? { action: choice }
@@ -42,6 +43,7 @@ describe('terminal approvals', () => {
 
   test('rejects an invalid choice and asks again', async () => {
     const answers = ['yes', 'approve'];
+
     let reads = 0;
     expect(
       await askForApproval(
@@ -62,6 +64,7 @@ describe('terminal approvals', () => {
         properties: { decision: { type: 'string', enum: ['approve', 'deny'] } },
       },
     };
+
     let reads = 0;
     expect(
       await askForApproval(
@@ -79,15 +82,18 @@ test('waits for consent before resuming the call', async () => {
   const consent = new Promise<ToolRouterInputResponse>(resolve => {
     release = resolve;
   });
+
   let calls = 0;
   const pending = runWithApprovals(
     async options => {
       calls++;
+
       if (!options.inputResponses)
         throw new ComposioToolInputRequiredError('Read', {
           inputRequests: { random_id: question },
           requestState: 'opaque-token',
         });
+
       expect(options).toEqual({
         inputResponses: { random_id: { action: 'cancel' } },
         requestState: 'opaque-token',
@@ -96,6 +102,7 @@ test('waits for consent before resuming the call', async () => {
     },
     () => consent
   );
+
   await Promise.resolve();
   await Promise.resolve();
   expect(calls).toBe(1);
@@ -110,16 +117,19 @@ test('answers all batch questions and replaces continuation state on another rou
     { action: 'decline' },
     { action: 'cancel' },
   ];
+
   let calls = 0;
   let answerIndex = 0;
   const result = await runWithApprovals(
     async options => {
       calls++;
+
       if (calls === 1)
         throw new ComposioToolInputRequiredError('Batch', {
           inputRequests: { first: question, second: question },
           requestState: 'first-state',
         });
+
       if (calls === 2) {
         expect(options).toEqual({
           inputResponses: { first: responses[0], second: responses[1] },
@@ -130,6 +140,7 @@ test('answers all batch questions and replaces continuation state on another rou
           requestState: 'next-state',
         });
       }
+
       expect(options).toEqual({
         inputResponses: { next: responses[2] },
         requestState: 'next-state',
@@ -138,6 +149,7 @@ test('answers all batch questions and replaces continuation state on another rou
     },
     async () => responses[answerIndex++]
   );
+
   expect(result).toBe('done');
 });
 
@@ -192,6 +204,7 @@ test('live verification distinguishes an approval denial from an unrelated tool 
       { error: 'User denied tool approval', response: null },
     ],
   };
+
   expect(() => assertBatch(batch, 1, 1)).not.toThrow();
   batch.results[1].error = 'Upstream unavailable';
   expect(() => assertBatch(batch, 1, 1)).toThrow();

@@ -29,15 +29,18 @@ const bodyToString = (body: unknown): string => {
   if (typeof body === 'string') {
     return body;
   }
+
   if (body === null || body === undefined) {
     return '';
   }
+
   // Already-parsed object (e.g. Next.js Pages Router with the JSON body parser).
   // Note: re-stringifying cannot reproduce the exact bytes Composio signed, so
   // signature verification on a pre-parsed body is best-effort only.
   if (typeof body === 'object') {
     return JSON.stringify(body);
   }
+
   return describeThrown(body);
 };
 
@@ -46,6 +49,7 @@ const webhookBodyLimitError = (maxBytes: number): ComposioWebhookPayloadError =>
 
 export const assertWebhookBodySize = (body: string | Uint8Array, maxBytes: number): void => {
   assertValidBodyLimit(maxBytes);
+
   if (
     body.length > maxBytes ||
     (typeof body === 'string' && new TextEncoder().encode(body).byteLength > maxBytes)
@@ -66,10 +70,14 @@ export const readWebhookRequest = async (
     if (request.bodyUsed) {
       throw new TypeError('Webhook request body has already been read');
     }
+
     const bytes = await readBodyWithLimit(request, maxBytes, () => webhookBodyLimitError(maxBytes));
+
     return { body: new TextDecoder().decode(bytes), headers: request.headers };
   }
+
   const body = request.body instanceof Uint8Array ? request.body : bodyToString(request.body);
+
   assertWebhookBodySize(body, maxBytes);
   return {
     body: typeof body === 'string' ? body : new TextDecoder().decode(body),
@@ -93,16 +101,21 @@ export const getHeader = (headers: unknown, name: string): string | undefined =>
 
   // Plain record: match the header name case-insensitively.
   const target = name.toLowerCase();
+
   for (const [key, value] of Object.entries(headers as Record<string, unknown>)) {
     if (key.toLowerCase() !== target) {
       continue;
     }
+
     if (Array.isArray(value)) {
       const first = value.find((item): item is string => typeof item === 'string');
+
       return first;
     }
+
     return typeof value === 'string' ? value : undefined;
   }
+
   return undefined;
 };
 
@@ -153,6 +166,7 @@ export async function verifyWebhookSignature(
 
   for (const sig of signatures) {
     const [version, value] = sig.split(',');
+
     if (version === 'v1' && value) {
       v1Signatures.push(value);
     }
@@ -167,15 +181,19 @@ export async function verifyWebhookSignature(
 
   const encoder = new TextEncoder();
   const prefix = `${webhookId}.${webhookTimestamp}.`;
+
   let toSign: Uint8Array<ArrayBuffer>;
+
   if (typeof payload === 'string') {
     toSign = encoder.encode(prefix + payload);
   } else {
     const prefixBytes = encoder.encode(prefix);
+
     toSign = new Uint8Array(prefixBytes.length + payload.length);
     toSign.set(prefixBytes);
     toSign.set(payload, prefixBytes.length);
   }
+
   const expectedSignature = await hmacSha256Base64(secret, toSign);
 
   if (!v1Signatures.some(candidate => timingSafeEqual(candidate, expectedSignature))) {

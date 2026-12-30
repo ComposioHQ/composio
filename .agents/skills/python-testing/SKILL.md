@@ -1,6 +1,6 @@
 ---
 name: python-testing
-description: Select and run Python SDK verification with nox, Makefile targets, Ruff, mypy, pytest markers, sanity tests, type inference checks, and build checks. Use when adding Python tests, diagnosing Python CI, or validating Python SDK/provider changes. Do not use for TypeScript-only checks.
+description: Select and run Python SDK verification with nox, Makefile targets, Ruff, ty, pytest markers, sanity tests, type inference checks, and build checks. Use when adding Python tests, diagnosing Python CI, or validating Python SDK/provider changes. Do not use for TypeScript-only checks.
 ---
 
 # Python Testing

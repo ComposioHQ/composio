@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Result } from 'effect';
 import { JsonParsingError, parseJsonRecord } from 'src/utils/parse-json';
 
@@ -37,6 +37,7 @@ describe('parseJsonRecord', () => {
 
   it('does not execute code embedded in the input', () => {
     const globals = globalThis as { __pwned?: boolean };
+
     delete globals.__pwned;
 
     expect(parseError('(globalThis.__pwned = true, {})')).toBeInstanceOf(JsonParsingError);

@@ -1,8 +1,8 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import * as FileSystem from 'effect/FileSystem';
 import { Effect, Option } from 'effect';
 import path from 'node:path';
-import { afterEach, vi } from 'vitest';
 import * as constants from 'src/constants';
 import { setupCacheDir } from 'src/effects/setup-cache-dir';
 import type { AgentIdentity } from 'src/services/agents';
@@ -31,7 +31,7 @@ const pendingIdentity: AgentIdentity = {
 
 /** Answers every agents API request with `body`. */
 const stubAgentsApi = (body: AgentIdentity) =>
-  vi.spyOn(globalThis, 'fetch').mockImplementation(
+  spyOnFetch().mockImplementation(
     async () =>
       new Response(JSON.stringify(body), {
         status: 200,
@@ -40,10 +40,6 @@ const stubAgentsApi = (body: AgentIdentity) =>
   );
 
 describe('CLI: composio signup', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   layer(TestLive())('[Given] no login', it => {
     it.effect('[Then] signs up an agent, waits for it, and logs the CLI in', () =>
       Effect.gen(function* () {
@@ -51,16 +47,19 @@ describe('CLI: composio signup', () => {
 
         yield* cli(['signup']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringMatching(/\/api\/signup$/),
           expect.objectContaining({ method: 'POST' })
         );
         const stderr = yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true });
+
         expect(stderr).toContain('-- composio signup --');
         expect(stderr).toContain(
           'composio signup signs you up as a Composio agent. This flow is fully non-interactive and does not open a browser.'
         );
         const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
+
         expect(JSON.parse(stdout.at(-1) ?? '')).toMatchObject({
           status: 'READY',
           org_id: 'org_agent',
@@ -68,6 +67,7 @@ describe('CLI: composio signup', () => {
         });
 
         const ctx = yield* ComposioUserContext;
+
         expect(Option.getOrUndefined(ctx.data.apiKey)).toBe('uak_agent');
         const fs = yield* FileSystem.FileSystem;
         const cacheDir = yield* setupCacheDir;
@@ -75,6 +75,7 @@ describe('CLI: composio signup', () => {
           path.join(cacheDir, constants.USER_CONFIG_FILE_NAME),
           'utf8'
         );
+
         expect(JSON.parse(userConfig)).toMatchObject({ api_key: 'uak_agent', org_id: 'org_agent' });
       })
     );
@@ -87,16 +88,19 @@ describe('CLI: composio signup', () => {
 
         yield* cli(['signup', '--no-wait', '-f']);
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           expect.stringMatching(/\/api\/signup\?wait=0$/),
           expect.objectContaining({ method: 'POST' })
         );
         const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
+
         expect(JSON.parse(stdout.at(-1) ?? '')).toMatchObject({
           status: 'PENDING',
           logged_in: false,
         });
         const ctx = yield* ComposioUserContext;
+
         expect(Option.isNone(ctx.data.apiKey)).toBe(true);
       })
     );
@@ -110,11 +114,13 @@ describe('CLI: composio signup', () => {
         yield* cli(['signup', '--no-login']);
 
         const stdout = yield* MockConsole.getLines({ stream: 'stdout' });
+
         expect(JSON.parse(stdout.at(-1) ?? '')).toMatchObject({
           status: 'READY',
           logged_in: false,
         });
         const ctx = yield* ComposioUserContext;
+
         expect(Option.isNone(ctx.data.apiKey)).toBe(true);
       })
     );
@@ -123,11 +129,10 @@ describe('CLI: composio signup', () => {
   layer(TestLive({ fixture: 'user-config-example' }))('[Given] a human login', it => {
     it.effect('[Then] warns, exits 1, and signs nothing up', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
-
+        const fetchSpy = spyOnFetch();
         const exit = yield* Effect.exit(cli(['signup']));
-
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
         expect(output).toContain('currently signed in to Composio as a regular user');
         expect(exitCodeOf(exit)).toBe(1);
         expect(fetchSpy).not.toHaveBeenCalled();

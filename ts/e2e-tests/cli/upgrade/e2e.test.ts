@@ -167,6 +167,7 @@ printf 'upgrade_status=%s\\nbefore=%s\\nafter=%s\\nmanifest_installed=%s\\nrelea
 
 const outputField = (result: E2ETestResult, name: string): string => {
   const match = result.stdout.match(new RegExp(`^${name}=(.*)$`, 'm'));
+
   expect(match).not.toBeNull();
   return match?.[1] ?? '';
 };

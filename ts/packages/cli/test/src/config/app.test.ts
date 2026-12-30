@@ -1,5 +1,5 @@
-import { describe, it } from '@effect/vitest';
-import { deepStrictEqual } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { deepStrictEqual } from '@voila.dev/effect-bun-test/utils';
 import { Config, ConfigProvider, Effect, Option } from 'effect';
 import { APP_CONFIG } from 'src/config';
 import * as constants from 'src/constants';
@@ -30,11 +30,19 @@ describe('APP_CONFIG', () => {
         ORG_ID: undefined,
         PROJECT_ID: undefined,
         AGENTS_BASE_URL: undefined,
+        SKILL_MANIFEST_URL: undefined,
+        SKILL_VARIANT: undefined,
         WEBHOOK_SECRET: undefined,
         CLI_INVOCATION_ORIGIN: undefined,
         CLI_PARENT_RUN_ID: undefined,
         RUN_OUTPUT_DIR: undefined,
         RUN_STAGED_FILES_FILE: undefined,
+        AUTO_UPDATE_ENV: {
+          noAutoUpdate: undefined,
+          ci: false,
+          kubernetes: false,
+          containerVariable: false,
+        },
         DISABLE_CONNECTED_ACCOUNT_CACHE: true,
         TOOLKIT_VERSIONS: Option.none(),
       });
@@ -47,6 +55,7 @@ describe('APP_CONFIG', () => {
         Config.all({ apiKey: APP_CONFIG.USER_API_KEY, logLevel: APP_CONFIG.LOG_LEVEL }),
         { USER_API_KEY: 'api_key', LOG_LEVEL: 'Debug' }
       );
+
       deepStrictEqual(actual, { apiKey: undefined, logLevel: undefined });
     })
   );
@@ -64,14 +73,18 @@ describe('APP_CONFIG', () => {
         COMPOSIO_ORG_ID: 'org_1',
         COMPOSIO_PROJECT_ID: 'proj_1',
         COMPOSIO_AGENTS_BASE_URL: 'https://agents.localhost',
+        COMPOSIO_SKILL_MANIFEST_URL: ' https://skills.localhost/manifest.json ',
+        COMPOSIO_SKILL_VARIANT: ' web-first ',
         COMPOSIO_WEBHOOK_SECRET: 'secret',
         COMPOSIO_CLI_INVOCATION_ORIGIN: 'run',
         COMPOSIO_CLI_PARENT_RUN_ID: 'run_parent',
         COMPOSIO_RUN_OUTPUT_DIR: '\t/tmp/composio-output\n',
         COMPOSIO_RUN_STAGED_FILES_FILE: '/tmp/composio-output/metadata.json',
+        COMPOSIO_NO_AUTO_UPDATE: '1',
         COMPOSIO_DISABLE_CONNECTED_ACCOUNT_CACHE: 'OFF',
         COMPOSIO_TOOLKIT_VERSION_GMAIL: '20250901_00',
       });
+
       deepStrictEqual(actual, {
         USER_API_KEY: 'api_key',
         ENVIRONMENT: undefined,
@@ -90,11 +103,19 @@ describe('APP_CONFIG', () => {
         ORG_ID: 'org_1',
         PROJECT_ID: 'proj_1',
         AGENTS_BASE_URL: 'https://agents.localhost',
+        SKILL_MANIFEST_URL: 'https://skills.localhost/manifest.json',
+        SKILL_VARIANT: 'web-first',
         WEBHOOK_SECRET: 'secret',
         CLI_INVOCATION_ORIGIN: 'run',
         CLI_PARENT_RUN_ID: 'run_parent',
         RUN_OUTPUT_DIR: '/tmp/composio-output',
         RUN_STAGED_FILES_FILE: '/tmp/composio-output/metadata.json',
+        AUTO_UPDATE_ENV: {
+          noAutoUpdate: true,
+          ci: false,
+          kubernetes: false,
+          containerVariable: false,
+        },
         DISABLE_CONNECTED_ACCOUNT_CACHE: false,
         TOOLKIT_VERSIONS: Option.some({ GMAIL: '20250901_00' }),
       });

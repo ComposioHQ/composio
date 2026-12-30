@@ -22,7 +22,7 @@
     "@composio/core": "workspace:*",
     "@composio/vercel": "workspace:^",
     "dotenv": "catalog:",
-    "zod-to-json-schema": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

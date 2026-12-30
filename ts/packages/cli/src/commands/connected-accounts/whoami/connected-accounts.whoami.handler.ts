@@ -30,7 +30,6 @@ const showConnectedAccountProfile = (id: string) =>
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
     const project = yield* resolveDeveloperResourceProject;
-
     const account = yield* ui
       .withSpinner(fetchingConnectedAccountMessage(id), repo.getConnectedAccount(project, id))
       .pipe(
@@ -46,6 +45,7 @@ const showConnectedAccountProfile = (id: string) =>
     if (account.status !== 'ACTIVE') {
       yield* ui.log.warn(inactiveStatusMessage(account.status));
     }
+
     yield* ui.note(formatConnectedAccountWhoami(account), connectedAccountWhoamiTitle(account));
     yield* ui.output(formatConnectedAccountWhoamiJson(account));
   });
@@ -61,5 +61,6 @@ export const runConnectedAccountsWhoami = ({ id }: ConnectedAccountsWhoamiParams
     if (Option.isNone(id)) {
       return yield* invalidInput(`${MISSING_ID_MESSAGE}\n${missingIdHint('whoami')}`, '<id>');
     }
+
     yield* showConnectedAccountProfile(id.value);
   });

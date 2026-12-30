@@ -7,7 +7,8 @@ import {
   ToolListParams,
 } from './tool.types';
 import { CustomConnectionData } from './connectedAccountAuthStates.types';
-import type { ToolRouterSessionExecuteResponse } from './toolRouter.types';
+import type { ToolRouterInputResponse, ToolRouterSessionExecuteResponse } from './toolRouter.types';
+import type { ToolRouterInputRequest } from '../errors/ToolRouterErrors';
 
 /**
  * Base provider implementation, which needs to be implemented by the extended class.
@@ -45,8 +46,32 @@ export type ToolCallExecutionTarget = string | ToolCallSession;
  */
 export type ExecuteToolFn = (
   toolSlug: string,
-  input: Record<string, unknown>
+  input: Record<string, unknown>,
+  options?: ExecuteToolCallOptions
 ) => Promise<ToolExecuteResponse>;
+
+/**
+ * Options a provider can pass when it executes a model's tool call.
+ * @experimental
+ */
+export interface ExecuteToolCallOptions {
+  /**
+   * Called when a session asks for the user's input (an approval, for example)
+   * before the call can run. Return answers keyed by request ID to send them
+   * with the same call, or `undefined` to let the
+   * `ComposioToolInputRequiredError` reach the caller. The session's
+   * continuation state stays inside the SDK. Answers are sent once: if the
+   * session asks again after answering, that request is thrown.
+   *
+   * Only session tools can ask for input; tools executed directly ignore it.
+   */
+  onInputRequired?: (
+    requests: Record<string, ToolRouterInputRequest>
+  ) =>
+    | Record<string, ToolRouterInputResponse>
+    | undefined
+    | Promise<Record<string, ToolRouterInputResponse> | undefined>;
+}
 
 export type GlobalExecuteToolFn = (
   slug: string,

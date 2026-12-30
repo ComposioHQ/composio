@@ -35,7 +35,9 @@ export const printFailure = (ui: TerminalUI, message: string, hint?: string) =>
   Effect.gen(function* () {
     const { canDecorate } = yield* ui.capabilities;
     const [error, step] = canDecorate ? [ui.log.error, ui.log.step] : [ui.error, ui.error];
+
     yield* error(message);
+
     if (hint !== undefined) {
       yield* step(hint);
     }

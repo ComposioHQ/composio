@@ -30,6 +30,7 @@ const agent = new Agent({
 console.log(`🔄 Running agent...`);
 const result = await run(agent, 'Tell me about the user `pg` in hackernews');
 console.log(`✅ Received response from agent`);
+
 if (result.finalOutput) {
   console.log(JSON.stringify(result.finalOutput, null, 2));
 }

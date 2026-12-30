@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import * as ByteSize from 'effect/ByteSize';
@@ -39,6 +39,7 @@ describe('deriveAgentSessionId', () => {
 
   it('[Given] the same session ID in upper case [Then] the ID differs', () => {
     const hostSessionId = 'abcdef00-0000-4000-8000-000000000001';
+
     expect(
       deriveAgentSessionId({ host: 'claude', hostSessionId: hostSessionId.toUpperCase() })
     ).not.toBe(deriveAgentSessionId({ host: 'claude', hostSessionId }));
@@ -194,6 +195,7 @@ const observeResolution = (
   { home = EMPTY_HOME, ...fileSystem }: Surroundings = {}
 ) => {
   const touched: Array<string> = [];
+
   return resolveAgentSession.pipe(
     Effect.map(session => ({ session: Option.getOrUndefined(session), touched })),
     Effect.provide(
@@ -248,6 +250,7 @@ describe('resolveAgentSession', () => {
   it.effect.each(SELECTION_CASES)('[Given] $name', ({ variables, expected }) =>
     Effect.gen(function* () {
       const actual = yield* resolveWith({ ...TELEMETRY_ON, ...variables });
+
       expect(actual).toStrictEqual(
         expected && { host: expected.host, id: deriveAgentSessionId(expected) }
       );
@@ -260,6 +263,7 @@ describe('resolveAgentSession', () => {
         ...TELEMETRY_ON,
         CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION,
       });
+
       expect(actual).toStrictEqual({ host: 'claude', id: CLAUDE_AGENT_SESSION_ID });
     })
   );
@@ -267,6 +271,7 @@ describe('resolveAgentSession', () => {
   it.effect('[Given] CODEX_THREAD_ID alone [Then] it resolves codex and the derived ID', () =>
     Effect.gen(function* () {
       const actual = yield* resolveWith({ ...TELEMETRY_ON, CODEX_THREAD_ID: CODEX_SESSION });
+
       expect(actual).toStrictEqual({ host: 'codex', id: CODEX_AGENT_SESSION_ID });
     })
   );
@@ -279,6 +284,7 @@ describe('resolveAgentSession', () => {
         COMPOSIO_AGENT_SESSION_ID: CLAUDE_SESSION,
         CODEX_SESSION_ID: CODEX_SESSION,
       });
+
       expect(actual).toStrictEqual({ host: 'claude', id: CLAUDE_AGENT_SESSION_ID });
     })
   );
@@ -290,6 +296,7 @@ describe('resolveAgentSession', () => {
         CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION,
         CODEX_SESSION_ID: CODEX_SESSION,
       });
+
       expect(actual).toBeUndefined();
     })
   );
@@ -305,6 +312,7 @@ describe('resolveAgentSession', () => {
     ({ name, value, variables }) =>
       Effect.gen(function* () {
         const actual = yield* resolveWith({ ...TELEMETRY_ON, ...variables, [name]: value });
+
         expect(actual).toBeUndefined();
       })
   );
@@ -312,6 +320,7 @@ describe('resolveAgentSession', () => {
   it.effect('[Given] telemetry enabled and no PostHog key [Then] it still resolves', () =>
     Effect.gen(function* () {
       const env = { ...TELEMETRY_ON, CLAUDE_CODE_SESSION_ID: CLAUDE_SESSION };
+
       expect(yield* TELEMETRY_CONFIG.POSTHOG_PROJECT_API_KEY.parse(isolatedEnvironment(env))).toBe(
         ''
       );
@@ -337,6 +346,7 @@ const writeBytes = (file: string, bytes: Uint8Array) =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
+
       yield* fs.makeDirectory(path.dirname(file), { recursive: true });
       yield* fs.writeFile(file, bytes);
     })
@@ -352,10 +362,9 @@ describe('resolveAgentSession compaction count', () => {
   it.effect('[Given] no compaction file [Then] the session has no count', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
-
       const { session, touched } = yield* observeResolution(IN_CLAUDE_CODE, { home });
 
-      expect(session).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(session).toStrictEqual(WITHOUT_COUNT);
       // The one path the resolver looks at, under the home directory it was given.
       expect(touched).toStrictEqual([compactionFile(home, 'claude', CLAUDE_SESSION)]);
     })
@@ -376,11 +385,12 @@ describe('resolveAgentSession compaction count', () => {
   ])('[Given] $name [Then] the count is $expected', ({ contents, expected }) =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
+
       yield* writeFile(compactionFile(home, 'claude', CLAUDE_SESSION), contents);
 
       const actual = yield* resolveWith(IN_CLAUDE_CODE, { home });
 
-      expect(actual).toStrictEqual({ ...WITHOUT_COUNT, compactionCount: expected });
+      expect<unknown>(actual).toStrictEqual({ ...WITHOUT_COUNT, compactionCount: expected });
     })
   );
 
@@ -388,11 +398,12 @@ describe('resolveAgentSession compaction count', () => {
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
       const file = compactionFile(home, 'claude', CLAUDE_SESSION);
+
       yield* writeFile(file, `${'x\n'.repeat(32 * 1024)}x`);
 
       const { session, touched } = yield* observeResolution(IN_CLAUDE_CODE, { home });
 
-      expect(session).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(session).toStrictEqual(WITHOUT_COUNT);
       // Its size was looked up; its contents were not read.
       expect(touched).toStrictEqual([file]);
     })
@@ -404,6 +415,7 @@ describe('resolveAgentSession compaction count', () => {
       Effect.gen(function* () {
         const home = tempy.temporaryDirectory();
         const file = compactionFile(home, 'claude', CLAUDE_SESSION);
+
         yield* writeFile(file, `${'x\n'.repeat(32 * 1024)}x`);
 
         const actual = yield* resolveWith(IN_CLAUDE_CODE, {
@@ -411,7 +423,7 @@ describe('resolveAgentSession compaction count', () => {
           reportedSize: ByteSize.bytes(1),
         });
 
-        expect(actual).toStrictEqual(WITHOUT_COUNT);
+        expect<unknown>(actual).toStrictEqual(WITHOUT_COUNT);
       })
   );
 
@@ -424,11 +436,14 @@ describe('resolveAgentSession compaction count', () => {
           const home = yield* fs.makeTempDirectoryScoped();
           const file = compactionFile(home, 'claude', CLAUDE_SESSION);
           const target = path.join(home, 'two-lines.txt');
+
           yield* fs.writeFileString(target, 'auto\nmanual\n');
           yield* fs.makeDirectory(path.dirname(file), { recursive: true });
           yield* fs.symlink(target, file);
 
-          expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+          expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(
+            WITHOUT_COUNT
+          );
         })
       )
     )
@@ -437,9 +452,10 @@ describe('resolveAgentSession compaction count', () => {
   it.effect('[Given] a directory at the file path [Then] the session has no count', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
+
       yield* writeFile(`${compactionFile(home, 'claude', CLAUDE_SESSION)}/entry`, 'auto\n');
 
-      expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
     })
   );
 
@@ -447,11 +463,12 @@ describe('resolveAgentSession compaction count', () => {
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
       const file = compactionFile(home, 'claude', CLAUDE_SESSION);
+
       yield* writeFile(file, 'auto\nmanual\n');
 
       const actual = yield* resolveWith(IN_CLAUDE_CODE, { home, unreadable: file });
 
-      expect(actual).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(actual).toStrictEqual(WITHOUT_COUNT);
     })
   );
 
@@ -461,6 +478,7 @@ describe('resolveAgentSession compaction count', () => {
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
       const file = compactionFile(home, 'claude', CLAUDE_SESSION);
+
       yield* writeFile(file, 'auto\nmanual\n');
 
       const { session, touched } = yield* observeResolution(IN_CLAUDE_CODE, {
@@ -468,7 +486,7 @@ describe('resolveAgentSession compaction count', () => {
         reportedType: 'FIFO',
       });
 
-      expect(session).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(session).toStrictEqual(WITHOUT_COUNT);
       expect(touched).toStrictEqual([file]);
     })
   );
@@ -477,27 +495,30 @@ describe('resolveAgentSession compaction count', () => {
   it.effect('[Given] a UTF-16 file with one line [Then] the session has no count', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
+
       yield* writeBytes(
         compactionFile(home, 'claude', CLAUDE_SESSION),
         Uint8Array.from([0xff, 0xfe, ...Buffer.from('auto\r\n', 'utf16le')])
       );
 
-      expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
     })
   );
 
   it.effect('[Given] a file for the other host only [Then] the session has no count', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
+
       yield* writeFile(compactionFile(home, 'codex', CLAUDE_SESSION), 'auto\nmanual\n');
 
-      expect(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
+      expect<unknown>(yield* resolveWith(IN_CLAUDE_CODE, { home })).toStrictEqual(WITHOUT_COUNT);
     })
   );
 
   it.effect('[Given] a hook export inside another host [Then] the exported chat is counted', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
+
       yield* writeFile(compactionFile(home, 'codex', CODEX_SESSION), 'auto\nmanual\n');
       yield* writeFile(compactionFile(home, 'claude', CLAUDE_SESSION), 'auto\n'.repeat(5));
 
@@ -522,6 +543,7 @@ describe('resolveAgentSession compaction count', () => {
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
       const hostSessionId = 'Chat_01-'.repeat(16);
+
       yield* writeFile(compactionFile(home, 'claude', hostSessionId), 'auto\n');
 
       const actual = yield* resolveWith(
@@ -546,6 +568,7 @@ describe('resolveAgentSession compaction count', () => {
     ({ hostSessionId, file }) =>
       Effect.gen(function* () {
         const home = tempy.temporaryDirectory();
+
         yield* writeFile(`${home}/.composio/agent-compactions/${file}`, 'auto\n');
 
         const { session, touched } = yield* observeResolution(
@@ -568,6 +591,7 @@ describe('resolveAgentSession compaction count', () => {
   it.effect('[Given] telemetry disabled [Then] the file is not read', () =>
     Effect.gen(function* () {
       const home = tempy.temporaryDirectory();
+
       yield* writeFile(compactionFile(home, 'claude', CLAUDE_SESSION), 'auto\nmanual\n');
 
       const { session, touched } = yield* observeResolution(

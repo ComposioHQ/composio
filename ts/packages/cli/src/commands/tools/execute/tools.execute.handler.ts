@@ -55,9 +55,11 @@ const runConnectedToolkitFailFast = (
       skipChecks: params.skipChecks,
       debug: true,
     });
+
     if (Option.isNone(missing)) return;
 
     const { toolkit, message } = missing.value;
+
     yield* ui.log.error(escapeTerminalText(message));
     yield* ui.note(
       connectionTips({ toolkit, toolSlug: call.slug, surface: params.surface }),
@@ -110,6 +112,7 @@ const runExecuteWithSpinner = (
               })
             )
           );
+
           yield* spinner.stop('Dry run successful');
           yield* ui.log.message(
             verificationDisabled
@@ -142,11 +145,13 @@ const runExecuteWithSpinner = (
                   slug,
                   successful: false,
                 });
+
                 // The validation error points the user at the cached schema, so
                 // it has to stay on disk.
                 if (!(error instanceof ToolInputValidationError)) {
                   yield* invalidateToolInputDefinition(slug).pipe(Effect.catch(() => Effect.void));
                 }
+
                 yield* spinner.error();
                 const scope = {
                   toolSlug: slug,
@@ -163,9 +168,11 @@ const runExecuteWithSpinner = (
                 // Whether the request can be sent again as it is: `"retry": "safe"` (exit 75) or
                 // `"retry": "check-first"` when it may have run before it failed.
                 const retry = Option.getOrUndefined(failure.retry);
+
                 if (retry !== undefined) {
                   yield* printExecuteRetryAdvice(ui, retry, params.surface);
                 }
+
                 yield* writeExecuteStdout(
                   ui,
                   JSON.stringify(
@@ -202,11 +209,13 @@ const runExecuteWithSpinner = (
               }),
           })
         );
+
         if (!result.successful) {
           yield* invalidateToolInputDefinition(slug).pipe(Effect.catch(() => Effect.void));
           const logId = result.logId
             ? ` (logId: ${escapeTerminalText(redact({ value: result.logId, prefix: 'log_' }))})`
             : '';
+
           yield* spinner.error(`Execution failed${logId}`);
 
           const scope = {
@@ -222,6 +231,7 @@ const runExecuteWithSpinner = (
             stage: 'execution',
             logId: result.logId,
           });
+
           yield* writeExecuteStdout(ui, JSON.stringify(result, ciRedactReplacer, 2));
           return yield* new ReportedToolExecutionError({
             reason: 'execution_failed',
@@ -232,12 +242,15 @@ const runExecuteWithSpinner = (
 
         yield* spinner.stop(`Execution successful${executionSuccessSuffix(result)}`);
         const inBandWarning = detectInBandWarning(result.data);
+
         if (inBandWarning) {
           yield* ui.log.warn(
             `The tool executed successfully but the response may contain an error: ${escapeTerminalText(inBandWarning)}`
           );
         }
+
         const output = yield* prepareExecuteOutput(slug, result, call.executeOutputDir);
+
         if (output.kind === 'file') {
           yield* ui.log.message(
             `Response stored in ${output.summary.outputFilePath} (${describeStoredOutputSize(output.summary)})`
@@ -297,6 +310,7 @@ const runToolsExecute = (params: RunToolsExecuteParams) =>
           })
         )
       );
+
       yield* emitCachedSchema(ui, params.slug, definition);
       return;
     }
@@ -355,8 +369,10 @@ export const runToolsExecuteCommand = ({
   Effect.gen(function* () {
     const { tree, projectName } = yield* CommandSurface;
     const projectMode = tree === 'root' ? 'consumer' : 'developer';
+
     if (parallel) {
       const batch = yield* readParallelExecuteArgv(tree);
+
       return yield* runParallelToolsExecute({
         ...batch,
         surface: tree,
@@ -368,9 +384,11 @@ export const runToolsExecuteCommand = ({
         skipChecks,
       });
     }
+
     if (additionalSlugs.length > 0) {
       return yield* invalidArguments('Additional tool slugs require --parallel.');
     }
+
     return yield* runToolsExecute({
       slug,
       data,

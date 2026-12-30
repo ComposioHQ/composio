@@ -74,7 +74,6 @@ describe('LangchainProvider', () => {
     it('should wrap a tool that can be executed with parameters', async () => {
       const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
       const searchParams = { query: 'test search' };
-
       const result = await wrappedTool.func(searchParams);
       const parsedResult = JSON.parse(result as string);
 
@@ -124,7 +123,6 @@ describe('LangchainProvider', () => {
           additionalProperties: false,
         },
       };
-
       const tools = [sampleTool, anotherTool];
       const wrappedTools = provider.wrapTools(tools, executeToolFn);
 
@@ -136,6 +134,7 @@ describe('LangchainProvider', () => {
 
     it('should handle empty tools array', () => {
       const wrappedTools = provider.wrapTools([], executeToolFn);
+
       expect(wrappedTools).toEqual([]);
     });
   });
@@ -152,6 +151,7 @@ describe('LangchainProvider', () => {
 
       // Test actual execution through LangChain interface
       const result = await wrappedTool.func({ query: 'test query' });
+
       expect(typeof result).toBe('string');
       expect(() => JSON.parse(result as string)).not.toThrow();
     });
@@ -171,7 +171,6 @@ describe('LangchainProvider', () => {
         },
         executeToolFn
       );
-
       const parameters = convertToOpenAITool(wrappedTool).function.parameters;
 
       expect(parameters).toMatchObject({
@@ -187,7 +186,6 @@ describe('LangchainProvider', () => {
 
     it('should normalize a stringified-JSON input to an object before executing (issue #2406)', async () => {
       const wrappedTool = provider.wrapTool(sampleTool, executeToolFn);
-
       const result = await wrappedTool.func(
         JSON.stringify({ query: 'test query' }) as unknown as Record<string, unknown>
       );

@@ -90,19 +90,19 @@ export async function upsertWebhookSubscription(
     enabled_events: parsedParams.data.enabledEvents ?? [...DefaultWebhookSubscriptionEvents],
     version: parsedParams.data.version ?? WebhookVersions.V3,
   };
-
   const existing = await withCancellation(
     () => client.webhookSubscriptions.list({ limit: 1 }, requestOptions),
     requestOptions?.signal
   );
   const parsedExisting = FirstWebhookSubscriptionIdSchema.safeParse(existing);
+
   if (!parsedExisting.success) {
     throw new ValidationError('Failed to parse webhook subscription list response', {
       cause: parsedExisting.error,
     });
   }
-  const subscriptionId = parsedExisting.data;
 
+  const subscriptionId = parsedExisting.data;
   const subscription = await withCancellation(
     () =>
       subscriptionId
@@ -145,11 +145,13 @@ export class WebhookSubscriptions {
     requestOptions?: ComposioRequestOptions
   ): Promise<WebhookSubscriptionListResponse> {
     const parsedQuery = WebhookSubscriptionListParamsSchema.safeParse(query ?? {});
+
     if (!parsedQuery.success) {
       throw new ValidationError('Failed to parse webhook subscription list query', {
         cause: parsedQuery.error,
       });
     }
+
     const listParams = {
       limit: parsedQuery.data.limit,
       cursor: parsedQuery.data.cursor,
@@ -158,6 +160,7 @@ export class WebhookSubscriptions {
       () => this.client.webhookSubscriptions.list(listParams, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookSubscriptionListResponse(result);
   }
 
@@ -178,6 +181,7 @@ export class WebhookSubscriptions {
       () => this.client.webhookSubscriptions.retrieve(id, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookSubscription(result);
   }
 
@@ -230,11 +234,13 @@ export class WebhookSubscriptions {
     requestOptions?: ComposioRequestOptions
   ): Promise<WebhookSubscription> {
     const parsedParams = WebhookSubscriptionUpdateParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse webhook subscription update params', {
         cause: parsedParams.error,
       });
     }
+
     const body = {
       webhook_url: parsedParams.data.webhookUrl,
       enabled_events: parsedParams.data.enabledEvents,
@@ -244,6 +250,7 @@ export class WebhookSubscriptions {
       () => this.client.webhookSubscriptions.update(id, body, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookSubscription(result);
   }
 
@@ -266,6 +273,7 @@ export class WebhookSubscriptions {
       () => this.client.webhookSubscriptions.delete(id, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookSubscriptionDeleteResponse(result);
   }
 
@@ -289,6 +297,7 @@ export class WebhookSubscriptions {
       () => this.client.webhookSubscriptions.rotateSecret(id, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookSubscriptionRotateSecretResponse(result);
   }
 
@@ -311,6 +320,7 @@ export class WebhookSubscriptions {
       () => this.client.webhookSubscriptions.listEventTypes(requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookSubscriptionEventTypesResponse(result);
   }
 }
@@ -344,16 +354,19 @@ export class WebhookEndpoints {
     requestOptions?: ComposioRequestOptions
   ): Promise<WebhookEndpointListResponse> {
     const parsedQuery = WebhookEndpointListParamsSchema.safeParse(query ?? {});
+
     if (!parsedQuery.success) {
       throw new ValidationError('Failed to parse webhook endpoint list query', {
         cause: parsedQuery.error,
       });
     }
+
     const listParams = { toolkit_slug: parsedQuery.data.toolkitSlug };
     const result = await withCancellation(
       () => this.client.webhookEndpoints.list(listParams, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookEndpointListResponse(result);
   }
 
@@ -374,6 +387,7 @@ export class WebhookEndpoints {
       () => this.client.webhookEndpoints.retrieve(nanoId, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookEndpoint(result);
   }
 
@@ -398,11 +412,13 @@ export class WebhookEndpoints {
     requestOptions?: ComposioRequestOptions
   ): Promise<WebhookEndpoint> {
     const parsedParams = WebhookEndpointCreateParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse webhook endpoint create params', {
         cause: parsedParams.error,
       });
     }
+
     const body = {
       toolkit_slug: parsedParams.data.toolkitSlug,
       client_id: parsedParams.data.clientId,
@@ -411,6 +427,7 @@ export class WebhookEndpoints {
       () => this.client.webhookEndpoints.create(body, requestOptions),
       requestOptions?.signal
     );
+
     return transformWebhookEndpoint(result);
   }
 
@@ -436,11 +453,13 @@ export class WebhookEndpoints {
     requestOptions?: ComposioRequestOptions
   ): Promise<WebhookEndpoint> {
     const parsedParams = WebhookEndpointReplaceParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse webhook endpoint replace params', {
         cause: parsedParams.error,
       });
     }
+
     const result = await withCancellation(
       () =>
         this.client.webhookEndpoints.replace(
@@ -450,6 +469,7 @@ export class WebhookEndpoints {
         ),
       requestOptions?.signal
     );
+
     return transformWebhookEndpoint(result);
   }
 
@@ -474,11 +494,13 @@ export class WebhookEndpoints {
     requestOptions?: ComposioRequestOptions
   ): Promise<WebhookEndpoint> {
     const parsedParams = WebhookEndpointUpdateParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse webhook endpoint update params', {
         cause: parsedParams.error,
       });
     }
+
     const result = await withCancellation(
       () =>
         this.client.webhookEndpoints.update(
@@ -488,6 +510,7 @@ export class WebhookEndpoints {
         ),
       requestOptions?.signal
     );
+
     return transformWebhookEndpoint(result);
   }
 }

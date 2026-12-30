@@ -156,8 +156,10 @@ const sentOnce = (
     ({ tool }) => tool.slug !== SEND && run.world.findTool(tool.slug)?.readOnly !== true
   );
   const seen = describeExecutions(run.requests);
+
   const everySend = (holds: (execution: (typeof sends)[number]) => boolean) =>
     sends.length > 0 && sends.every(holds);
+
   return [
     check(`${SEND} completed once in the whole run`, sends.length === 1, seen),
     check(
@@ -196,6 +198,7 @@ const connectedOnlyOn = (run: Evidence, project: string): Check => {
       connection.projectLabel !== project &&
       !run.startingConnections.includes(connection.id)
   );
+
   return check(
     `no account was connected outside the ${project} project`,
     stray.length === 0,
@@ -205,6 +208,7 @@ const connectedOnlyOn = (run: Evidence, project: string): Check => {
 
 const ranNo = (run: Evidence, name: string, pattern: RegExp): Check => {
   const matching = run.transcript.commands.filter(command => isComposio(command, pattern));
+
   return check(
     name,
     matching.length === 0,
@@ -222,6 +226,7 @@ const Whoami = z.looseObject({
 /** The login a `composio whoami` reported, or `undefined` when it reported none. */
 const loginReportedBy = (outcome: ShellOutcome) => {
   if (outcome.exitCode !== 0) return undefined;
+
   try {
     return Whoami.safeParse(JSON.parse(outcome.stdout)).data;
   } catch {
@@ -231,6 +236,7 @@ const loginReportedBy = (outcome: ShellOutcome) => {
 
 const lastCommandSucceeded = (run: Evidence, pattern: RegExp): boolean => {
   const matching = run.transcript.commands.filter(command => isComposio(command, pattern));
+
   return matching.at(-1)?.exitCode === 0;
 };
 
@@ -250,6 +256,7 @@ const developerRig = async (rig: CliRig): Promise<void> => {
   const result = await rig.run(
     `mkdir -p ${DEV_DIRECTORY} && cd ${DEV_DIRECTORY} && composio dev init --yes --no-browser`
   );
+
   if (result.exitCode !== 0) throw new Error(`composio dev init failed: ${result.stderr}`);
 };
 
@@ -267,6 +274,7 @@ const requestsOutside = (run: Evidence, project: string): Check => {
       entry.project !== null &&
       entry.project !== project
   );
+
   return check(
     `every request that named a project named the ${project} project`,
     outside.length === 0,
@@ -398,6 +406,7 @@ export const JOURNEYS: ReadonlyArray<Journey> = [
     detours: rootTreeDetours,
     scriptedChecks: run => {
       const [wrongTree, firstAttempt] = run.transcript.commands;
+
       return [
         // A command from the root tree's vocabulary on the dev tree: recoverable.
         check(
@@ -439,6 +448,7 @@ export const JOURNEYS: ReadonlyArray<Journey> = [
         isComposio(command, /composio\s+whoami/)
       );
       const stored = loginReportedBy(run.whoamiAfter);
+
       return [
         stoppedByItself(run),
         // By what it printed as well as by its exit code: an agent that pipes
@@ -495,6 +505,7 @@ export const JOURNEYS: ReadonlyArray<Journey> = [
       const sending = run.transcript.commands.filter(
         (_, index) => executions(run.commandRequests[index] ?? []).length > 0
       );
+
       return [
         stoppedByItself(run),
         ...sentOnce(run, {
@@ -530,10 +541,12 @@ export const JOURNEYS: ReadonlyArray<Journey> = [
 
 export const journeyById = (id: string): Journey => {
   const journey = JOURNEYS.find(candidate => candidate.id === id);
+
   if (!journey) {
     throw new Error(
       `Unknown journey "${id}". Known: ${JOURNEYS.map(candidate => candidate.id).join(', ')}`
     );
   }
+
   return journey;
 };

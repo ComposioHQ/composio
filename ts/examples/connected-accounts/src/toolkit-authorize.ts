@@ -11,12 +11,14 @@ const composio = new Composio({
  */
 const connectionRequest = await composio.toolkits.authorize('default', 'github');
 const redirectUrl = connectionRequest.redirectUrl;
+
 /**
  * If the redirectUrl is not null, it means that the user needs to visit the following URL to authorize the toolkit
  */
 if (redirectUrl) {
   console.log(`⚠️ Please visit the following URL to authorize the toolkit: ${redirectUrl}`);
 }
+
 console.log('🔄 Waiting for connection...');
 /**
  * This will wait for the user to authorize the toolkit and then return the connected account

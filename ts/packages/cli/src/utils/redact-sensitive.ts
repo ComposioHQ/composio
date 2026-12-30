@@ -22,6 +22,7 @@ const normalizeKey = (key: string): string =>
 
 const redactStructuredValue = (value: unknown): unknown => {
   if (Array.isArray(value)) return value.map(redactStructuredValue);
+
   if (value === null || typeof value !== 'object') return value;
 
   return Object.fromEntries(

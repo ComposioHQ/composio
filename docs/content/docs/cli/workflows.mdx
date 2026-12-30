@@ -65,6 +65,10 @@ If a tool execution fails, `execute()` rejects with the tool's error message and
 
 `execute()` writes `File` and `Blob` inputs to a private temporary directory and removes it when the call finishes. When `composio run` has a session directory, `execute()` also writes the argument JSON to a private file. Otherwise, it passes the JSON on the child process's command line, where sensitive values may appear in process listings.
 
+`proxy()` checks your tool permissions before each request, like `composio proxy`. If a toolkit has several connected accounts and none is aliased `default`, choose one: `proxy("gmail", { account: "work" })`.
+
+Scripts don't load `.env` files from the current directory. Call `process.loadEnvFile()` in a script that needs them.
+
 Run a single scripted workflow:
 
 ```bash
@@ -100,7 +104,7 @@ composio run --file ./workflow.ts -- --repo composiohq/composio
 
 `composio run` strips TypeScript syntax without type-checking. Inline scripts and `.ts` files accept type annotations, interfaces, type aliases, generic declarations and calls, type-only imports, `as` assertions, and `satisfies`. They also support enums and constructor parameter properties. Scripts can use top-level `await`, `Promise.all()`, destructuring, ordinary classes, and generators.
 
-Use `execute()`, `search()`, `proxy()`, and `fetch()` for tool calls and HTTP requests. The runtime provides `console`, timers, `File`, `Blob`, and a subset of `process` that includes `argv`, `env`, `cwd()`, and `exit()`. The `zod`, `zod/v4`, `process`, and `node:process` imports bind to built-in shims. Zod schemas support `parse()` and `safeParse()`. Methods that take JavaScript callbacks, such as `refine()` and `transform()`, are unsupported.
+Use `execute()`, `search()`, `proxy()`, and `fetch()` for tool calls and HTTP requests. The runtime provides `console`, timers, `File`, `Blob`, and a subset of `process` that includes `argv`, `env`, `cwd()`, `loadEnvFile()`, and `exit()`. The `zod`, `zod/v4`, `process`, and `node:process` imports bind to built-in shims. Zod schemas support `parse()` and `safeParse()`. Methods that take JavaScript callbacks, such as `refine()` and `transform()`, are unsupported.
 
 Earlier versions ran scripts in Bun with access to its JavaScript, Node.js, and Bun APIs. The current script runtime rejects local files and npm packages as runtime imports, and limits Node.js imports to the `process` shim. It cannot read stdin, spawn processes, or handle signals from a script. JSX, decorators, private class members, `Intl`, `AbortController`, `eval()`, and direct `Symbol()` calls are unsupported.
 

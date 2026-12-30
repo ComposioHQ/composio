@@ -10,11 +10,13 @@ const A = namedType('A');
 
 test('empty', () => {
   const obj = objectType();
+
   expect(stringify(obj)).toMatchInlineSnapshot(`"{}"`);
 });
 
 test('with property', () => {
   const obj = objectType().add(property('foo', A));
+
   expect(stringify(obj)).toMatchInlineSnapshot(`
     "{
       foo: A
@@ -24,6 +26,7 @@ test('with property', () => {
 
 test('with method', () => {
   const obj = objectType().add(method('doThing'));
+
   expect(stringify(obj)).toMatchInlineSnapshot(`
     "{
       doThing(): void
@@ -33,5 +36,6 @@ test('with method', () => {
 
 test('inline formatting', () => {
   const obj = objectType().add(property('foo', A)).formatInline();
+
   expect(stringify(obj)).toMatchInlineSnapshot(`"{ foo: A }"`);
 });

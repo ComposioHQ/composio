@@ -31,6 +31,7 @@ export const toolInputRequiredError = (
   response: Pick<InputRequiredResponse, 'input_requests' | 'request_state'>
 ): ToolInputRequiredError => {
   const count = Object.keys(response.input_requests).length;
+
   return new ToolInputRequiredError({
     message: `${subject} requires user input before it can run (${count} input request${count === 1 ? '' : 's'}) and was not executed. The CLI cannot answer input requests yet.`,
     inputRequests: response.input_requests,

@@ -1,10 +1,11 @@
 name: Audit Typescript SDK
 
 on:
-  push:
+  push: &audit
     branches: [master, next, main]
     paths:
       - 'ts/**'
+      - '!ts/packages/cli/CHANGELOG.md'
       - '.github/actions/setup-node-pnpm-bun/action.yml'
       - '.github/workflows/ts.audit.yml'
       - 'mise.toml'
@@ -12,17 +13,7 @@ on:
       - 'package.json'
       - 'pnpm-lock.yaml'
       - 'pnpm-workspace.yaml'
-  pull_request:
-    branches: [master, next, main]
-    paths:
-      - 'ts/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/workflows/ts.audit.yml'
-      - 'mise.toml'
-      - 'mise.lock'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
+  pull_request: *audit
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}

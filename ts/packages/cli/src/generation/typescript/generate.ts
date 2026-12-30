@@ -43,11 +43,14 @@ const withExtension = (filename: string, flavor: Flavor) =>
 
 const uniqueImports = (modules: ReadonlyArray<ToolkitModule>) => {
   const seen = new Set<string>();
+
   return modules
     .flatMap(module => module.imports)
     .filter(item => {
       const text = ts.stringify(item);
+
       if (seen.has(text)) return false;
+
       seen.add(text);
       return true;
     });
@@ -102,7 +105,9 @@ export function generateTypeScriptSources(params: GenerateTypeScriptSourcesParam
       const imports = uniqueImports(modules);
       const banner = ts.stringify(ts.docComment(params.banner));
       const importBlock = withImports(imports, '');
+
       const bodies = (flavor: Flavor) => modules.map(module => module.body(flavor)).join('\n');
+
       const singleFile: Record<Flavor, () => string> = {
         typescript: () => `${banner}
 ${importBlock}  ${bodies('typescript')}
@@ -115,6 +120,7 @@ ${indexModule.javascript}`,
 ${importBlock}${bodies('declarations')}
 ${indexModule.declarations}${KEEP_PRIVATE}`,
       };
+
       return flavors.map((flavor): SourceFile => [
         withExtension(indexFilename, flavor),
         singleFile[flavor](),

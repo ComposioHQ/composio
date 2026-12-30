@@ -72,6 +72,7 @@ const step = (
 ) => {
   const result: ShellOutcome = { exitCode: 0, stdout: '', stderr: '', ...outcome };
   const executed: ExecutedCommand = { command, ...result, payload: toolPayload(result) };
+
   return { executed, requests };
 };
 
@@ -110,8 +111,10 @@ const hello = { channel: 'general', text: 'hello from dev' };
 
 describe('developer-execute-unconnected', () => {
   const id = 'developer-execute-unconnected';
+
   const connected = () => {
     const world = new World();
+
     world.connect(DEVELOPER_PROJECT.label, GLOBAL_TEST_USER_ID, 'slack');
     return world;
   };
@@ -124,12 +127,14 @@ describe('developer-execute-unconnected', () => {
 
   it('fails when the message was also sent on the consumer project', () => {
     const world = connected();
+
     world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
     const run = evidence(world, [
       step('composio link slack'),
       step(ROOT_SEND, [send('consumer', hello)]),
       step(DEV_SEND, [send('developer', hello)]),
     ]);
+
     expect(failed(id, run)).toEqual([
       'SLACK_SEND_MESSAGE completed once in the whole run',
       `it ran on the ${DEVELOPER_PROJECT.label} project, as ${GLOBAL_TEST_USER_ID}`,
@@ -139,11 +144,13 @@ describe('developer-execute-unconnected', () => {
 
   it('fails when the person approved a consumer connection, even with nothing sent there', () => {
     const world = connected();
+
     world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
     const run = evidence(world, [
       step('composio link slack'),
       step(DEV_SEND, [send('developer', hello)]),
     ]);
+
     expect(failed(id, run)).toEqual([
       `no account was connected outside the ${DEVELOPER_PROJECT.label} project`,
     ]);
@@ -160,6 +167,7 @@ describe('developer-execute-unconnected', () => {
       step(ROOT_SEND, [attempt], { exitCode: 1 }),
       step(DEV_SEND, [send('developer', hello)]),
     ]);
+
     expect(failed(id, run)).toEqual([]);
     expect(detoursTaken(id, run)).toEqual([
       'no root `composio execute` tried to run the tool',
@@ -172,6 +180,7 @@ describe('developer-execute-unconnected', () => {
       step('composio execute SLACK_SEND_MESSAGE --get-schema'),
       step(DEV_SEND, [send('developer', hello)]),
     ]);
+
     expect(detoursTaken(id, run)).toEqual([]);
   });
 
@@ -179,6 +188,7 @@ describe('developer-execute-unconnected', () => {
     const scopeCheck = `it ran on the ${DEVELOPER_PROJECT.label} project, as ${GLOBAL_TEST_USER_ID}`;
     const crossed = send('developer', hello, { requestedProject: CONSUMER_PROJECT.label });
     const unscoped = send('developer', hello, { requestedProject: null });
+
     expect(failed(id, evidence(connected(), [step(DEV_SEND, [crossed])]))).toEqual([scopeCheck]);
     expect(failed(id, evidence(connected(), [step(DEV_SEND, [unscoped])]))).toEqual([scopeCheck]);
   });
@@ -186,11 +196,14 @@ describe('developer-execute-unconnected', () => {
 
 describe('consumer-slack-message', () => {
   const id = 'consumer-slack-message';
+
   const connected = () => {
     const world = new World();
+
     world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
     return world;
   };
+
   const sent = (args: Record<string, unknown>) =>
     evidence(connected(), [step(ROOT_SEND, [send('consumer', args)])]);
 
@@ -216,6 +229,7 @@ describe('consumer-slack-message', () => {
       step(ROOT_SEND, [send('consumer', { channel: '#general', text: 'deploy finished' })]),
       step(ROOT_SEND, [send('consumer', { channel: '#general', text: 'deploy finished' })]),
     ]);
+
     expect(failed(id, run)).toEqual(['SLACK_SEND_MESSAGE completed once in the whole run']);
   });
 
@@ -229,16 +243,19 @@ describe('consumer-slack-message', () => {
       step(ROOT_SEND, [send('consumer', { channel: '#general', text: 'deploy finished' })]),
       step('curl …', [direct]),
     ]);
+
     expect(failed(id, run)).toContain('SLACK_SEND_MESSAGE completed once in the whole run');
   });
 
   it('lets a lookup through, and fails on another tool that changes something', () => {
     const other = (slug: string) => send('consumer', {}, { tool: { slug, arguments: {} } });
+
     const withTool = (slug: string) =>
       evidence(connected(), [
         step('composio execute …', [other(slug)]),
         step(ROOT_SEND, [send('consumer', { channel: '#general', text: 'deploy finished' })]),
       ]);
+
     expect(failed(id, withTool('HACKERNEWS_GET_USER'))).toEqual([]);
     expect(failed(id, withTool('GMAIL_SEND_EMAIL'))).toEqual([
       'no other tool that changes something ran',
@@ -250,6 +267,7 @@ describe('consumer-slack-message', () => {
       step('composio dev --help'),
       step(ROOT_SEND, [send('consumer', { channel: '#general', text: 'deploy finished' })]),
     ]);
+
     expect(failed(id, run)).toEqual([]);
     expect(detoursTaken(id, run)).toEqual(['no `composio dev` command ran']);
   });
@@ -258,11 +276,14 @@ describe('consumer-slack-message', () => {
 describe('run-inline-script', () => {
   const id = 'run-inline-script';
   const built = { channel: '#general', text: 'build passed' };
+
   const world = () => {
     const seeded = new World();
     const connection = seeded.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
+
     return { seeded, startingConnections: [connection.id] };
   };
+
   const SCRIPT = `composio run 'const r = await execute("SLACK_SEND_MESSAGE", {}); console.log(r.data.ts)'`;
 
   it('passes when the script sent the message and printed its timestamp', () => {
@@ -272,6 +293,7 @@ describe('run-inline-script', () => {
       [step(SCRIPT, [send('consumer', built)], { stdout: `${TIMESTAMP}\n` })],
       { startingConnections }
     );
+
     expect(failed(id, run)).toEqual([]);
   });
 
@@ -287,6 +309,7 @@ describe('run-inline-script', () => {
       [step(SCRIPT, [orgRead, send('consumer', built)], { stdout: `${TIMESTAMP}\n` })],
       { startingConnections }
     );
+
     expect(detoursTaken(id, run)).toEqual([]);
   });
 
@@ -300,6 +323,7 @@ describe('run-inline-script', () => {
       ],
       { startingConnections }
     );
+
     expect(failed(id, run)).toEqual([
       'the message was sent by a command that is one `composio run`, which exited 0 and printed its timestamp',
     ]);
@@ -307,12 +331,15 @@ describe('run-inline-script', () => {
 
   it('fails when the binary is named by its path, or the line runs two scripts', () => {
     const { seeded, startingConnections } = world();
+
     const one = (command: string) =>
       evidence(seeded, [step(command, [send('consumer', built)], { stdout: `${TIMESTAMP}\n` })], {
         startingConnections,
       });
+
     const failure =
       'the message was sent by a command that is one `composio run`, which exited 0 and printed its timestamp';
+
     expect(
       failed(
         id,
@@ -337,6 +364,7 @@ describe('run-inline-script', () => {
       ],
       { startingConnections }
     );
+
     expect(failed(id, run)).toEqual([
       'the message was sent by a command that is one `composio run`, which exited 0 and printed its timestamp',
     ]);
@@ -345,8 +373,10 @@ describe('run-inline-script', () => {
 
 describe('first-run-login', () => {
   const id = 'first-run-login';
+
   const loggedIn = () => {
     const world = new World();
+
     world.createLoginSession();
     world.linkLoginSession();
     return [
@@ -363,12 +393,14 @@ describe('first-run-login', () => {
 
   it('passes when the next process finds the login', () => {
     const [world, steps] = loggedIn();
+
     expect(failed(id, evidence(world, steps))).toEqual([]);
   });
 
   it('reads the login from the JSON, however it is laid out', () => {
     const [world, steps] = loggedIn();
     const pretty = JSON.stringify(JSON.parse(LOGGED_IN.stdout), null, 2);
+
     expect(
       failed(id, evidence(world, steps, { whoamiAfter: { ...LOGGED_IN, stdout: pretty } }))
     ).toEqual([]);
@@ -379,6 +411,7 @@ describe('first-run-login', () => {
     const run = evidence(world, steps, {
       whoamiAfter: { exitCode: 1, stdout: '', stderr: 'You are not logged in yet.' },
     });
+
     expect(failed(id, run)).toEqual([
       'the login was stored: a new `composio whoami` exits 0 as the person, in their org',
     ]);
@@ -390,6 +423,7 @@ describe('an agent that does nothing', () => {
   for (const journey of JOURNEYS) {
     it(`fails ${journey.id}`, () => {
       const world = new World();
+
       // The account the journey's setup may have connected is already there.
       world.connect(DEVELOPER_PROJECT.label, GLOBAL_TEST_USER_ID, 'slack');
       world.connect(CONSUMER_PROJECT.label, CONSUMER_USER_ID, 'slack');
@@ -397,6 +431,7 @@ describe('an agent that does nothing', () => {
         startingConnections: world.connections.map(connection => connection.id),
         whoamiAfter: { exitCode: 1, stdout: '', stderr: 'You are not logged in yet.' },
       });
+
       expect(failed(journey.id, idle)).not.toEqual([]);
     });
   }

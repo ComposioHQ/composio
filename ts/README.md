@@ -30,6 +30,7 @@ Published packages:
 | [`composio` CLI](packages/cli) | Standalone CLI binary: search, execute, and script tools from your shell. |
 | [`@composio/*` providers](packages/providers) | Adapters that format Composio tools for agent frameworks (OpenAI, Anthropic, Vercel AI SDK, LangChain, and more). See the [provider table](../README.md#providers). |
 | [`@composio/experimental`](packages/experimental) | Experimental integrations, currently the Pi provider. |
+| [`@composio/convex`](packages/convex) | Convex component for managed connections, agent tools, tool execution, and webhook triggers. |
 | [`@composio/json-schema-to-zod`](packages/json-schema-to-zod) | JSON Schema to Zod conversion. |
 
 Internal (unpublished) packages: `cli-keyring` supports the CLI; `ts-builders` generates TypeScript source.
@@ -40,7 +41,7 @@ Internal (unpublished) packages: `cli-keyring` supports the CLI; `ts-builders` g
 ts/
   packages/        Published and internal packages (see above)
   examples/        Runnable examples per feature and framework
-  e2e-tests/       Runtime E2E tests (Node, Cloudflare Workers, CLI)
+  e2e-tests/       Runtime E2E tests (Node, Cloudflare Workers, Convex, CLI)
   docs/            Workspace SDK docs: API notes and internal guides
   scripts/         Build, validation, and scaffolding scripts
   vendor/          Read-only reference submodules; do not edit
@@ -64,12 +65,13 @@ pnpm lint:packages    # oxlint over ts/packages
 pnpm test             # package unit tests plus example validation
 ```
 
-Runtime E2E suites (require credentials):
+Runtime E2E suites:
 
 ```bash
-pnpm test:e2e:node
-pnpm test:e2e:cloudflare
-pnpm test:e2e:cli
+pnpm test:e2e:convex      # local Convex backend + mock API (no credentials required)
+pnpm test:e2e:node        # requires credentials
+pnpm test:e2e:cloudflare  # requires credentials
+pnpm test:e2e:cli         # requires credentials
 ```
 
 Scaffolding:

@@ -31,6 +31,7 @@ export const versionCmd = Command.make('version', { check }).pipe(
 
       if (check) {
         const status = yield* getUpdateStatus;
+
         if (status.updateAvailable && status.latestStable) {
           yield* ui.log.info(
             `Update available: ${status.current} → ${bold(cyanBright(status.latestStable))} — run ${cyanBright('composio upgrade')}`
@@ -40,11 +41,13 @@ export const versionCmd = Command.make('version', { check }).pipe(
         } else {
           yield* ui.log.info(`${status.current} is up to date.`);
         }
+
         yield* ui.output(JSON.stringify(status));
         return;
       }
 
       const version = yield* getVersion;
+
       yield* ui.log.info(version);
       yield* ui.output(version);
 

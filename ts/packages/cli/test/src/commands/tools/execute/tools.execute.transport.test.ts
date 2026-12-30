@@ -1,9 +1,10 @@
+import { spyOnFetch, routeHttpsThroughMockFetch } from 'test/__utils__/test-state';
+import { afterEach, beforeEach, vi } from 'bun:test';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { PassThrough } from 'node:stream';
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, beforeEach, vi } from 'vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import {
   APIConnectionError,
   APIConnectionTimeoutError,
@@ -30,17 +31,13 @@ import {
   type DashboardTestRequest,
 } from 'test/__utils__';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockPublicDnsLookup, mockRedactPassthrough } from 'test/__utils__/module-mocks';
 import type { TestLiveInput } from 'test/__utils__/services/test-layer';
 
-vi.mock('node:dns/promises', () => ({
-  lookup: vi.fn().mockResolvedValue([{ address: '93.184.216.34', family: 4 }]),
-}));
+beforeEach(routeHttpsThroughMockFetch);
 
-// `src/ui/redact` reads `CI` once at import time; clear it before the imports
-// above run so both transports print the same unredacted values everywhere.
-vi.hoisted(() => {
-  delete process.env.CI;
-});
+await mockRedactPassthrough();
+await mockPublicDnsLookup();
 
 const DEFAULT_DASHBOARD = 'https://dashboard.composio.dev';
 
@@ -55,6 +52,7 @@ const temporaryCacheDirs: Array<string> = [];
  */
 const cacheDirWithStoredURLs = (stored: { base_url?: string; web_url?: string }) => {
   const cacheDir = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-cli-test-cache-'));
+
   temporaryCacheDirs.push(cacheDir);
   fs.writeFileSync(
     path.join(cacheDir, 'user_data.json'),
@@ -92,6 +90,7 @@ const makeWorld = (options: {
 }) => {
   const dashboardRequests: Array<DashboardTestRequest> = [];
   const toolRouterCalls: Array<ToolRouterCall> = [];
+
   const backendResponse = (
     data: Record<string, unknown>
   ): Effect.Effect<SessionExecuteResponse, ComposioError> =>
@@ -155,6 +154,7 @@ const makeWorld = (options: {
       const exit = yield* cli(argv).pipe(Effect.exit);
       const lines = yield* MockConsole.getLines({ stripAnsi: true });
       const { baseURL, webURL } = (yield* ComposioUserContext).data;
+
       return { exit, lines, output: lines.join('\n'), baseURL, webURL };
     }).pipe(Effect.provide(layer), Effect.scoped);
 
@@ -167,7 +167,9 @@ const decodeProcedureBody = Schema.decodeUnknownSync(Schema.Struct({ json: JsonR
 
 const lastJson = (lines: ReadonlyArray<string>): Record<string, unknown> => {
   const line = lines.findLast(candidate => candidate.trimStart().startsWith('{'));
+
   if (line === undefined) throw new Error('Expected JSON output but none found');
+
   return decodeJsonRecord(line);
 };
 
@@ -184,8 +186,8 @@ const EXECUTE_GMAIL = [
 
 const walletExhausted = {
   message: 'Your wallet balance is too low to run this tool.',
-  code: 4020,
-  slug: 'Wallet_InsufficientBalance',
+  code: 5508,
+  slug: 'Metering_WalletBalanceExhausted',
   status: 402,
   request_id: 'req_wallet',
   suggested_fix: 'Add credits in the dashboard, then retry.',
@@ -212,7 +214,6 @@ describe('CLI: composio execute transport', () => {
     );
   });
   afterEach(() => {
-    vi.restoreAllMocks();
     temporaryCacheDirs.forEach(directory => fs.rmSync(directory, { recursive: true, force: true }));
     temporaryCacheDirs.length = 0;
   });
@@ -221,12 +222,12 @@ describe('CLI: composio execute transport', () => {
     Effect.gen(function* () {
       const viaDashboard = makeWorld({});
       const viaBackend = makeWorld({ env: backendOnlyEnv });
-
       const dashboardRun = yield* viaDashboard.run(EXECUTE_GMAIL);
       const backendRun = yield* viaBackend.run(EXECUTE_GMAIL);
 
       expect(viaDashboard.dashboardRequests).toHaveLength(1);
       const [request] = viaDashboard.dashboardRequests;
+
       expect(request?.method).toBe('POST');
       expect(request?.url).toBe(`${DEFAULT_DASHBOARD}/api/cli/trpc/execute`);
       expect(request?.headers['authorization']).toBe('Bearer test_api_key');
@@ -283,6 +284,7 @@ describe('CLI: composio execute transport', () => {
           expect(Exit.isFailure(backendRun.exit)).toBe(true);
           expect(dashboardRun.lines).toEqual(backendRun.lines);
           expect(lastJson(dashboardRun.lines)).toMatchObject({ successful: false });
+
           if (resultType === 'input_required') {
             expect(dashboardRun.output).toContain('requires user input before it can run');
             expect(dashboardRun.output).not.toContain('opaque-state-token');
@@ -292,6 +294,7 @@ describe('CLI: composio execute transport', () => {
               logId: 'log_failed',
             });
           }
+
           expect(viaDashboard.dashboardRequests).toHaveLength(1);
           expect(viaDashboard.toolRouterCalls).toEqual([]);
           expect(viaBackend.toolRouterCalls.map(call => call.method)).toEqual([
@@ -307,7 +310,6 @@ describe('CLI: composio execute transport', () => {
   it.effect('keeps the backend transport for a custom backend with no web URL', () =>
     Effect.gen(function* () {
       const world = makeWorld({ env: backendOnlyEnv });
-
       const { exit } = yield* world.run(EXECUTE_GMAIL);
 
       expect(Exit.isSuccess(exit)).toBe(true);
@@ -354,7 +356,6 @@ describe('CLI: composio execute transport', () => {
   it.effect('sends a meta tool to the executeMeta procedure', () =>
     Effect.gen(function* () {
       const world = makeWorld({});
-
       const { exit } = yield* world.run([
         'execute',
         'COMPOSIO_SEARCH_TOOLS',
@@ -377,6 +378,7 @@ describe('CLI: composio execute transport', () => {
   it.effect('waits for every parallel input before sending any tool', () =>
     Effect.gen(function* () {
       const stdin = new PassThrough();
+
       yield* Effect.addFinalizer(() =>
         Effect.sync(() => {
           stdin.destroy();
@@ -385,6 +387,7 @@ describe('CLI: composio execute transport', () => {
       const readingStdin = new Promise<void>(resolve => stdin.once('resume', resolve));
       const firstPrepared = yield* Deferred.make<void>();
       const prepare = executeContext.prepareExecuteCall;
+
       vi.spyOn(executeContext, 'prepareExecuteCall').mockImplementation((params, user) =>
         prepare(params, user).pipe(Effect.tap(() => Deferred.succeed(firstPrepared, undefined)))
       );
@@ -429,7 +432,6 @@ describe('CLI: composio execute transport', () => {
       const parallel = makeWorld({});
       const slug = 'GMAIL_TOOL_WITHOUT_SCHEMA';
       const args = [slug, '--skip-connection-check', '-d', '{}'];
-
       const singleRun = yield* single.run(['execute', ...args]);
       const parallelRun = yield* parallel.run(['execute', '--parallel', ...args]);
 
@@ -480,8 +482,8 @@ describe('CLI: composio execute transport', () => {
         '-d',
         '{"recipient":"alice@example.test"}',
       ];
-
       const checkedRun = yield* checked.run(['execute', '--parallel', ...args]);
+
       expect(exitCodeOf(checkedRun.exit)).toBe(1);
       expect(lastJson(checkedRun.lines).results).toMatchObject([
         {
@@ -501,6 +503,7 @@ describe('CLI: composio execute transport', () => {
         '--skip-tool-params-check',
         ...args,
       ]);
+
       expect(exitCodeOf(skippedRun.exit)).toBe(0);
       expect(lastJson(skippedRun.lines).results).toMatchObject([
         { slug, successful: true },
@@ -539,7 +542,6 @@ describe('CLI: composio execute transport', () => {
                 },
               }),
       });
-
       const { exit, lines } = yield* world.run([
         'execute',
         '--parallel',
@@ -573,7 +575,6 @@ describe('CLI: composio execute transport', () => {
   it.effect('keeps `dev playground-execute` on the backend', () =>
     Effect.gen(function* () {
       const world = makeWorld({});
-
       const { exit, output } = yield* world.run([
         'dev',
         'playground-execute',
@@ -595,13 +596,16 @@ describe('CLI: composio execute transport', () => {
       const events: Array<string> = [];
       const filename = 'composio-upload.txt';
       const originalFetch = globalThis.fetch;
-      vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+
+      spyOnFetch().mockImplementation((input, init) => {
         const url =
           typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+
         if (url === 'https://s3.test.composio.dev/upload') {
           events.push('backend:file-upload');
           return Promise.resolve(new Response(null, { status: 200 }));
         }
+
         return originalFetch(input, init);
       });
 
@@ -636,7 +640,6 @@ describe('CLI: composio execute transport', () => {
           } satisfies TestLiveInput['toolkitsData'],
         },
       });
-
       const { exit } = yield* world.run(cwd => {
         fs.writeFileSync(path.join(cwd, filename), 'hello from cli upload', 'utf8');
         return [
@@ -680,7 +683,6 @@ describe('CLI: composio execute transport', () => {
         })
       );
       const world = makeWorld({});
-
       const { exit, output } = yield* world.run(EXECUTE_GMAIL);
 
       expect(Exit.isFailure(exit)).toBe(true);
@@ -703,7 +705,6 @@ describe('CLI: composio execute transport', () => {
             })
           ),
       });
-
       const { exit, lines } = yield* world.run(EXECUTE_GMAIL);
 
       expect(lastJson(lines)).toMatchObject({ successful: false, retry: 'check-first' });
@@ -730,7 +731,6 @@ describe('CLI: composio execute transport', () => {
             })
           ),
       });
-
       const { exit, lines } = yield* world.run(EXECUTE_GMAIL);
 
       expect(lastJson(lines)).toMatchObject({ successful: false, retry: 'safe' });
@@ -759,7 +759,6 @@ describe('CLI: composio execute transport', () => {
             })
           ),
       });
-
       const dashboardRun = yield* viaDashboard.run(EXECUTE_GMAIL);
       const backendRun = yield* viaBackend.run(EXECUTE_GMAIL);
 
@@ -767,11 +766,13 @@ describe('CLI: composio execute transport', () => {
       expect(dashboardRun.output).toContain(walletExhausted.message);
       expect(dashboardRun.output).toContain('Error details');
       expect(dashboardRun.output).toContain(walletExhausted.suggested_fix);
-      expect(lastJson(dashboardRun.lines)).toEqual({
-        successful: false,
-        error: walletExhausted.message,
-        slug: walletExhausted.slug,
-      });
+      expect<unknown>(lastJson(dashboardRun.lines)).toEqual(
+        expect.objectContaining({
+          successful: false,
+          error: expect.stringContaining(walletExhausted.message),
+          slug: walletExhausted.slug,
+        })
+      );
       expect(dashboardRun.lines).toEqual(backendRun.lines);
       expect(viaDashboard.dashboardRequests).toHaveLength(1);
     })
@@ -793,7 +794,6 @@ describe('CLI: composio execute transport', () => {
             },
           }),
       });
-
       const { exit, output } = yield* world.run(EXECUTE_GMAIL);
 
       expect(Exit.isFailure(exit)).toBe(true);
@@ -812,7 +812,6 @@ describe('CLI: composio execute transport', () => {
             message: 'Invalid API key',
           }),
       });
-
       const { exit, lines, output } = yield* world.run(EXECUTE_GMAIL);
 
       expect(Exit.isFailure(exit)).toBe(true);
@@ -873,12 +872,12 @@ describe('CLI: composio execute transport', () => {
         const world = makeWorld({
           env: { ...testCase.env, COMPOSIO_CACHE_DIR: cacheDirWithStoredURLs(testCase.stored) },
         });
-
         const { exit, baseURL, webURL } = yield* world.run(EXECUTE_GMAIL);
 
         expect(Exit.isSuccess(exit)).toBe(true);
         expect(baseURL).toBe(testCase.baseURL);
         expect(webURL).not.toContain('stored-dashboard');
+
         if (testCase.dashboard === undefined) {
           expect(world.dashboardRequests).toEqual([]);
           expect(world.toolRouterCalls.map(call => call.method)).toEqual(['create', 'execute']);
@@ -910,7 +909,6 @@ describe('CLI: composio execute transport', () => {
     it.effect(`refuses a web URL with ${testCase.name} without sending or echoing it`, () =>
       Effect.gen(function* () {
         const world = makeWorld({ env: { COMPOSIO_WEB_URL: testCase.webURL } });
-
         const { exit, lines, output } = yield* world.run(EXECUTE_GMAIL);
 
         expect(Exit.isFailure(exit)).toBe(true);
@@ -927,13 +925,17 @@ describe('CLI: composio execute transport', () => {
 
   it.effect('reports a Dashboard timeout once, saying the tool may still have run', () =>
     Effect.gen(function* () {
-      const world = makeWorld({ dashboard: () => new Promise<Response>(() => undefined) });
-
+      const requested = yield* Deferred.make<void>();
+      const world = makeWorld({
+        dashboard: () => {
+          Deferred.doneUnsafe(requested, Effect.void);
+          return new Promise<Response>(() => undefined);
+        },
+      });
       const fiber = yield* Effect.forkChild(world.run(EXECUTE_GMAIL));
+
       // Let the command reach the Dashboard call, then pass the deadline.
-      yield* Effect.promise(() =>
-        vi.waitFor(() => expect(world.dashboardRequests).toHaveLength(1))
-      );
+      yield* Deferred.await(requested);
       yield* TestClock.adjust('15 minutes');
       const { exit, output } = yield* Fiber.join(fiber);
 
@@ -963,7 +965,6 @@ describe('CLI: composio execute transport', () => {
     it.effect(`names the Dashboard and does not resend or fall back when ${testCase.name}`, () =>
       Effect.gen(function* () {
         const world = makeWorld({ dashboard: testCase.dashboard });
-
         const { exit, output } = yield* world.run(EXECUTE_GMAIL);
 
         expect(Exit.isFailure(exit)).toBe(true);

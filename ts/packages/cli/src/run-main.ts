@@ -34,6 +34,7 @@ export const exitCodeFor = (
   if (Exit.isFailure(exit) && Option.isSome(received) && Cause.hasInterruptsOnly(exit.cause)) {
     return signalExitCode(received.value);
   }
+
   let code = 1;
   teardown(exit, teardownCode => {
     code = teardownCode;
@@ -60,6 +61,7 @@ const processPlatform: RunnerPlatform = {
   exit: code => process.exit(code),
   schedule: (millis, f) => {
     const timer = setTimeout(f, millis);
+
     return () => clearTimeout(timer);
   },
 };
@@ -75,26 +77,32 @@ export const makeCliRunMain = (
     let cancelDeadline = () => {};
 
     const listeners = STOP_SIGNALS.map(signal => ({ signal, listener: () => onSignal(signal) }));
+
     const release = () => {
       cancelDeadline();
       listeners.forEach(({ signal, listener }) => platform.off(signal, listener));
     };
+
     const finish = (code: number) => {
       if (finished) {
         return;
       }
+
       finished = true;
       release();
       platform.exit(code);
     };
     const force = (signal: StopSignal) => finish(signalExitCode(signal));
+
     const onSignal = (signal: StopSignal) => {
       if (Option.isSome(received)) {
         force(signal);
         return;
       }
+
       received = Option.some(signal);
       cancelDeadline = platform.schedule(Duration.toMillis(SHUTDOWN_DEADLINE), () => force(signal));
+
       if (!controller.offer(signal)) {
         fiber.interruptUnsafe(fiber.id);
       }
@@ -103,6 +111,7 @@ export const makeCliRunMain = (
     listeners.forEach(({ signal, listener }) => platform.on(signal, listener));
     fiber.addObserver(exit => {
       const code = exitCodeFor(exit, received, teardown);
+
       // Like `BunRuntime.runMain`: a clean success nobody signalled ends when the event loop
       // drains, so pending output is flushed.
       if (Option.isNone(received) && code === 0) {
@@ -110,6 +119,7 @@ export const makeCliRunMain = (
         release();
         return;
       }
+
       finish(code);
     });
   });

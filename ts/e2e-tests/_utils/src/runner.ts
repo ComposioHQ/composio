@@ -17,11 +17,7 @@ import type {
   RuntimeVersions,
   RuntimeKind,
 } from './types';
-import {
-  getRepoRoot,
-  resolveNodeVersionMetaList,
-  resolveCliVersionMetaList,
-} from './config';
+import { getRepoRoot, resolveNodeVersionMetaList, resolveCliVersionMetaList } from './config';
 import type { ExecResult } from './image-lifecycle';
 import {
   ensureNodeImage,
@@ -30,7 +26,12 @@ import {
   runCliContainer,
 } from './image-lifecycle';
 import { WELL_KNOWN_ENV_VARS } from './const';
-import { createVolume, generateVolumeName, initializeVolumeOwnership, removeVolume } from './volume';
+import {
+  createVolume,
+  generateVolumeName,
+  initializeVolumeOwnership,
+  removeVolume,
+} from './volume';
 
 // ============================================================================
 // DEBUG.log Manager - Structured logging for e2e test output
@@ -94,7 +95,9 @@ class DebugLogManager {
    */
   async initialize(): Promise<void> {
     if (this.initialized) return;
+
     const header = this.formatHeader();
+
     await writeFile(this.options.logPath, header, 'utf-8');
     this.initialized = true;
   }
@@ -108,8 +111,10 @@ class DebugLogManager {
     if (!this.initialized) {
       await this.initialize();
     }
+
     this.versionResults.push(result);
     const section = this.formatVersionSection(result);
+
     await appendFile(this.options.logPath, section, 'utf-8');
   }
 
@@ -119,11 +124,13 @@ class DebugLogManager {
    */
   async writeSummary(): Promise<void> {
     const summary = this.formatSummary();
+
     await appendFile(this.options.logPath, summary, 'utf-8');
   }
 
   private formatHeader(): string {
     const divider = '='.repeat(80);
+
     return [
       divider,
       `E2E Test: ${this.options.suiteName}`,
@@ -137,8 +144,7 @@ class DebugLogManager {
 
   private formatVersionSection(result: VersionResult): string {
     const dividerHeavy = '#'.repeat(80);
-    const runtimeLabel =
-      result.runtime === 'node' ? 'Node.js' : 'CLI';
+    const runtimeLabel = result.runtime === 'node' ? 'Node.js' : 'CLI';
     const lines: string[] = [
       '',
       dividerHeavy,
@@ -152,6 +158,7 @@ class DebugLogManager {
       if (result.imageTag) {
         lines.push(`Image: ${result.imageTag}`);
       }
+
       lines.push(''); // blank line before phases
 
       for (const phase of result.phases) {
@@ -188,16 +195,11 @@ class DebugLogManager {
     const endTime = new Date();
     const totalDurationMs = endTime.getTime() - this.startTime.getTime();
     const totalDurationSec = (totalDurationMs / 1000).toFixed(2);
-
-    const lines: string[] = [
-      divider,
-      'Summary',
-      divider,
-    ];
+    const lines: string[] = [divider, 'Summary', divider];
 
     for (const result of this.versionResults) {
-      const runtimeLabel =
-        result.runtime === 'node' ? 'Node.js' : 'CLI';
+      const runtimeLabel = result.runtime === 'node' ? 'Node.js' : 'CLI';
+
       if (result.status === 'skipped') {
         lines.push(`${runtimeLabel} ${result.version}: SKIPPED`);
       } else {
@@ -206,7 +208,10 @@ class DebugLogManager {
         const versionDurationSec = result.totalDurationMs
           ? (result.totalDurationMs / 1000).toFixed(2)
           : '?';
-        lines.push(`${runtimeLabel} ${result.version}: ${status} (${phaseCount} phases, ${versionDurationSec}s total)`);
+
+        lines.push(
+          `${runtimeLabel} ${result.version}: ${status} (${phaseCount} phases, ${versionDurationSec}s total)`
+        );
       }
     }
 
@@ -223,7 +228,6 @@ class DebugLogManager {
 // ============================================================================
 // Container environment utilities
 // ============================================================================
-
 
 /**
  * Builds environment variables to pass to the container.
@@ -269,7 +273,7 @@ function validateRequiredEnvVars(
   if (missingVars.length > 0) {
     throw new Error(
       `[${suiteName}] Missing required environment variables: ${missingVars.join(', ')}\n` +
-      `Set these variables before running the tests, or remove them from E2EConfig.env if not required.`
+        `Set these variables before running the tests, or remove them from E2EConfig.env if not required.`
     );
   }
 }
@@ -284,6 +288,7 @@ function normalizeRunCmdInput(input: RunCmdInput): { command: string; files?: st
   if (typeof input === 'string') {
     return { command: input };
   }
+
   return { command: input.command, files: input.files };
 }
 
@@ -293,8 +298,10 @@ function toContainerCwd(cwd: string): string {
 
 async function dockerCp(source: string, destination: string): Promise<void> {
   const result = await $`docker cp ${source} ${destination}`.nothrow();
+
   if (result.exitCode !== 0) {
     const details = (result.stderr || result.stdout).toString().trim();
+
     throw new Error(`docker cp failed: ${details || 'unknown error'}`);
   }
 }
@@ -317,6 +324,7 @@ async function captureFilesFromContainer(options: {
       const containerPath = file.startsWith('/') ? file : `${containerCwd}/${file}`;
       const safeName = file.replace(/^\/+/, '').replace(/[\\/]/g, '__');
       const hostPath = join(tempDir, safeName);
+
       await dockerCp(`${containerName}:${containerPath}`, hostPath);
       outputs[file] = await readFile(hostPath, 'utf-8');
     }
@@ -382,7 +390,6 @@ function createRunCmd(options: {
     const shouldCapture = Array.isArray(files) && files.length > 0;
     const containerName = `${containerPrefix}-${Date.now()}`;
     const startTime = Date.now();
-
     const result = await runContainer({
       imageTag,
       cmd: command,
@@ -391,7 +398,6 @@ function createRunCmd(options: {
       name: containerName,
       remove: !shouldCapture,
     });
-
     const durationMs = Date.now() - startTime;
 
     context.phases.push({
@@ -408,12 +414,14 @@ function createRunCmd(options: {
 
     if (shouldCapture) {
       const containerCwd = toContainerCwd(effectiveCwd);
+
       try {
         const captured = await captureFilesFromContainer({
           containerName,
           containerCwd,
           files: files as string[],
         });
+
         return { ...result, files: captured };
       } finally {
         await dockerRm(containerName);
@@ -469,15 +477,12 @@ function createNodeDockerExecutors(
   const { cwd, suiteName, env, usesFixtures } = config;
   const containerEnv = buildContainerEnv(env);
   const effectiveCwd = usesFixtures ? `${cwd}/fixtures` : cwd;
-
   const context: VersionExecutionContext = {
     phases: [],
     versionStartTime: Date.now(),
     imageTag,
   };
-
   const containerPrefix = `e2e-${suiteName}-node-${nodeVersion.replace(/\./g, '-')}`;
-
   const runCmd = createRunCmd({
     runContainer: runNodeContainer,
     containerPrefix,
@@ -494,9 +499,17 @@ function createNodeDockerExecutors(
    * With setup: Creates a Docker volume, runs setup command with volume mounted
    * read-write, then runs the fixture with volume mounted read-only.
    */
-  function runFixture<const F extends string>(options: { filename: NonEmptyString<F> }): Promise<E2ETestResult>;
-  function runFixture<const F extends string, const S extends string>(options: { filename: NonEmptyString<F>; setup: NonEmptyString<S> }): Promise<E2ETestResultWithSetup>;
-  async function runFixture(options: RunFixtureOptions): Promise<E2ETestResult | E2ETestResultWithSetup> {
+  function runFixture<const F extends string>(options: {
+    filename: NonEmptyString<F>;
+  }): Promise<E2ETestResult>;
+  function runFixture<const F extends string, const S extends string>(options: {
+    filename: NonEmptyString<F>;
+    setup: NonEmptyString<S>;
+  }): Promise<E2ETestResultWithSetup>;
+
+  async function runFixture(
+    options: RunFixtureOptions
+  ): Promise<E2ETestResult | E2ETestResultWithSetup> {
     const { filename, setup } = options;
 
     if (!setup) {
@@ -592,13 +605,11 @@ function createCliDockerExecutors(
   const { cwd, suiteName, env, usesFixtures } = config;
   const containerEnv = buildContainerEnv(env);
   const effectiveCwd = usesFixtures ? `${cwd}/fixtures` : cwd;
-
   const context: VersionExecutionContext = {
     phases: [],
     versionStartTime: Date.now(),
     imageTag,
   };
-
   const runCmd = createRunCmd({
     runContainer: runCliContainer,
     containerPrefix: `e2e-${suiteName}-cli-${cliVersion.replace(/\./g, '-')}`,
@@ -607,11 +618,9 @@ function createCliDockerExecutors(
     imageTag,
     context,
   });
-
   const runFixture = ((_: RunFixtureOptions) => {
     throw new Error('runFixture is not supported for CLI runtime tests');
   }) as DefineTestsContext['runFixture'];
-
   const finalizeVersionLog = createFinalizeVersionLog({
     runtime: 'cli',
     version: cliVersion,
@@ -633,6 +642,7 @@ function normalizeVersionConfig(config: E2EConfig): RuntimeVersions {
   if (config.versions) {
     return config.versions;
   }
+
   // Default: use current version for Node.js (CLI is opt-in)
   return { node: ['current'] };
 }
@@ -695,17 +705,14 @@ export function runE2E(config: RunE2EInternalConfig): void {
 
   const versions = normalizeVersionConfig(config);
   const repoRoot = getRepoRoot();
-
   // Resolve versions for each runtime
   const nodeVersionMetaList = versions.node ? resolveNodeVersionMetaList(versions.node) : [];
   const cliVersionMetaList = versions.cli ? resolveCliVersionMetaList(versions.cli) : [];
-
   // Build runtime version labels for logging
   const allRuntimeVersions = [
     ...nodeVersionMetaList.map(v => `Node.js ${v.value}`),
     ...cliVersionMetaList.map(v => `CLI ${v.value}`),
   ];
-
   // Create the debug log manager for structured output
   const logPath = resolve(repoRoot, cwd, 'DEBUG.log');
   const logManager = new DebugLogManager({
@@ -749,13 +756,21 @@ export function runE2E(config: RunE2EInternalConfig): void {
 
         beforeAll(async () => {
           const imageTag = await ensureNodeImage(nodeVersionMeta.value, { repoRoot });
-          executors = createNodeDockerExecutors(config, nodeVersionMeta.value, imageTag, repoRoot, logManager);
+
+          executors = createNodeDockerExecutors(
+            config,
+            nodeVersionMeta.value,
+            imageTag,
+            repoRoot,
+            logManager
+          );
         }, IMAGE_ENSURE_TIMEOUT_MS);
 
         defineTests({
           runtime: 'node',
           runCmd: ((cmd: RunCmdInput) => executors.runCmd(cmd)) as DefineTestsContext['runCmd'],
-          runFixture: ((opts: RunFixtureOptions) => executors.runFixture(opts)) as DefineTestsContext['runFixture'],
+          runFixture: ((opts: RunFixtureOptions) =>
+            executors.runFixture(opts)) as DefineTestsContext['runFixture'],
         });
 
         afterAll(async () => {
@@ -793,13 +808,21 @@ export function runE2E(config: RunE2EInternalConfig): void {
 
         beforeAll(async () => {
           const imageTag = await ensureCliImage(cliVersionMeta.value, { repoRoot });
-          executors = createCliDockerExecutors(config, cliVersionMeta.value, imageTag, repoRoot, logManager);
+
+          executors = createCliDockerExecutors(
+            config,
+            cliVersionMeta.value,
+            imageTag,
+            repoRoot,
+            logManager
+          );
         }, IMAGE_ENSURE_TIMEOUT_MS);
 
         defineTests({
           runtime: 'cli',
           runCmd: ((cmd: RunCmdInput) => executors.runCmd(cmd)) as DefineTestsContext['runCmd'],
-          runFixture: ((opts: RunFixtureOptions) => executors.runFixture(opts)) as DefineTestsContext['runFixture'],
+          runFixture: ((opts: RunFixtureOptions) =>
+            executors.runFixture(opts)) as DefineTestsContext['runFixture'],
         });
 
         afterAll(async () => {

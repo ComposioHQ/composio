@@ -12,9 +12,13 @@ export const objectInputSchema = (schema: ComposioTool['inputParameters'] | unde
     schema && typeof schema === 'object'
       ? ({ ...schema } as Record<string, unknown>)
       : ({ ...EmptyObjectSchema } as Record<string, unknown>);
+
   if (!candidate.type) candidate.type = 'object';
+
   if (!candidate.properties) candidate.properties = {};
+
   if (candidate.additionalProperties === undefined) candidate.additionalProperties = true;
+
   return Type.Unsafe(candidate);
 };
 

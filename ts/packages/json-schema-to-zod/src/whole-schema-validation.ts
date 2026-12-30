@@ -1,21 +1,39 @@
 import {
+  dereference,
   encodePointer,
   format,
   ignoredKeyword,
   schemaArrayKeyword,
+  schemaKeyword,
   schemaMapKeyword,
-  Validator,
+  validate,
 } from '@cfworker/json-schema';
-import type { Schema as InterpreterSchema } from '@cfworker/json-schema';
+import type { Schema as InterpreterSchema, ValidationResult } from '@cfworker/json-schema';
 
 import type { WholeSchemaGuard } from './backend/types';
 import type { JsonSchema, JsonSchemaObject } from './types';
-import { InvalidPatternError } from './utils/compile-pattern';
-import { createPatternMatcher, patternMatches, type PatternMatcher } from './utils/linear-pattern';
+import { compilePattern } from './utils/compile-pattern';
+import { patternMatches, type PatternMatcher } from './utils/linear-pattern';
 import { toUnicodePattern } from './utils/unicode-pattern';
+import { withJsonSchemaFormats } from './formats';
+import {
+  createJsonSchemaReferenceResolver,
+  decodeJsonPointer,
+  isJsonSchemaKeywordActive,
+  jsonSchemaDraft,
+  schemaChildPosition,
+  schemaObjectOf,
+  type SchemaPosition,
+} from './schema-policy';
 
 const REQUIRES_WHOLE_SCHEMA_VALIDATION = new Set([
   '$ref',
+  '$dynamicRef',
+  'dependentRequired',
+  'dependentSchemas',
+  'prefixItems',
+  'unevaluatedItems',
+  'unevaluatedProperties',
   'additionalItems',
   'allOf',
   'anyOf',
@@ -33,12 +51,18 @@ const REQUIRES_WHOLE_SCHEMA_VALIDATION = new Set([
 ]);
 
 const TYPELESS_TYPE_SCOPED_KEYWORDS = new Set([
+  'format',
   'properties',
   'patternProperties',
   'additionalProperties',
   'propertyNames',
   'required',
   'dependencies',
+  'dependentRequired',
+  'dependentSchemas',
+  'prefixItems',
+  'unevaluatedItems',
+  'unevaluatedProperties',
   'minProperties',
   'maxProperties',
   'items',
@@ -49,27 +73,17 @@ const TYPELESS_TYPE_SCOPED_KEYWORDS = new Set([
   'uniqueItems',
 ]);
 
-const SCHEMA_MAP_KEYWORDS = new Set([
-  '$defs',
-  'definitions',
+// The interpreter's keyword families, which decide how it registers and
+// addresses schemas. `dependencies` also holds schemas beside its string
+// arrays; tuple-form `items` is array-valued, so it stays a value keyword.
+const SCHEMA_MAP_KEYWORDS: ReadonlySet<string> = new Set([
+  ...Object.keys(schemaMapKeyword),
   'dependencies',
-  'patternProperties',
-  'properties',
 ]);
-
-const SCHEMA_ARRAY_KEYWORDS = new Set(['allOf', 'anyOf', 'oneOf']);
-
-const SCHEMA_VALUE_KEYWORDS = new Set([
-  'additionalItems',
-  'additionalProperties',
-  'contains',
-  'else',
-  'if',
-  'items',
-  'not',
-  'propertyNames',
-  'then',
-]);
+const SCHEMA_ARRAY_KEYWORDS: ReadonlySet<string> = new Set(
+  Object.keys(schemaArrayKeyword).filter(key => key !== 'items')
+);
+const SCHEMA_VALUE_KEYWORDS: ReadonlySet<string> = new Set(Object.keys(schemaKeyword));
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -91,6 +105,7 @@ function* interpreterSchemaNodes(
   if (!isObject(value) || seen.has(value)) {
     return;
   }
+
   seen.add(value);
   yield { value, path };
 
@@ -99,6 +114,7 @@ function* interpreterSchemaNodes(
     if ((ignoredKeyword as Record<string, boolean>)[key]) {
       continue;
     }
+
     if (Array.isArray(child)) {
       if ((schemaArrayKeyword as Record<string, boolean>)[key]) {
         for (const [index, nested] of child.entries()) {
@@ -117,6 +133,108 @@ function* interpreterSchemaNodes(
   }
 }
 
+/** Known schema positions plus targets explicitly reached from registered references. */
+const interpretedSchemaObjects = (document: unknown): Set<object> => {
+  const selected = new Set<object>();
+  const draft = jsonSchemaDraft(document);
+  const resolver = createJsonSchemaReferenceResolver(document);
+
+  const visit = (value: unknown, position: SchemaPosition): void => {
+    if (position === 'value' || typeof value !== 'object' || value === null) return;
+
+    if (position === 'schema') {
+      if (selected.has(value)) return;
+
+      selected.add(value);
+      const ref = (value as Record<string, unknown>).$ref;
+
+      if (typeof ref === 'string') visit(resolver.resolve(value, ref), 'schema');
+    }
+
+    for (const [key, child] of Object.entries(value))
+      visit(child, schemaChildPosition(position, key, child, draft));
+  };
+
+  visit(document, 'schema');
+  return selected;
+};
+
+const annotationAliases = new WeakMap<object, ReadonlyMap<unknown, string>>();
+
+/** Register flat annotation targets privately; their literal payload stays untouched. */
+const bridgeAnnotationReferences = (document: JsonSchema): JsonSchema => {
+  if (!isObject(document)) return document;
+
+  const nodes = [...interpreterSchemaNodes(document)];
+  const registered = new Set(nodes.map(({ value }) => value));
+  const selected = interpretedSchemaObjects(document);
+  const resolver = createJsonSchemaReferenceResolver(document);
+  const targets = new Map<unknown, string>();
+
+  for (const node of selected) {
+    const reference = (node as Record<string, unknown>).$ref;
+
+    if (typeof reference !== 'string') continue;
+
+    const target = resolver.resolve(node, reference);
+
+    if (
+      (typeof target === 'boolean' || isObject(target)) &&
+      !registered.has(target as Record<string, unknown>)
+    )
+      targets.set(target, '');
+  }
+
+  if (targets.size === 0) return document;
+
+  const bridged = structuredClone(document);
+  const base = new URL(
+    typeof document.$id === 'string'
+      ? document.$id
+      : typeof document.id === 'string'
+        ? document.id
+        : '',
+    'https://schemas.composio.invalid/tool'
+  ).href;
+
+  if (new URL(base).hash)
+    throw new Error(
+      'Unsupported JSON Schema reference into annotation data: fragment resource identifiers.'
+    );
+
+  bridged.$id = base;
+  const definitions = isObject(bridged.$defs) ? bridged.$defs : {};
+
+  bridged.$defs = definitions;
+  let name = '__composio_annotation_target';
+
+  for (const target of targets.keys()) {
+    while (Object.hasOwn(definitions, name)) name += '_';
+
+    definitions[name] =
+      typeof target === 'boolean' ? schemaObjectOf(target) : structuredClone(target);
+    targets.set(target, `${base}#/$defs/${encodePointer(name)}`);
+  }
+
+  for (const { value, path } of nodes) {
+    if (typeof value.$ref !== 'string') continue;
+
+    const alias = targets.get(resolver.resolve(value, value.$ref));
+
+    if (alias === undefined) continue;
+
+    const clone = path.reduce<unknown>(
+      (node, key) => (node as Record<string | number, unknown>)[key],
+      bridged
+    ) as Record<string, unknown>;
+
+    clone.$ref = alias;
+  }
+
+  annotationAliases.set(bridged, targets);
+  return bridged as JsonSchema;
+};
+
 const hasRequiredDefault = (schema: JsonSchemaObject): boolean => {
   if (!Array.isArray(schema.required) || !isObject(schema.properties)) {
     return false;
@@ -124,6 +242,7 @@ const hasRequiredDefault = (schema: JsonSchemaObject): boolean => {
 
   return schema.required.some(name => {
     const property = schema.properties?.[name];
+
     return isObject(property) && property.default !== undefined;
   });
 };
@@ -132,7 +251,9 @@ const hasUnparsedRequiredProperty = (schema: JsonSchemaObject): boolean => {
   if (!Array.isArray(schema.required)) {
     return false;
   }
+
   const declared = new Set(Object.keys(schema.properties ?? {}));
+
   return schema.required.some(name => !declared.has(name));
 };
 
@@ -148,6 +269,7 @@ export const requiresWholeSchemaValidation = (
   if (!isObject(schema) || seen.has(schema)) {
     return false;
   }
+
   seen.add(schema);
 
   if (
@@ -167,12 +289,9 @@ export const requiresWholeSchemaValidation = (
       ) {
         return true;
       }
-    } else if (SCHEMA_ARRAY_KEYWORDS.has(key) && Array.isArray(child)) {
-      if (child.some(value => requiresWholeSchemaValidation(value as JsonSchema, seen))) {
-        return true;
-      }
     } else if (SCHEMA_VALUE_KEYWORDS.has(key)) {
       const values = Array.isArray(child) ? child : [child];
+
       if (values.some(value => requiresWholeSchemaValidation(value as JsonSchema, seen))) {
         return true;
       }
@@ -198,21 +317,32 @@ export const requiresPermissiveMaterialization = (schema: JsonSchema): boolean =
       (Object.keys(schema).some(key => TYPELESS_TYPE_SCOPED_KEYWORDS.has(key)) ||
         ['if', 'then', 'else', 'not'].some(key => key in schema))));
 
-/**
- * The guard schema for a node nested at `path` inside `root`: the enclosing
- * document pointed at that node, so local `$ref`s resolve exactly as they do
- * for the document root. Draft 7 ignores the keywords next to `$ref`, which
- * is what lets the root's own assertions be reused as the pointer carrier.
- */
+/** Addresses a nested guard within its enclosing document. */
+type NestedGuard = { root: Record<string, unknown>; id: string; pointer: string };
+const nestedGuards = new WeakMap<object, NestedGuard>();
+
+export const schemaDraft = jsonSchemaDraft;
+
 export const guardSchemaAt = (
   node: JsonSchema,
   refs: { root?: JsonSchema; path: ReadonlyArray<string | number> }
-): JsonSchema =>
-  isObject(refs.root) && refs.path.length > 0
-    ? // `encodePointer` is the interpreter's own key encoding, so the pointer
-      // lands on exactly the lookup entry `dereference` registered.
-      { ...refs.root, $ref: `#/${refs.path.map(part => encodePointer(String(part))).join('/')}` }
-    : node;
+): JsonSchema => {
+  if (!isObject(refs.root) || refs.path.length === 0) return node;
+
+  const id = new URL(
+    typeof refs.root.$id === 'string'
+      ? refs.root.$id
+      : typeof refs.root.id === 'string'
+        ? refs.root.id
+        : '',
+    'https://schemas.composio.invalid/tool'
+  ).href;
+  const pointer = `#/${refs.path.map(part => encodePointer(String(part))).join('/')}`;
+  const carrier = { $ref: `${id}${pointer}` };
+
+  nestedGuards.set(carrier, { root: refs.root, id, pointer });
+  return carrier;
+};
 
 /** The interpreter spelling of one `patternProperties` key. */
 type PatternKeySpelling = (pattern: string) => string;
@@ -231,25 +361,32 @@ const patternKeyRenamer = (
   renamed: Map<string, string> = new Map()
 ): PatternKeyRenamer => {
   const cache = new WeakMap<object, ReadonlyMap<string, string>>();
+
   return patternProperties => {
     const cached = cache.get(patternProperties);
+
     if (cached) {
       return cached;
     }
 
     const renames = new Map<string, string>();
     const used = new Set<string>();
+
     for (const key of Object.keys(patternProperties)) {
       let spelling = spell(key);
+
       while (used.has(spelling)) {
         spelling = `(?:${spelling})`;
       }
+
       used.add(spelling);
       renames.set(key, spelling);
+
       if (spelling !== key) {
         renamed.set(spelling, key);
       }
     }
+
     cache.set(patternProperties, renames);
     return renames;
   };
@@ -263,42 +400,23 @@ const patternKeyRenamer = (
  * cannot backtrack beyond the key length). Interpreter matching then agrees
  * with RE2 on every key it can see.
  *
- * Returns the RE2 matcher of each key, or `undefined` for a key that does not
- * compile in the Unicode grammar: the interpreter throws on it when reached,
- * which fails the guard closed, as it always has. A key that compiles but
- * needs a backtracking engine is rejected at conversion, as the native object
- * parser does.
+ * Every key must compile into a linear matcher at construction.
  */
-const collectPatternKeyMatchers = (
-  nodes: readonly SchemaNode[]
-): Map<string, PatternMatcher | undefined> => {
-  const matchers = new Map<string, PatternMatcher | undefined>();
+const collectPatternKeyMatchers = (nodes: readonly SchemaNode[]): Map<string, PatternMatcher> => {
+  const matchers = new Map<string, PatternMatcher>();
+
   for (const { value, path } of nodes) {
     if (!isObject(value.patternProperties)) {
       continue;
     }
+
     for (const key of Object.keys(value.patternProperties)) {
       if (matchers.has(key)) {
         continue;
       }
-      let matcher: PatternMatcher | undefined;
-      try {
-        matcher = createPatternMatcher(key);
-      } catch {
-        matcher = undefined;
-      }
-      if (matcher !== undefined && matcher.kind !== 'linear') {
-        if (unicodeSpellingCompiles(key)) {
-          throw new InvalidPatternError(
-            'patternProperties',
-            key,
-            [...path, 'patternProperties', key],
-            'unsupported',
-            'patternProperties keys must not use lookaround or backreferences'
-          );
-        }
-        matcher = undefined;
-      }
+
+      const matcher = compilePattern('patternProperties', key, { path: [...path] }).matcher;
+
       matchers.set(key, matcher);
     }
   }
@@ -307,16 +425,7 @@ const collectPatternKeyMatchers = (
 };
 
 /** The Unicode spelling of a key that cannot be matched with RE2. */
-const fallbackKeySpelling = (pattern: string): string => toUnicodePattern(pattern) ?? pattern;
-
-const unicodeSpellingCompiles = (pattern: string): boolean => {
-  try {
-    new RegExp(fallbackKeySpelling(pattern), 'u');
-    return true;
-  } catch {
-    return false;
-  }
-};
+const fallbackKeySpelling = (pattern: string): string => toUnicodePattern(pattern)!;
 
 /** Every object key anywhere in `value`. */
 const collectInstanceKeys = (
@@ -327,7 +436,9 @@ const collectInstanceKeys = (
   if (typeof value !== 'object' || value === null || seen.has(value)) {
     return keys;
   }
+
   seen.add(value);
+
   if (Array.isArray(value)) {
     value.forEach(item => collectInstanceKeys(item, keys, seen));
   } else {
@@ -336,6 +447,7 @@ const collectInstanceKeys = (
       collectInstanceKeys(child, keys, seen);
     }
   }
+
   return keys;
 };
 
@@ -348,20 +460,26 @@ const spellKeyTrie = (node: KeyTrie): string => {
   const branches = [...node.children].map(([char, child]) => {
     let spelling = char.replace(UNICODE_SYNTAX_CHARACTER, '\\$&');
     let next = child;
+
     // Collapse single-path runs so nesting grows only at branch points.
     while (!next.end && next.children.size === 1) {
       const [[nextChar, grandchild]] = next.children;
+
       spelling += nextChar.replace(UNICODE_SYNTAX_CHARACTER, '\\$&');
       next = grandchild;
     }
+
     return spelling + spellKeyTrie(next);
   });
+
   if (branches.length === 0) {
     return '';
   }
+
   if (branches.length === 1 && !node.end) {
     return branches[0];
   }
+
   return `(?:${branches.join('|')}${node.end ? '|' : ''})`;
 };
 
@@ -374,28 +492,27 @@ const literalKeysPattern = (keys: readonly string[]): string => {
   if (keys.length === 0) {
     return '[]';
   }
+
   const root: KeyTrie = { end: false, children: new Map() };
+
   for (const key of keys) {
     let node = root;
+
     for (const char of key) {
       let child = node.children.get(char);
+
       if (!child) {
         child = { end: false, children: new Map() };
         node.children.set(char, child);
       }
+
       node = child;
     }
+
     node.end = true;
   }
-  return `^${spellKeyTrie(root)}$`;
-};
 
-const decodePointerSegment = (segment: string): string => {
-  try {
-    return decodeURI(segment).replace(/~1/g, '/').replace(/~0/g, '~');
-  } catch {
-    return segment;
-  }
+  return `^${spellKeyTrie(root)}$`;
 };
 
 /**
@@ -409,23 +526,31 @@ const positionAfter = (position: PointerPosition, key: string, child: unknown): 
   if (position !== 'keyword') {
     return position === 'other' ? 'other' : 'keyword';
   }
+
   if (key === 'patternProperties') {
     return 'patternKey';
   }
+
   if (SCHEMA_MAP_KEYWORDS.has(key)) {
     return 'name';
   }
+
   if (SCHEMA_ARRAY_KEYWORDS.has(key) || (SCHEMA_VALUE_KEYWORDS.has(key) && Array.isArray(child))) {
     return 'index';
   }
+
   return SCHEMA_VALUE_KEYWORDS.has(key) ? 'keyword' : 'other';
 };
 
 /**
- * A local `$ref` rewritten to address the renamed `patternProperties` keys of
- * the interpreter copy. `root` is the unrenamed document it points into. Only
- * a segment in keyword position is a keyword, so a definition that happens to
- * be named `patternProperties` is not mistaken for one.
+ * A local `$ref` respelled the way the interpreter registers schemas: each
+ * token encoded with its `encodePointer`, and a token naming a renamed
+ * `patternProperties` key of the interpreter copy replaced by its spelling.
+ * The interpreter looks a reference up by its exact URI, so a reference that
+ * spells a token with other percent-encoding (`%24` for `$`) would miss the
+ * schema it addresses. `root` is the unrenamed document it points into. Only a
+ * token in keyword position is a keyword, so a definition that happens to be
+ * named `patternProperties` is not mistaken for one.
  */
 const renameRefThroughPatternKeys = (
   ref: string,
@@ -433,37 +558,31 @@ const renameRefThroughPatternKeys = (
   renamePatternKeys: PatternKeyRenamer,
   schemaObjects: WeakSet<object>
 ): string => {
-  if (!ref.startsWith('#/')) {
+  // Reference preflight has already decoded every evaluated pointer.
+  const tokens = ref.startsWith('#/') ? decodeJsonPointer(ref.slice(1)) : undefined;
+
+  if (tokens === undefined) {
     return ref;
   }
 
   let node: unknown = root;
   let position: PointerPosition = 'keyword';
-  let changed = false;
-  const renamed = ref
-    .slice(2)
-    .split('/')
-    .map(segment => {
-      if (position === 'other' && isObject(node) && schemaObjects.has(node)) {
-        position = 'keyword';
-      }
-      const key = decodePointerSegment(segment);
-      let result = segment;
-      if (position === 'patternKey' && isObject(node)) {
-        const renamedKey = renamePatternKeys(node).get(key);
-        if (renamedKey !== undefined && renamedKey !== key) {
-          result = encodePointer(renamedKey);
-          changed = true;
-        }
-      }
-      const child =
-        isObject(node) || Array.isArray(node) ? (node as Record<string, unknown>)[key] : undefined;
-      position = positionAfter(position, key, child);
-      node = child;
-      return result;
-    });
+  const spelled = tokens.map(key => {
+    if (position === 'other' && isObject(node) && schemaObjects.has(node)) {
+      position = 'keyword';
+    }
 
-  return changed ? `#/${renamed.join('/')}` : ref;
+    const renamedKey =
+      position === 'patternKey' && isObject(node) ? renamePatternKeys(node).get(key) : undefined;
+    // A pointer into an embedded `$id` resource may leave the root document.
+    const child = isObject(node) || Array.isArray(node) ? Reflect.get(node, key) : undefined;
+
+    position = positionAfter(position, key, child);
+    node = child;
+    return encodePointer(renamedKey ?? key);
+  });
+
+  return `#/${spelled.join('/')}`;
 };
 
 const PATTERN_FORMAT_PREFIX = 'composio-pattern:';
@@ -475,29 +594,31 @@ type PatternFormats = Map<string, (value: string) => boolean>;
  * Adds `pattern` to `formats` as an interpreter format that tests it as the
  * native string parser does (legacy grammar, RE2 with a bounded fallback; see
  * `compilePattern`), and returns the format name. Returns `undefined` for a
- * pattern that does not compile at all, which the interpreter then reports as
- * it always has. `matchers` caches compiled patterns across validations.
+ * supported pattern. Unsupported syntax fails at construction. `matchers`
+ * caches compiled patterns across validations.
  */
 const patternFormat = (
   pattern: string,
   formats: PatternFormats,
-  matchers: Map<string, PatternMatcher>
+  matchers: Map<string, PatternMatcher>,
+  maxLength: unknown
 ): string | undefined => {
   const name = `${PATTERN_FORMAT_PREFIX}${pattern}`;
+  const checked = compilePattern('pattern', pattern, { path: [], maxLength }).matcher;
+
   if (!formats.has(name)) {
     let matcher = matchers.get(pattern);
+
     if (matcher === undefined) {
-      try {
-        new RegExp(pattern);
-      } catch {
-        return undefined;
-      }
-      matcher = createPatternMatcher(pattern);
+      matcher = checked;
       matchers.set(pattern, matcher);
     }
+
     const compiled = matcher;
+
     formats.set(name, value => patternMatches(compiled, value));
   }
+
   return name;
 };
 
@@ -519,17 +640,22 @@ const patternFormat = (
 const prepareInterpreterSchema = (
   value: Record<string, unknown>,
   root: unknown,
+  draft: ReturnType<typeof jsonSchemaDraft>,
   formats: PatternFormats,
   patternMatchers: Map<string, PatternMatcher>,
   renamePatternKeys: PatternKeyRenamer,
   schemaObjects: WeakSet<object>
 ): void => {
+  for (const key of Object.keys(value))
+    if (!isJsonSchemaKeywordActive(key, draft)) delete value[key];
+
   if (value.exclusiveMinimum === true && typeof value.minimum === 'number') {
     value.exclusiveMinimum = value.minimum;
     delete value.minimum;
   } else if (typeof value.exclusiveMinimum === 'boolean') {
     delete value.exclusiveMinimum;
   }
+
   if (value.exclusiveMaximum === true && typeof value.maximum === 'number') {
     value.exclusiveMaximum = value.maximum;
     delete value.maximum;
@@ -540,126 +666,228 @@ const prepareInterpreterSchema = (
   if (typeof value.$ref === 'string') {
     value.$ref = renameRefThroughPatternKeys(value.$ref, root, renamePatternKeys, schemaObjects);
   }
+
   const patternFormatName =
     typeof value.pattern === 'string'
-      ? patternFormat(value.pattern, formats, patternMatchers)
+      ? patternFormat(value.pattern, formats, patternMatchers, value.maxLength)
       : undefined;
+
   if (patternFormatName !== undefined) {
     delete value.pattern;
+
     if (value.format === undefined) {
       value.format = patternFormatName;
     } else {
       const allOf = Array.isArray(value.allOf) ? value.allOf : [];
+
       value.allOf = [...allOf, { format: patternFormatName }];
     }
   }
+
   if (isObject(value.patternProperties)) {
     const renames = renamePatternKeys(value.patternProperties);
+
     value.patternProperties = Object.fromEntries(
       Object.entries(value.patternProperties).map(([pattern, schema]) => [
-        renames.get(pattern) ?? pattern,
+        renames.get(pattern)!,
         schema,
       ])
     );
   }
 };
 
+type ValidateValue = (value: unknown) => ValidationResult;
+type ValidatorAt = (pointer?: string) => ValidateValue;
+
 type PreparedInterpreter = {
-  validator: Validator;
+  schemaAt: (pointer?: string) => InterpreterSchema | boolean;
+  lookup: ReturnType<typeof dereference>;
   formats: PatternFormats;
   /** Interpreter spelling of each respelled `patternProperties` key, to its key. */
   renamed: ReadonlyMap<string, string>;
 };
 
-/**
- * The Draft 7 guard for `jsonSchema`: validates a source value against the
- * complete schema with the interpreter, with patterns spelled as the native
- * parsers match them. The backend attaches it to the parsed schema so it runs
- * before defaults and other transforms.
- */
-export const createWholeSchemaGuard = (jsonSchema: JsonSchema): WholeSchemaGuard => {
+const prepareDocument = (
+  original: JsonSchema,
+  draft: ReturnType<typeof jsonSchemaDraft>,
+  scopeId?: string
+): ValidatorAt => {
+  const document = bridgeAnnotationReferences(original);
+  const aliases = isObject(document) ? annotationAliases.get(document) : undefined;
+  const resolveAnnotation = aliases && createJsonSchemaReferenceResolver(original);
   const patternMatchers = new Map<string, PatternMatcher>();
-  const originalNodes = [...interpreterSchemaNodes(jsonSchema)];
+  const selected = interpretedSchemaObjects(document);
+  const originalNodes = [...interpreterSchemaNodes(document)].filter(({ value }) =>
+    selected.has(value)
+  );
+  const selectedPaths = new Set(originalNodes.map(({ path }) => JSON.stringify(path)));
   const schemaObjects = new WeakSet(originalNodes.map(node => node.value));
   const keyMatchers = collectPatternKeyMatchers(originalNodes);
 
   const prepare = (spell: PatternKeySpelling): PreparedInterpreter => {
-    const interpreterSchema = structuredClone(jsonSchema);
+    const interpreterSchema = structuredClone(document);
     const formats: PatternFormats = new Map();
     const renamed = new Map<string, string>();
     const renamePatternKeys = patternKeyRenamer(spell, renamed);
     // Capture targets before key renaming changes the paths that address them.
-    const nodes = [...interpreterSchemaNodes(interpreterSchema)];
+    const nodes = [...interpreterSchemaNodes(interpreterSchema)].filter(({ path }) =>
+      selectedPaths.has(JSON.stringify(path))
+    );
+
     for (const { value } of nodes) {
       prepareInterpreterSchema(
         value,
-        jsonSchema,
+        document,
+        draft,
         formats,
         patternMatchers,
         renamePatternKeys,
         schemaObjects
       );
     }
-    return {
-      validator: new Validator(interpreterSchema as InterpreterSchema, '7', false),
-      formats,
-      renamed,
+
+    const schema = interpreterSchema as InterpreterSchema | boolean;
+    const lookup = dereference(
+      scopeId === undefined ? schema : { ...(schema as InterpreterSchema), $id: scopeId }
+    );
+
+    const schemaAt = (pointer?: string): InterpreterSchema | boolean => {
+      if (pointer === undefined) return schema;
+
+      const alias = resolveAnnotation && aliases.get(resolveAnnotation.resolve(original, pointer));
+      const target = renameRefThroughPatternKeys(
+        pointer,
+        document,
+        renamePatternKeys,
+        schemaObjects
+      );
+      const carrier = { $ref: alias ?? `${scopeId}${target}` };
+
+      // Resolve the carrier URI without walking the enclosing document again.
+      dereference(carrier);
+      return carrier;
     };
+
+    return { schemaAt, lookup, formats, renamed };
   };
 
   // Without `patternProperties` the interpreter schema never changes. With
   // them, it is rebuilt for each value, spelling every key as the instance
   // keys it matches.
-  const shared = keyMatchers.size === 0 ? prepare(fallbackKeySpelling) : undefined;
+  const initial = prepare(fallbackKeySpelling);
+  const shared = keyMatchers.size === 0 ? initial : undefined;
+
   const prepareFor = (value: unknown): PreparedInterpreter => {
     if (shared) {
       return shared;
     }
+
     const instanceKeys = [...collectInstanceKeys(value)];
     const spellings = new Map<string, string>();
+
     return prepare(pattern => {
       const cached = spellings.get(pattern);
+
       if (cached !== undefined) {
         return cached;
       }
-      const matcher = keyMatchers.get(pattern);
-      const spelling =
-        matcher === undefined
-          ? fallbackKeySpelling(pattern)
-          : literalKeysPattern(instanceKeys.filter(key => patternMatches(matcher, key)));
+
+      const matcher = keyMatchers.get(pattern)!;
+      const spelling = literalKeysPattern(instanceKeys.filter(key => patternMatches(matcher, key)));
+
       spellings.set(pattern, spelling);
       return spelling;
     });
   };
 
+  return pointer => {
+    const initialSchema = initial.schemaAt(pointer);
+
+    return value => {
+      // The interpreter only reads formats from its process-wide table. Install
+      // this document's patterns only for the duration of the synchronous call.
+      const prepared = prepareFor(value);
+      const schema = prepared === shared ? initialSchema : prepared.schemaAt(pointer);
+
+      try {
+        prepared.formats.forEach((test, name) => {
+          format[name] = test;
+        });
+        const result = withJsonSchemaFormats(() =>
+          validate(value, schema, draft, prepared.lookup, false)
+        );
+
+        for (const issue of result.errors) {
+          prepared.renamed.forEach((key, spelling) => {
+            issue.error = issue.error.split(`"${spelling}"`).join(`"${key}"`);
+            issue.keywordLocation = issue.keywordLocation
+              .split(`/patternProperties/${encodePointer(spelling)}`)
+              .join(`/patternProperties/${encodePointer(key)}`);
+          });
+        }
+
+        return result;
+      } finally {
+        prepared.formats.forEach((_, name) => {
+          delete format[name];
+        });
+      }
+    };
+  };
+};
+
+// Nested guards index their enclosing document under an explicit resource URI.
+// Share that index across pointers into the same prepared source and dialect.
+const scopedValidators = new WeakMap<
+  object,
+  Map<ReturnType<typeof jsonSchemaDraft>, ValidatorAt>
+>();
+
+/** Validate source values before native parsers apply defaults or transforms. */
+export const createJsonSchemaValidator = (
+  jsonSchema: JsonSchema,
+  schemaDraftOverride?: ReturnType<typeof jsonSchemaDraft>
+): ValidateValue => {
+  const nested = isObject(jsonSchema) ? nestedGuards.get(jsonSchema) : undefined;
+  const original = (nested?.root ?? jsonSchema) as JsonSchema;
+  const draft = schemaDraftOverride ?? schemaDraft(original);
+
+  if (!nested) return prepareDocument(original, draft)();
+
+  let validators = scopedValidators.get(nested.root);
+
+  if (!validators) {
+    validators = new Map();
+    scopedValidators.set(nested.root, validators);
+  }
+
+  let validatorAt = validators.get(draft);
+
+  if (!validatorAt) {
+    validatorAt = prepareDocument(original, draft, nested.id);
+    validators.set(draft, validatorAt);
+  }
+
+  return validatorAt(nested.pointer);
+};
+
+/** Validates before the native model materializes defaults and annotations. */
+export const createWholeSchemaGuard = (jsonSchema: JsonSchema): WholeSchemaGuard => {
+  const validate = createJsonSchemaValidator(jsonSchema);
+
   return value => {
-    // The interpreter only reads formats from its process-wide table. This
-    // guard's pattern formats live there only for this synchronous call, so
-    // the table does not grow with every distinct pattern ever converted.
-    let result: ReturnType<Validator['validate']>;
-    let prepared: PreparedInterpreter | undefined;
+    let result: ValidationResult;
+
     try {
-      prepared = prepareFor(value);
-      prepared.formats.forEach((test, name) => {
-        format[name] = test;
-      });
-      result = prepared.validator.validate(value);
+      result = validate(value);
     } catch (cause) {
       return `JSON Schema validation failed: ${String(cause)}`;
-    } finally {
-      prepared?.formats.forEach((_, name) => {
-        delete format[name];
-      });
     }
 
     if (!result.valid) {
-      let error = result.errors[0]?.error ?? 'Input does not satisfy the complete JSON Schema.';
-      // Report the schema's own pattern, not its per-value spelling.
-      prepared.renamed.forEach((key, spelling) => {
-        error = error.split(`"${spelling}"`).join(`"${key}"`);
-      });
-      return error;
+      return result.errors[0]!.error;
     }
+
     return undefined;
   };
 };

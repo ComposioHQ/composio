@@ -1,5 +1,5 @@
 import os from 'node:os';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { defaultNodeOs, NodeOs } from 'src/services/node-os';
 

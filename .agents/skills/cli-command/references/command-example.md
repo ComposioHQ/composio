@@ -48,6 +48,7 @@ export const listAccounts = ({ toolkit }: ListParams) =>
       },
       idempotent
     );
+
     yield* ui.output(JSON.stringify(result.items), { force: true });
   });
 ```

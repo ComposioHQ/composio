@@ -102,6 +102,7 @@ type DirEvidence = {
 
 const isTsConfig = (name: string) => {
   const lower = name.toLowerCase();
+
   return lower === 'tsconfig.json' || (lower.startsWith('tsconfig.') && lower.endsWith('.json'));
 };
 
@@ -112,6 +113,7 @@ const countExtensions = (path: Path.Path, files: string[]) => {
 
   for (const file of files) {
     const ext = path.extname(file).toLowerCase();
+
     if (ext === '.ts' || ext === '.tsx' || ext === '.mts') {
       ts += 1;
     } else if (ext === '.js' || ext === '.jsx' || ext === '.mjs') {
@@ -126,21 +128,30 @@ const countExtensions = (path: Path.Path, files: string[]) => {
 
 const chooseJsLanguage = (evidence: DirEvidence): JsLanguage => {
   if (evidence.tsScore > evidence.jsScore) return 'typescript';
+
   if (evidence.jsScore > evidence.tsScore) return 'javascript';
+
   if (evidence.jsHints.tsConfig || evidence.jsHints.tsDependency) return 'typescript';
+
   if (evidence.jsHints.tsFiles && !evidence.jsHints.jsFiles) return 'typescript';
+
   if (evidence.jsHints.jsFiles && !evidence.jsHints.tsFiles) return 'javascript';
+
   if (evidence.jsHints.denoConfig) return 'typescript';
+
   return 'javascript';
 };
 
 const pickBestWeak = (candidate: DirEvidence, depth: number) => {
   const bestScore = Math.max(candidate.tsScore, candidate.jsScore, candidate.pyScore);
+
   if (bestScore <= 0) return null;
+
   const language =
     candidate.pyScore >= candidate.tsScore && candidate.pyScore >= candidate.jsScore
       ? 'python'
       : chooseJsLanguage(candidate);
+
   return {
     dir: candidate.dir,
     depth,
@@ -164,9 +175,13 @@ const SYSTEM_ROOTS = new Set([
 /** Reject system roots (/, /tmp, /var, /private/tmp, etc.) as project roots. */
 const isSystemRoot = (path: Path.Path, dir: string): boolean => {
   const resolved = path.resolve(dir);
+
   if (SYSTEM_ROOTS.has(resolved)) return true;
+
   const parent = path.dirname(resolved);
+
   if (parent === resolved) return true; // root
+
   return parent === path.resolve('/'); // direct child of root, e.g. /tmp, /var, /usr
 };
 
@@ -198,10 +213,15 @@ const parsePackageManagerField = (pm: string) =>
  */
 const parseUserAgent = (userAgent: string | undefined): JsPackageManager | null => {
   if (!userAgent) return null;
+
   if (userAgent.startsWith('pnpm')) return 'pnpm';
+
   if (userAgent.startsWith('bun')) return 'bun';
+
   if (userAgent.startsWith('yarn')) return 'yarn';
+
   if (userAgent.startsWith('npm')) return 'npm';
+
   return null;
 };
 
@@ -217,10 +237,13 @@ const makeReadFileStringOptional = (fs: FileSystem.FileSystem) => (filePath: str
 
 const makeReadPackageJson = (fs: FileSystem.FileSystem, path: Path.Path) => {
   const readFileStringOptional = makeReadFileStringOptional(fs);
+
   return (dir: string) =>
     Effect.gen(function* () {
       const content = yield* readFileStringOptional(path.join(dir, 'package.json'));
+
       if (!content) return null;
+
       return yield* Effect.try({
         try: () => JSON.parse(content) as Record<string, unknown>,
         catch: toError,
@@ -251,12 +274,13 @@ const analyzeDirectory = (
     const readDirectoryOptional = makeReadDirectoryOptional(fs);
     const readFileStringOptional = makeReadFileStringOptional(fs);
     const readPackageJson = makeReadPackageJson(fs, path);
-
     const lowerFiles = files.map(file => file.toLowerCase());
     const fileSet = new Set(lowerFiles);
     const fileByLower = new Map<string, string>();
+
     for (const file of files) {
       const lower = file.toLowerCase();
+
       if (!fileByLower.has(lower)) fileByLower.set(lower, file);
     }
 
@@ -281,35 +305,42 @@ const analyzeDirectory = (
         jsScore += 3;
         evidence.push('package.json');
       }
+
       if (JS_CONFIG_FILES.has(file)) {
         strongJs = true;
         jsScore += 3;
+
         if (file === 'deno.json' || file === 'deno.jsonc') {
           jsHints.denoConfig = true;
           tsScore += 2;
           evidence.push(file);
         }
       }
+
       if (isTsConfig(file)) {
         strongJs = true;
         tsScore += 5;
         jsHints.tsConfig = true;
         evidence.push('tsconfig');
       }
+
       if (file === 'jsconfig.json') {
         strongJs = true;
         jsScore += 4;
         evidence.push('jsconfig.json');
       }
+
       if (file === 'pnpm-workspace.yaml') {
         strongJs = true;
         jsScore += 3;
         evidence.push('pnpm-workspace.yaml');
       }
+
       if (PYTHON_INDICATORS.has(file)) {
         strongPy = true;
         pyScore += 3;
         evidence.push(file);
+
         if (file === 'uv.lock') pyScore += 2;
       }
     }
@@ -325,18 +356,22 @@ const analyzeDirectory = (
 
     // Score from package.json content
     const packageJson = yield* readPackageJson(dir);
+
     if (packageJson) {
       const deps = (packageJson.dependencies ?? {}) as Record<string, string>;
       const devDeps = (packageJson.devDependencies ?? {}) as Record<string, string>;
+
       if ({ ...deps, ...devDeps }.typescript) {
         tsScore += 4;
         jsHints.tsDependency = true;
         evidence.push('typescript dependency');
       }
+
       const pm =
         typeof packageJson.packageManager === 'string'
           ? parsePackageManagerField(packageJson.packageManager)
           : null;
+
       if (pm) {
         jsScore += 2;
         strongJs = true;
@@ -346,6 +381,7 @@ const analyzeDirectory = (
 
     // Score from pyproject.toml content
     const pyProject = yield* readFileStringOptional(path.join(dir, 'pyproject.toml'));
+
     if (pyProject) {
       const hasPythonSections = [
         '[project]',
@@ -354,6 +390,7 @@ const analyzeDirectory = (
         '[tool.uv]',
         '[build-system]',
       ].some(s => pyProject.includes(s));
+
       if (hasPythonSections) {
         strongPy = true;
         pyScore += 2;
@@ -362,14 +399,17 @@ const analyzeDirectory = (
 
     // Score from file extensions
     const extensionCounts = countExtensions(path, files);
+
     if (extensionCounts.ts > 0) {
       tsScore += Math.min(3, extensionCounts.ts);
       jsHints.tsFiles = true;
     }
+
     if (extensionCounts.js > 0) {
       jsScore += Math.min(3, extensionCounts.js);
       jsHints.jsFiles = true;
     }
+
     if (extensionCounts.py > 0) {
       pyScore += Math.min(3, extensionCounts.py);
     }
@@ -377,17 +417,21 @@ const analyzeDirectory = (
     // Score from subdirectory extensions
     for (const subdir of COMMON_SOURCE_DIRS) {
       if (!fileSet.has(subdir)) continue;
+
       const actualSubdir = fileByLower.get(subdir) ?? subdir;
       const subFiles = yield* readDirectoryOptional(path.join(dir, actualSubdir));
       const subCounts = countExtensions(path, subFiles);
+
       if (subCounts.ts > 0) {
         tsScore += Math.min(2, subCounts.ts);
         jsHints.tsFiles = true;
       }
+
       if (subCounts.js > 0) {
         jsScore += Math.min(2, subCounts.js);
         jsHints.jsFiles = true;
       }
+
       if (subCounts.py > 0) {
         pyScore += Math.min(2, subCounts.py);
       }
@@ -413,6 +457,7 @@ const detectLanguage = (fs: FileSystem.FileSystem, cwd: string) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const dirs = yield* getAncestors(cwd);
+
     let bestWeak: ReturnType<typeof pickBestWeak> | null = null;
     let ambiguous: { dir: string; details: string } | null = null;
 
@@ -431,13 +476,16 @@ const detectLanguage = (fs: FileSystem.FileSystem, cwd: string) =>
             })
           );
         }
+
         if (!systemRoot && !ambiguous)
           ambiguous = { dir, details: `Indicators: ${evidence.evidence.join(', ')}` };
+
         continue;
       }
 
       if (!systemRoot && evidence.strongJs)
         return { language: chooseJsLanguage(evidence), rootDir: dir, evidence } as const;
+
       if (!systemRoot && evidence.strongPy)
         return { language: 'python' as const, rootDir: dir, evidence } as const;
 
@@ -445,6 +493,7 @@ const detectLanguage = (fs: FileSystem.FileSystem, cwd: string) =>
       // arbitrary ancestor directories causes false positives in temp dirs and
       // other shared parent paths outside the actual project.
       const weakCandidate = depth === 0 && !systemRoot ? pickBestWeak(evidence, depth) : null;
+
       if (weakCandidate && (!bestWeak || weakCandidate.score > bestWeak.score))
         bestWeak = weakCandidate;
     }
@@ -489,8 +538,10 @@ const detectJsPackageManager = (fs: FileSystem.FileSystem, cwd: string) =>
 
       if (fileSet.has('package.json')) {
         const pkg = yield* readPackageJson(dir);
+
         if (pkg && typeof pkg.packageManager === 'string') {
           const pm = parsePackageManagerField(pkg.packageManager);
+
           if (pm) return pm;
         }
       }
@@ -506,6 +557,7 @@ const detectJsPackageManager = (fs: FileSystem.FileSystem, cwd: string) =>
     }
 
     const userAgent = parseUserAgent(yield* Effect.orDie(HOST_CONFIG.NPM_CONFIG_USER_AGENT));
+
     if (userAgent) return userAgent;
 
     return 'npm' as const;
@@ -517,6 +569,7 @@ const detectPythonPackageManager = (fs: FileSystem.FileSystem, cwd: string) =>
     const readDirectoryOptional = makeReadDirectoryOptional(fs);
     const readFileStringOptional = makeReadFileStringOptional(fs);
     const dirs = yield* getAncestors(cwd);
+
     let fallback: PythonPackageManager | null = null;
 
     for (const dir of dirs) {
@@ -527,6 +580,7 @@ const detectPythonPackageManager = (fs: FileSystem.FileSystem, cwd: string) =>
 
       if (fileSet.has('pyproject.toml')) {
         const content = yield* readFileStringOptional(path.join(dir, 'pyproject.toml'));
+
         if (content?.includes('[tool.uv]')) return 'uv' as const;
       }
 
@@ -567,6 +621,7 @@ const makeProjectEnvironmentDetector = Effect.gen(function* () {
 
       if (detection.language === 'python') {
         const packageManager = yield* detectPythonPackageManager(fs, detection.rootDir);
+
         return {
           kind: 'python',
           language: 'python',
@@ -577,6 +632,7 @@ const makeProjectEnvironmentDetector = Effect.gen(function* () {
       }
 
       const packageManager = yield* detectJsPackageManager(fs, detection.rootDir);
+
       return {
         kind: 'js',
         language: detection.language,

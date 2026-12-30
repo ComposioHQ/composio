@@ -5,6 +5,7 @@ import { TerminalUI } from 'src/services/terminal-ui';
 const writeJsonDebugLine = (channel: string, payload: Record<string, unknown>) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* ui.error(`[${channel}] ${JSON.stringify(payload)}`);
   });
 

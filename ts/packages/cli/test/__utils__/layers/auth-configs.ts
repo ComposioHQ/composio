@@ -53,5 +53,6 @@ export const AuthConfigsHandlerTest = (fixture: AuthConfigsHandlerFixture = {}) 
       })
     )
   );
+
   return { layer, outputs };
 };

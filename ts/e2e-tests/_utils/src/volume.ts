@@ -11,6 +11,7 @@ import { $ } from 'bun';
 export function generateVolumeName(suiteName: string, nodeVersion: string): string {
   const sanitizedSuite = suiteName.replace(/[^a-zA-Z0-9-]/g, '-');
   const sanitizedVersion = nodeVersion.replace(/\./g, '-');
+
   return `e2e-${sanitizedSuite}-${sanitizedVersion}-${Date.now()}`;
 }
 
@@ -26,7 +27,10 @@ export async function createVolume(name: string): Promise<string> {
 
   if (result.exitCode !== 0) {
     const err = new Error(`Failed to create Docker volume: ${name}`);
-    (err as Error & { cause: Error }).cause = new Error(result.stderr.toString() || result.stdout.toString());
+
+    (err as Error & { cause: Error }).cause = new Error(
+      result.stderr.toString() || result.stdout.toString()
+    );
     throw err;
   }
 
@@ -44,7 +48,9 @@ export async function removeVolume(name: string): Promise<void> {
 
   if (result.exitCode !== 0) {
     // Log but don't throw - cleanup should be best-effort
-    console.warn(`[e2e] Warning: Failed to remove Docker volume ${name}: ${result.stderr.toString()}`);
+    console.warn(
+      `[e2e] Warning: Failed to remove Docker volume ${name}: ${result.stderr.toString()}`
+    );
   }
 }
 
@@ -61,13 +67,18 @@ export async function initializeVolumeOwnership(
 ): Promise<void> {
   // Node images run as node:node
   const user = 'node:node';
-
   // Run a quick container as root to chown the volume contents
-  const result = await $`docker run --rm --user root -v ${volumeName}:/mnt/vol ${imageTag} chown -R ${user} /mnt/vol`.nothrow().quiet();
+  const result =
+    await $`docker run --rm --user root -v ${volumeName}:/mnt/vol ${imageTag} chown -R ${user} /mnt/vol`
+      .nothrow()
+      .quiet();
 
   if (result.exitCode !== 0) {
     const err = new Error(`Failed to initialize volume ownership for: ${volumeName}`);
-    (err as Error & { cause: Error }).cause = new Error(result.stderr.toString() || result.stdout.toString());
+
+    (err as Error & { cause: Error }).cause = new Error(
+      result.stderr.toString() || result.stdout.toString()
+    );
     throw err;
   }
 }

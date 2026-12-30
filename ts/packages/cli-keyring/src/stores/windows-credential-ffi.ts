@@ -64,7 +64,9 @@ const kernel32 = dlopen('kernel32.dll', {
 /** Encode a JS string as a NUL-terminated UTF-16 buffer (`LPCWSTR`). */
 function wstr(value: string): Uint16Array {
   const buffer = new Uint16Array(value.length + 1);
+
   for (let i = 0; i < value.length; i++) buffer[i] = value.charCodeAt(i);
+
   return buffer;
 }
 
@@ -84,6 +86,7 @@ function validateSpecifier(service: string, user: string): void {
         reason: `${param} must be a non-empty string`,
       });
     }
+
     if (value.includes('\0')) {
       throw new KeyringError({ kind: 'Invalid', param, reason: 'must not contain NUL bytes' });
     }
@@ -97,9 +100,11 @@ function validateSpecifier(service: string, user: string): void {
  */
 function lookupError(operation: string): KeyringError {
   const code = kernel32.symbols.GetLastError();
+
   if (code === ERROR_NOT_FOUND || code === 0) {
     return new KeyringError({ kind: 'NoEntry' });
   }
+
   return platformFailure(operation, code);
 }
 
@@ -125,6 +130,7 @@ export class WindowsCredentialFFIStore implements CredentialStore {
     _modifiers: EntryModifiers
   ): Promise<void> {
     validateSpecifier(service, user);
+
     if (secret.byteLength > MAX_SECRET_BYTES) {
       throw new KeyringError({ kind: 'TooLong', attr: 'secret', limit: MAX_SECRET_BYTES });
     }
@@ -134,9 +140,9 @@ export class WindowsCredentialFFIStore implements CredentialStore {
     const target = wstr(targetName(service, user));
     const userName = wstr(user);
     const blob = Uint8Array.from(secret);
-
     const credential = new Uint8Array(CREDENTIAL_SIZE);
     const view = new DataView(credential.buffer);
+
     view.setUint32(OFFSET_TYPE, CRED_TYPE_GENERIC, true);
     view.setBigUint64(OFFSET_TARGET_NAME, BigInt(ptr(target)), true);
     view.setUint32(OFFSET_BLOB_SIZE, blob.byteLength, true);
@@ -146,6 +152,7 @@ export class WindowsCredentialFFIStore implements CredentialStore {
 
     // CredWriteW replaces an existing credential with the same target name.
     const written = advapi32.symbols.CredWriteW(credential, 0);
+
     if (written === 0) {
       throw platformFailure('CredWriteW', kernel32.symbols.GetLastError());
     }
@@ -162,16 +169,20 @@ export class WindowsCredentialFFIStore implements CredentialStore {
       0,
       credentialOut
     );
+
     if (found === 0) {
       throw lookupError('CredReadW');
     }
 
     const credential = credentialOut[0] ?? 0n;
+
     try {
       const view = new DataView(toArrayBuffer(Number(credential) as never, 0, CREDENTIAL_SIZE));
       const size = view.getUint32(OFFSET_BLOB_SIZE, true);
       const blob = view.getBigUint64(OFFSET_BLOB, true);
+
       if (size === 0 || blob === 0n) return new Uint8Array(0);
+
       // Copy: the memory belongs to Windows and is released by CredFree below.
       return new Uint8Array(toArrayBuffer(Number(blob) as never, 0, size)).slice();
     } finally {
@@ -186,6 +197,7 @@ export class WindowsCredentialFFIStore implements CredentialStore {
       CRED_TYPE_GENERIC,
       0
     );
+
     if (deleted === 0) {
       throw lookupError('CredDeleteW');
     }

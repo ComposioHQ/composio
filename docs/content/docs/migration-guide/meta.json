@@ -1,6 +1,7 @@
 {
   "title": "Migration guides",
   "pages": [
+    "python-async",
     "no-auth-to-instant",
     "browser-use-to-hyperbrowser",
     "browser-use-to-browserbase",
@@ -9,6 +10,7 @@
     "direct-to-sessions",
     "mcp-servers-to-sessions",
     "tool-router-beta",
+    "triggers-v1-to-v2",
     "toolkit-versioning",
     "new-sdk"
   ]

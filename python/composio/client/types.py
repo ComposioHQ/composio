@@ -18,6 +18,7 @@ from composio_client.types import (
     connected_account_complete_auth_response,
     connected_account_create_params,
     connected_account_create_response,
+    connected_account_delete_response,
     connected_account_list_params,
     connected_account_list_response,
     connected_account_patch_params,
@@ -56,6 +57,7 @@ from composio_client.types import (
     toolkit_retrieve_scopes_grant_context_params,
     toolkit_retrieve_scopes_grant_context_response,
     trigger_instance_upsert_response,
+    triggers_type_retrieve_enum_response,
     webhook_endpoint_create_params,
     webhook_endpoint_create_response,
     webhook_endpoint_list_params,
@@ -85,6 +87,10 @@ from composio_client.types.project import (
 from composio_client.types.tool_router import (
     session_config_history_params,
     session_config_history_response,
+)
+from composio_client.types.trigger_instances import (
+    manage_delete_response,
+    manage_update_response,
 )
 
 Tool: t.TypeAlias = tool_list_response.Item
@@ -132,6 +138,7 @@ __all__ = (
     "connected_account_complete_auth_response",
     "connected_account_create_params",
     "connected_account_create_response",
+    "connected_account_delete_response",
     "connected_account_list_params",
     "connected_account_list_response",
     "connected_account_patch_params",
@@ -154,9 +161,12 @@ __all__ = (
     "log_create_tool_execution_params",
     "log_create_tool_execution_response",
     "log_retrieve_tool_execution_response",
+    "manage_delete_response",
+    "manage_update_response",
     "session_config_history_params",
     "session_config_history_response",
     "trigger_instance_upsert_response",
+    "triggers_type_retrieve_enum_response",
     "tool_execute_params",
     "tool_execute_response",
     "tool_list_response",

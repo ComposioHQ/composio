@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   formatToolkitVersions,
   formatToolkitVersionsJson,
@@ -42,6 +42,23 @@ describe('toolkits version handler: toolkitVersionsOf', () => {
 });
 
 describe('toolkits version format', () => {
+  it('escapes a catalog name and version history for display', () => {
+    const versions = toolkitVersionsOf({
+      slug: 'tool\tkit',
+      name: 'Tool\nKit',
+      meta: { available_versions: ['1\n2'] },
+    });
+
+    expect(formatToolkitVersions(versions)).toBe(
+      'Toolkit: Tool\\u000aKit (tool\\u0009kit)\nLatest Version: 1\\u000a2\nLast 1 Available Versions:\n- 1\\u000a2'
+    );
+    expect(JSON.parse(formatToolkitVersionsJson(versions))).toEqual({
+      slug: 'tool\tkit',
+      latest_version: '1\n2',
+      available_versions_last_20: ['1\n2'],
+    });
+  });
+
   it('[Given] no versions [Then] both renderers say so', () => {
     const versions = toolkitVersionsOf({ slug: 'gmail', name: 'Gmail' });
 

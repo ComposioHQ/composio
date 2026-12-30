@@ -47,11 +47,13 @@ export const memoizeInProcess = <I, A, E, R>(options: {
       Effect.suspend(() => {
         const key = options.keyOf(input);
         const existing = cache.get(key);
+
         if (existing) {
           return Effect.succeed(existing);
         }
 
         const cell = Deferred.makeUnsafe<A, E>();
+
         cache.set(key, cell);
         return options.make(input).pipe(
           Effect.exit,
@@ -59,6 +61,7 @@ export const memoizeInProcess = <I, A, E, R>(options: {
             if (!Exit.isSuccess(exit) && cache.get(key) === cell) {
               cache.delete(key);
             }
+
             return Deferred.done(cell, exit);
           }),
           Effect.forkDetach,
@@ -68,6 +71,7 @@ export const memoizeInProcess = <I, A, E, R>(options: {
     ).pipe(Effect.flatMap(cell => Deferred.await(cell)));
 
   const memo = Object.assign(load, { clear: () => cache.clear() });
+
   memos.add(memo);
   return memo;
 };

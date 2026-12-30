@@ -21,6 +21,7 @@ export class ObjectType extends TypeBuilder {
     for (const item of items) {
       this.add(item);
     }
+
     return this;
   }
 

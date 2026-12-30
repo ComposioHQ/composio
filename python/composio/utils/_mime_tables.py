@@ -1,6 +1,6 @@
 """Generated from test/fixtures/mime/contract.json.
 
-Do not edit: change the contract and run ``node test/fixtures/mime/generate-mime-tables.mjs``.
+Do not edit: change the contract and run ``bun test/fixtures/mime/generate-mime-tables.ts``.
 """
 
 DEFAULT_MIME_TYPE = "application/octet-stream"

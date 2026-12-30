@@ -34,14 +34,17 @@ global.fetch = mockFetch;
 const transferUntilAborted = (_url: string, init?: RequestInit): Promise<Response> =>
   new Promise((_resolve, reject) => {
     const signal = init?.signal;
+
     if (!signal) {
       reject(new Error('fetch was called without the caller signal'));
       return;
     }
+
     if (signal.aborted) {
       reject(signal.reason);
       return;
     }
+
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   });
 
@@ -52,11 +55,14 @@ const transferUntilAborted = (_url: string, init?: RequestInit): Promise<Respons
  */
 const responseWithStalledBody = () => {
   const state = { bodyRead: false };
+
   const fetchImpl = (_url: string, init?: RequestInit): Promise<Response> => {
     const signal = init?.signal;
+
     if (!signal) {
       return Promise.reject(new Error('fetch was called without the caller signal'));
     }
+
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
         signal.addEventListener('abort', () => controller.error(signal.reason), { once: true });
@@ -65,12 +71,15 @@ const responseWithStalledBody = () => {
         if (state.bodyRead) {
           return new Promise<void>(() => {});
         }
+
         state.bodyRead = true;
         controller.enqueue(new Uint8Array(4));
       },
     });
+
     return Promise.resolve(new Response(body, { status: 200 }));
   };
+
   return { state, fetchImpl };
 };
 
@@ -98,6 +107,7 @@ describe('Files request cancellation', () => {
       new_presigned_url: 'https://s3.example.com/upload',
     });
     const client = { files: { createPresignedURL } } as unknown as ComposioClient;
+
     files = new Files(client);
   });
 
@@ -108,6 +118,7 @@ describe('Files request cancellation', () => {
   describe('upload', () => {
     it('sends the caller signal with the presigned-URL request and the S3 transfer', async () => {
       const controller = new AbortController();
+
       mockFetch.mockResolvedValueOnce(new Response(null, { status: 200 }));
 
       await expect(files.upload(uploadParams, { signal: controller.signal })).resolves.toEqual({
@@ -127,9 +138,11 @@ describe('Files request cancellation', () => {
 
     it('rejects with ComposioRequestCancelledError when aborted during the S3 transfer', async () => {
       const controller = new AbortController();
+
       mockFetch.mockImplementationOnce(transferUntilAborted);
 
       const upload = files.upload(uploadParams, { signal: controller.signal });
+
       await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
       controller.abort();
 
@@ -155,12 +168,14 @@ describe('Files request cancellation', () => {
 
     it('rejects with ComposioRequestCancelledError when aborted while reading a URL', async () => {
       const controller = new AbortController();
+
       mockFetch.mockImplementationOnce(transferUntilAborted);
 
       const upload = files.upload(
         { ...uploadParams, file: 'https://files.example.com/report.pdf' },
         { signal: controller.signal }
       );
+
       await vi.waitFor(() =>
         expect(mockFetch).toHaveBeenCalledWith(
           'https://files.example.com/report.pdf',
@@ -185,9 +200,11 @@ describe('Files request cancellation', () => {
   describe('download', () => {
     it('rejects with ComposioRequestCancelledError and writes nothing when aborted', async () => {
       const controller = new AbortController();
+
       mockFetch.mockImplementationOnce(transferUntilAborted);
 
       const download = files.download(downloadParams, { signal: controller.signal });
+
       await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
       controller.abort();
 
@@ -207,9 +224,11 @@ describe('Files request cancellation', () => {
     it('rejects with ComposioRequestCancelledError and writes nothing when aborted while reading the body', async () => {
       const controller = new AbortController();
       const { state, fetchImpl } = responseWithStalledBody();
+
       mockFetch.mockImplementationOnce(fetchImpl);
 
       const download = files.download(downloadParams, { signal: controller.signal });
+
       await vi.waitFor(() => expect(state.bodyRead).toBe(true));
       controller.abort();
 
@@ -219,13 +238,16 @@ describe('Files request cancellation', () => {
 
     it('rejects with ComposioRequestCancelledError when aborted with a custom reason', async () => {
       const controller = new AbortController();
+
       mockFetch.mockImplementationOnce(transferUntilAborted);
 
       const download = files.download(downloadParams, { signal: controller.signal });
+
       await vi.waitFor(() => expect(mockFetch).toHaveBeenCalled());
       controller.abort('caller gave up');
 
       const error = await download.catch((e: unknown) => e);
+
       expect(error).toBeInstanceOf(ComposioRequestCancelledError);
       expect((error as Error).message).toBe('Request was cancelled by the caller');
       expect((error as Error).cause).toBeUndefined();

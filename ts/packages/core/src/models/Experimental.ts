@@ -63,6 +63,7 @@ export function serializeAclConfigForWire(
     | undefined
 ): NonNullable<ExperimentalWire['acl_config_for_shared']> | undefined {
   if (acl === undefined) return undefined;
+
   return {
     ...(acl.allowAllUsers !== undefined && { allow_all_users: acl.allowAllUsers }),
     ...(acl.allowedUserIds !== undefined && { allowed_user_ids: acl.allowedUserIds }),
@@ -80,14 +81,18 @@ export function serializeExperimentalForWire(
   experimental: ConnectedAccountExperimental | undefined
 ): ExperimentalWire | undefined {
   if (experimental === undefined) return undefined;
+
   const aclWire = serializeAclConfigForWire(experimental.aclConfigForShared);
   const wire: ExperimentalWire = {};
+
   if (experimental.accountType !== undefined) {
     wire.account_type = experimental.accountType;
   }
+
   if (aclWire !== undefined) {
     wire.acl_config_for_shared = aclWire;
   }
+
   return wire;
 }
 
@@ -102,6 +107,7 @@ export async function updateConnectedAccountAcl(
   params: UpdateConnectedAccountAclParams
 ): Promise<ConnectedAccountPatchResponse> {
   const parsedParams = UpdateConnectedAccountAclParamsSchema.safeParse(params);
+
   if (!parsedParams.success) {
     throw new ValidationError('Failed to parse connected account ACL update params', {
       cause: parsedParams.error,
@@ -124,6 +130,7 @@ export async function updateConnectedAccountAcl(
     ) {
       throw new ComposioAclOnlyForSharedError(error.message, { cause: error });
     }
+
     throw error;
   }
 }

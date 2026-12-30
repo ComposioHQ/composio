@@ -48,9 +48,11 @@ function addNullToType(type: unknown): unknown {
   if (typeof type === 'string') {
     return type === 'null' ? type : [type, 'null'];
   }
+
   if (Array.isArray(type)) {
     return type.includes('null') ? type : [...type, 'null'];
   }
+
   return type;
 }
 
@@ -62,7 +64,6 @@ export function relaxOutputSchema<T>(schema: T): T {
   if (!isPlainObject(schema)) return schema;
 
   const result: Record<string, unknown> = { ...schema };
-
   // Decide object-ness from the *original* type before it is rewritten below.
   const originalType = result.type;
   const isObjectSchema =
@@ -109,6 +110,7 @@ export function relaxOutputSchema<T>(schema: T): T {
 
   for (const key of SUBSCHEMA_LIST_KEYS) {
     const value = result[key];
+
     if (Array.isArray(value)) {
       result[key] = value.map(entry => relaxOutputSchema(entry));
     }
@@ -116,6 +118,7 @@ export function relaxOutputSchema<T>(schema: T): T {
 
   for (const key of SUBSCHEMA_MAP_KEYS) {
     const value = result[key];
+
     if (isPlainObject(value)) {
       result[key] = Object.fromEntries(
         Object.entries(value).map(([name, sub]) => [name, relaxOutputSchema(sub)])

@@ -1,5 +1,5 @@
 import { readdirSync, readFileSync } from 'node:fs';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import {
   appendManagedBlocks,
   pathBlockForShell,
@@ -36,7 +36,6 @@ describe('managed PATH block conformance with install.sh', () => {
     const shell = readFixture(caseName, 'shell').trim() as Shell;
     const before = readFixture(caseName, 'before');
     const expected = readFixture(caseName, 'after');
-
     // Mirror installShellIntegration's write flow: a current block leaves the
     // file untouched, a stale block is reconciled, and an absent block is
     // appended after the existing content.

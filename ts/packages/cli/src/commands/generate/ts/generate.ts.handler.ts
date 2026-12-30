@@ -84,10 +84,8 @@ function fetchFilteredData(
 
     // Build version specs for each requested toolkit
     const versionSpecs = buildToolkitVersionSpecs(slugs, versionOverrides);
-
     // Build the version map (only includes non-'latest' versions from the filtered toolkits)
     const versionMap = buildVersionMapFromSpecs(versionSpecs);
-
     const [filteredToolkits, filteredTriggerTypes, filteredTypeableTools] = yield* Effect.all(
       [
         // Fetch only the specified toolkits by slug
@@ -215,13 +213,10 @@ function fetchAllDataWithOverrides(
       Effect.flatMap(() => client.getToolkits())
     );
     const allSlugs = allToolkits.map(t => t.slug);
-
     // 2. Build version specs (overridden toolkits get specific version, rest get 'latest')
     const versionSpecs = buildToolkitVersionSpecs(allSlugs, versionOverrides);
-
     // Build the version map (only includes non-'latest' versions)
     const versionMap = buildVersionMapFromSpecs(versionSpecs);
-
     // 3. Fetch trigger types and tools in parallel
     const [allTriggerTypes, allTypeableTools] = yield* Effect.all(
       [
@@ -342,12 +337,10 @@ export function generateTypescriptTypeStubs(params: GenerateTsParams) {
 
     // Read toolkit version overrides from environment variables
     const versionOverrides = yield* getToolkitVersionOverrides;
-
     // Normalize toolkit slugs if specified (lowercase for API filtering)
     const toolkitSlugsFilter = Array.isReadonlyArrayNonEmpty(params.toolkits)
       ? params.toolkits.map(s => s.toLowerCase())
       : null;
-
     // Validate toolkit version overrides before fetching data
     // This will log detected overrides, validate them against API, and warn about unused ones
     const { validatedOverrides } = yield* validateToolkitVersionOverrides({
@@ -372,7 +365,6 @@ export function generateTypescriptTypeStubs(params: GenerateTsParams) {
           triggerTypes,
           versionMap,
         });
-
         // The TypeScript sources and, when transpiled, each file's JavaScript and
         // declaration file, all written by the generator itself.
         const sources = yield* generation.generateTypeScriptSources({
@@ -418,6 +410,7 @@ export function generateTypescriptTypeStubs(params: GenerateTsParams) {
 
     // Log API metrics
     const metrics = yield* client.getMetrics();
+
     yield* logMetrics(metrics);
 
     yield* ui.outro('Done');

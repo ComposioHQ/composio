@@ -1,0 +1,13 @@
+{
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "install:tanstack-ai": "pnpm --dir /app/ts/packages/json-schema-to-zod pack --pack-destination \"$PWD\" --silent >/dev/null && pnpm --dir /app/ts/packages/core pack --pack-destination \"$PWD\" --silent >/dev/null && pnpm --dir /app/ts/packages/providers/tanstack-ai pack --pack-destination \"$PWD\" --silent >/dev/null && npm install --ignore-scripts --legacy-peer-deps --package-lock=false ./composio-json-schema-to-zod-*.tgz ./composio-core-*.tgz ./composio-tanstack-ai-*.tgz",
+    "typecheck": "tsc --noEmit && echo tanstack ai typecheck passed"
+  },
+  "dependencies": {
+    "@tanstack/ai": "1.11.0",
+    "typescript": "5.8.3",
+    "zod": "4.6.7"
+  }
+}

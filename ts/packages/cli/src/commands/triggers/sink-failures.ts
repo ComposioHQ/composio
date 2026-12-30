@@ -40,6 +40,7 @@ export const makeSinkFailures = (params: {
         count += 1;
         // The message can quote a remote error or an event-derived path.
         yield* params.ui.log.warn(escapeTerminalText(message));
+
         if (params.failFast) {
           yield* params.stop;
           return yield* Effect.interrupt;
@@ -49,7 +50,9 @@ export const makeSinkFailures = (params: {
       if (count === 0) {
         return Effect.void;
       }
+
       const summary = params.summary(count);
+
       return params.failFast ? reportFailure(params.ui, summary) : params.ui.error(summary);
     }),
   };

@@ -43,7 +43,7 @@ while True:
     tool_calls = [o for o in response.output if o.type == "function_call"]
     if not tool_calls:
         break
-    results = composio.provider.handle_tool_calls(response=response, session=session)
+    results = composio.provider.handle_tool_calls(response=response, session=session, tools=tools)
     response = client.responses.create(
         model="gpt-5.2",
         tools=tools,
@@ -59,6 +59,8 @@ for item in response.output:
     if item.type == "message":
         print(item.content[0].text)
 ```
+
+For strict Responses tools, keep the declarations you send to OpenAI and pass them as `tools=` to `handle_tool_calls` or `execute_tool_call`. The provider uses those declarations to validate arguments. You must pass `tools=` when you fetch the same tool with a different input schema, for example through a schema modifier.
 
 ## Chat Completions
 

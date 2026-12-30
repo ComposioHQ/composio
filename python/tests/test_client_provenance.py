@@ -25,7 +25,7 @@ def test_product_provenance_on_request(clone):
         base_url="https://backend.invalid",
         http_client=httpx.Client(transport=httpx.MockTransport(respond)),
     ) as client:
-        request_client = client.without_retries if clone else client
+        request_client = client.without_retries if clone else client  # ty: ignore[missing-attribute]
         request_client.tools.list(limit=1)
 
     headers = requests[0].headers

@@ -70,13 +70,16 @@ const normalizeLookupError = <E>(error: E): ProjectResolutionError | E => {
       message: `Developer project "${error.projectName}" was not found in org "${error.orgId}". Run \`composio dev init\` or \`composio dev projects list\`.`,
     });
   }
+
   if (error instanceof AmbiguousDeveloperProjectNameError) {
     return new ProjectResolutionError({
       reason: 'ambiguous_project_name',
       message: `Developer project name "${error.projectName}" is ambiguous in org "${error.orgId}". Use an exact unique project name.`,
     });
   }
+
   const apiMessage = isAPIError(error) ? extractMessage(error) : undefined;
+
   return apiMessage === undefined
     ? error
     : new ProjectResolutionError({ reason: 'request_failed', message: apiMessage, cause: error });
@@ -121,14 +124,17 @@ const localDeveloperProject = (params: {
 }) =>
   Effect.gen(function* () {
     const localProject = yield* params.projectContext.resolve;
+
     if (Option.isNone(localProject)) {
       return Result.fail<DirectoryProjectRefusal>({ reason: 'missing_developer_project' });
     }
+
     const { orgId, projectId, projectName } = localProject.value;
     const allowed = yield* Option.match(params.storedOrgId, {
       onSome: storedOrgId => Effect.succeed(storedOrgId === orgId),
       onNone: () => userKeyBelongsToOrg({ apiKey: params.apiKey, orgId }),
     });
+
     if (!allowed) {
       return Result.fail<DirectoryProjectRefusal>({
         reason: 'org_mismatch',
@@ -136,6 +142,7 @@ const localDeveloperProject = (params: {
         storedOrgId: params.storedOrgId,
       });
     }
+
     return Result.succeed({
       orgId,
       projectId,
@@ -181,6 +188,7 @@ const defaultProjectNotice = (
   const which = Option.isSome(storedOrgId)
     ? 'the newest developer project in the org you are logged in to'
     : 'the newest developer project in the org you joined most recently';
+
   return `${refusalSummary(refusal)}; using "${project.projectName}" (${project.projectId}), ${which}, instead. ${refusalRemedy(refusal)}`;
 };
 
@@ -228,6 +236,7 @@ export const resolveCommandProject = (params: { mode: ProjectMode; projectName?:
     const ctx = yield* ComposioUserContext;
     const projectContext = yield* ProjectContext;
     const apiKey = Option.getOrUndefined(ctx.data.apiKey);
+
     if (!apiKey) {
       return yield* Effect.fail(missingOrg());
     }
@@ -294,16 +303,21 @@ export const resolveDeveloperProjectOrDefault = (params: { projectName?: string 
         mode: 'developer',
         projectName: params.projectName,
       });
+
       return { project, notice: Option.none<string>() };
     }
+
     const ctx = yield* ComposioUserContext;
     const projectContext = yield* ProjectContext;
     const apiKey = Option.getOrUndefined(ctx.data.apiKey);
+
     if (!apiKey) {
       return yield* Effect.fail(missingOrg());
     }
+
     const storedOrgId = ctx.data.orgId;
     const local = yield* localDeveloperProject({ projectContext, apiKey, storedOrgId });
+
     return yield* Result.match(local, {
       onSuccess: project => Effect.succeed({ project, notice: Option.none<string>() }),
       onFailure: refusal =>

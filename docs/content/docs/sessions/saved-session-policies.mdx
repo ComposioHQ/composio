@@ -4,6 +4,7 @@ description: Start or update sessions from a saved, named access policy you buil
 keywords: [session config, sessionConfigId, saved config, access policy, dashboard]
 ---
 
+
 A **saved session policy** is a saved, named access policy (`sc_…`) that you build in the Composio Dashboard under Sessions → Configs. The SDK and API call this object a **Session config**. Start a session from one instead of repeating `toolkits`, `tools`, and `tags` in your code:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
@@ -101,6 +102,24 @@ Pass `sessionConfigId` in the `experimental` block of `session.update()` to repl
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.use("session_id")
+
+        await session.update(experimental={"session_config_id": "sc_123"})
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -109,6 +128,8 @@ session = composio.use("session_id")
 
 session.update(experimental={"session_config_id": "sc_123"})
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

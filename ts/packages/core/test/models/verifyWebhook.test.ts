@@ -66,6 +66,7 @@ const createSignature = (
 ): string => {
   const toSign = `${webhookId}.${webhookTimestamp}.${payload}`;
   const signature = crypto.createHmac('sha256', secret).update(toSign, 'utf8').digest('base64');
+
   return `v1,${signature}`;
 };
 
@@ -131,7 +132,6 @@ describe('Triggers.verifyWebhook', () => {
       const v3Payload = createMockV3Payload();
       const payloadStr = JSON.stringify(v3Payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -151,7 +151,6 @@ describe('Triggers.verifyWebhook', () => {
       const v3Payload = createMockV3Payload();
       const payloadStr = JSON.stringify(v3Payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -191,7 +190,6 @@ describe('Triggers.verifyWebhook', () => {
       };
       const payloadStr = JSON.stringify(payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -210,7 +208,6 @@ describe('Triggers.verifyWebhook', () => {
       const v2Payload = createMockV2Payload();
       const payloadStr = JSON.stringify(v2Payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -231,7 +228,6 @@ describe('Triggers.verifyWebhook', () => {
       const v1Payload = createMockV1Payload();
       const payloadStr = JSON.stringify(v1Payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -254,7 +250,6 @@ describe('Triggers.verifyWebhook', () => {
       // Use an old timestamp
       const oldTimestamp = Math.floor((Date.now() - 60 * 60 * 1000) / 1000).toString();
       const signature = createSignature(testWebhookId, oldTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -272,7 +267,6 @@ describe('Triggers.verifyWebhook', () => {
       const v3Payload = createMockV3Payload();
       const payloadStr = JSON.stringify(v3Payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -478,7 +472,6 @@ describe('Triggers.verifyWebhook', () => {
       const originalPayload = createMockV3Payload();
       const payloadStr = JSON.stringify(originalPayload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const modifiedPayload = JSON.stringify({
         ...originalPayload,
         data: { modified: true },
@@ -579,9 +572,11 @@ describe('Triggers.verifyWebhook', () => {
       } catch (error) {
         expect(error).toBeInstanceOf(ComposioWebhookPayloadError);
         const webhookError = error as ComposioWebhookPayloadError;
+
         expect(webhookError.cause).toBeDefined();
         // The cause should contain v1Error, v2Error, and v3Error with schema validation messages
         const cause = webhookError.cause as unknown as WebhookVersionMismatchCause;
+
         expect(cause.v1Error).toBeDefined();
         expect(cause.v2Error).toBeDefined();
         expect(cause.v3Error).toBeDefined();
@@ -595,7 +590,6 @@ describe('Triggers.verifyWebhook', () => {
       const payloadStr = JSON.stringify(v3Payload);
       const recentTimestamp = Math.floor(Date.now() / 1000).toString();
       const signature = createSignature(testWebhookId, recentTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -757,6 +751,7 @@ describe('Triggers.verifyWebhook', () => {
 
       // Invalid signature with same format should fail
       const invalidSignature = 'v1,' + 'a'.repeat(44); // base64 SHA256 is 44 chars
+
       await expect(() =>
         triggers.verifyWebhook({
           payload: payloadStr,
@@ -772,7 +767,6 @@ describe('Triggers.verifyWebhook', () => {
       const v3Payload = createMockV3Payload({ data: { message: '你好世界 🌍 مرحبا' } });
       const payloadStr = JSON.stringify(v3Payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -790,7 +784,6 @@ describe('Triggers.verifyWebhook', () => {
       const v3Payload = createMockV3Payload();
       const payloadStr = JSON.stringify(v3Payload);
       const signature = createSignature(testWebhookId, testTimestamp, payloadStr, specialSecret);
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature,
@@ -808,7 +801,6 @@ describe('Triggers.verifyWebhook', () => {
       const validSignature = createSignature(testWebhookId, testTimestamp, payloadStr, testSecret);
       // Multiple signatures space-separated
       const multipleSignatures = `v1,invalidsig== ${validSignature}`;
-
       const result = await triggers.verifyWebhook({
         payload: payloadStr,
         signature: multipleSignatures,

@@ -130,17 +130,12 @@ Use the tab labels from the dashboard's `authMethods[].label` field (e.g., "OAut
 
 ### Client Logos
 
-Client logos live in `docs/public/images/clients/`. When syncing, **always check for new or updated logos**:
+Client logos live in `docs/public/images/clients/`. The workflow downloads them from the dashboard repo's `public/images/clients/` directory (fallback: `public/images/logos/`) before this task starts. Do not download files yourself.
 
-1. Fetch the logo file list from the dashboard repo's `public/images/clients/` and `public/images/logos/` directories using the GitHub API
-2. For each client in the definitions, check if its logo already exists in `docs/public/images/clients/`
-3. If a logo is missing or has been updated, download it from the dashboard repo and save it to `docs/public/images/clients/`
-4. For clients that need dark mode variants (white-on-dark icons), check if a `-dark` variant exists in the dashboard. If not, check if the existing icon works on dark backgrounds. If it doesn't, create a dark variant by changing fills to white
-5. Reference logos as `/images/clients/filename.ext` in the MDX, and use `iconDark` prop when a dark variant is available
-
-The dashboard stores logos at:
-- `public/images/clients/` (primary location)
-- `public/images/logos/` (fallback location)
+1. For each client in the definitions, find its logo in `docs/public/images/clients/`
+2. If a logo is missing, say so in your final message and leave the icon unchanged
+3. For clients that need dark mode variants (white-on-dark icons), check if a `-dark` variant exists in the dashboard. If not, check if the existing icon works on dark backgrounds. If it doesn't, create a dark variant by changing fills to white
+4. Reference logos as `/images/clients/filename.ext` in the MDX, and use `iconDark` prop when a dark variant is available
 
 ### Client Order
 

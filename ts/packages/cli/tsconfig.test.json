@@ -12,7 +12,7 @@
       "effect-errors/*": ["./src/effect-errors/*"],
       "test/*": ["./test/*"]
     },
-    "types": ["@types/bun", "vitest/importMeta"]
+    "types": ["@types/bun"]
   },
   "include": ["src/**/*", "test/**/*", "package.json"],
   "exclude": ["node_modules", "../../../node_modules", "**/dist", "test/__fixtures__/**"]

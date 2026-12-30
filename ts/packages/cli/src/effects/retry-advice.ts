@@ -76,6 +76,7 @@ const isTransient = (error: ClientApiError): boolean => {
  */
 const dashboardAdvice = (error: DashboardToolExecutionError): Option.Option<RetryAdvice> => {
   if (error.status === 429) return Option.some('safe');
+
   switch (error.reason) {
     case 'request':
     case 'timeout':
@@ -97,15 +98,20 @@ const dashboardAdvice = (error: DashboardToolExecutionError): Option.Option<Retr
  */
 export const retryAdviceFor = (error: unknown): Option.Option<RetryAdvice> => {
   if (error instanceof DashboardToolExecutionError) return dashboardAdvice(error);
+
   return Option.flatMap(clientErrorOf(error), clientError => {
     const idempotent = IDEMPOTENT_METHODS.has(clientError.method.toUpperCase());
+
     // A response that arrived but could not be read: the request ran, so repeating a read fails
     // the same way, and repeating anything else may act twice.
     if (clientError._tag === '@composio/client/DecodeError') {
       return idempotent ? Option.none() : Option.some('check-first');
     }
+
     if (!isTransient(clientError)) return Option.none();
+
     if (clientError._tag === '@composio/client/RateLimitError') return Option.some('safe');
+
     return Option.some(idempotent ? 'safe' : 'check-first');
   });
 };

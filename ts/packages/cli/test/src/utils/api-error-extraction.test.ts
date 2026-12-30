@@ -4,11 +4,12 @@ import {
   InternalServerError,
   RateLimitError,
 } from '@composio/client/effect';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { HttpDecodingError } from 'src/services/composio-errors';
 import {
   extractApiErrorDetails,
   extractMessage,
+  extractTerminalMessage,
   findApiError,
 } from 'src/utils/api-error-extraction';
 
@@ -142,6 +143,22 @@ describe('extractMessage', () => {
 
     expect(extractMessage({ cause: clientError })).toBe(
       "The API response for 'toolRouter.session.toolkits' is not in the shape this version of the CLI expects (request id: req_toolkits).\nUpgrade the CLI, then retry:\n> composio upgrade"
+    );
+  });
+
+  it('escapes a decode request ID and preserves the upgrade command on its own line', () => {
+    const error = new DecodeError({
+      message: 'Unexpected response',
+      method: 'GET',
+      url: 'https://backend.composio.dev/toolkits',
+      status: 200,
+      requestId: 'req\ttoolkits',
+      operation: 'toolkits.list',
+      issues: [],
+    });
+
+    expect(extractTerminalMessage({ cause: error })).toBe(
+      "The API response for 'toolkits.list' is not in the shape this version of the CLI expects (request id: req\\u0009toolkits).\nUpgrade the CLI, then retry:\n> composio upgrade"
     );
   });
 

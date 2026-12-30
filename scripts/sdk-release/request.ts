@@ -1,10 +1,10 @@
 import { Schema } from 'effect';
-import { stableByDefault } from './channel';
+import { requestedStableByDefault } from './channel';
 import { autoByDefault } from './plan';
 
 /** The channel and per-language bump choices; `auto` follows the changesets. */
 export const ReleaseRequest = Schema.Struct({
-  channel: stableByDefault,
+  channel: requestedStableByDefault,
   typescript: autoByDefault,
   python: autoByDefault,
 });
@@ -22,13 +22,18 @@ const ISSUE_FIELD_PATTERN =
 
 const parseIssueBody = (body: string) => {
   const fields = new Map<keyof typeof ISSUE_FIELDS, string>();
+
   for (const match of body.matchAll(ISSUE_FIELD_PATTERN)) {
     const heading = match[1] as keyof typeof ISSUE_FIELDS;
+
     if (fields.has(heading)) throw new Error(`Duplicate release field: ${heading}`);
+
     fields.set(heading, match[2].trim());
   }
+
   if (fields.size !== Object.keys(ISSUE_FIELDS).length)
     throw new Error('Use the SDK release request issue form');
+
   return Object.fromEntries([...fields].map(([heading, value]) => [ISSUE_FIELDS[heading], value]));
 };
 
@@ -40,6 +45,8 @@ export function parseReleaseRequest(eventName: string, payload: unknown): Releas
       : eventName === 'issues'
         ? parseIssueBody(Schema.decodeUnknownSync(Issue)(payload).issue.body)
         : undefined;
+
   if (!fields) throw new Error('Unsupported SDK release request event');
+
   return Schema.decodeUnknownSync(ReleaseRequest)(fields);
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { resolveToolRouterSessionConnections } from 'src/services/tool-router-session-connections';
 import { stubComposioClient } from 'test/__utils__/services/stub-composio-client';
@@ -16,7 +16,6 @@ describe('resolveToolRouterSessionConnections', () => {
   ])('resolves no connections when the API rejects $listing', ({ toolkits }) =>
     Effect.gen(function* () {
       const { client, requests } = stubComposioClient(forbidden);
-
       const context = yield* resolveToolRouterSessionConnections(client, 'user_1', { toolkits });
 
       expect(context).toEqual({

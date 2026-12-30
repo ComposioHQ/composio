@@ -24,6 +24,7 @@ export class BatchProcessor {
 
   pushItem(item: TelemetryPayload) {
     this.batch.push(item);
+
     if (this.batch.length >= this.batchSize) {
       this.processBatch();
     } else if (!this.timer) {
@@ -34,6 +35,7 @@ export class BatchProcessor {
   processBatch() {
     if (this.batch.length > 0) {
       const batchToProcess = this.batch;
+
       this.batch = [];
 
       const pending = new Promise<void>(resolve => {
@@ -58,6 +60,7 @@ export class BatchProcessor {
         this.pendingBatches.delete(pending);
       });
     }
+
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -70,6 +73,7 @@ export class BatchProcessor {
    */
   async flush(): Promise<void> {
     this.processBatch();
+
     if (this.pendingBatches.size > 0) {
       await Promise.all(this.pendingBatches);
     }

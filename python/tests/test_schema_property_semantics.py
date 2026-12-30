@@ -19,13 +19,12 @@ divergences or oracle limits, not open bugs:
 import typing as t
 
 import pytest
+from composio.utils.schema_converter import json_schema_to_pydantic_type
+from composio.utils.shared import pydantic_model_from_param_schema
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from jsonschema import Draft7Validator
 from pydantic import TypeAdapter, ValidationError
-
-from composio.utils.schema_converter import json_schema_to_pydantic_type
-from composio.utils.shared import pydantic_model_from_param_schema
 
 SCALAR_TYPES = ("string", "integer", "number", "boolean", "null")
 
@@ -81,6 +80,8 @@ def scalar_schemas(draw: st.DrawFn) -> dict[str, t.Any]:
         schema["maxLength"] = draw(st.integers(min_value=0, max_value=6))
     if draw(st.booleans()):
         schema["pattern"] = draw(st.sampled_from(PATTERN_POOL))
+        if "(?=" in schema["pattern"]:
+            schema.setdefault("maxLength", 1000)
     if draw(st.booleans()):
         schema["minimum"] = draw(st.integers(min_value=-20, max_value=20))
     if draw(st.booleans()):
@@ -180,7 +181,7 @@ def test_legacy_model_matches_draft7_oracle(
     expected = _oracle_accepts(object_schema, instance)
     model = pydantic_model_from_param_schema(object_schema)
     try:
-        model.model_validate(instance)
+        model.model_validate(instance)  # ty: ignore[missing-attribute]
         actual = True
     except ValidationError:
         actual = False

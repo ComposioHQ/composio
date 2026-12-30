@@ -19,6 +19,7 @@ const client = createApprovalClient(
     ? undefined
     : question => askForApproval(question, prompt => terminal.question(prompt))
 );
+
 try {
   await client.connect(
     new StreamableHTTPClientTransport(new URL(session.mcp.url), {
@@ -29,9 +30,11 @@ try {
     name: 'COMPOSIO_MULTI_EXECUTE_TOOL',
     arguments: multiArguments,
   });
+
   console.log(JSON.stringify(result, null, 2));
 } finally {
   terminal.close();
+
   try {
     await client.close();
   } finally {

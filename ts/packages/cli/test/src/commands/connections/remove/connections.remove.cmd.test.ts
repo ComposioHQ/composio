@@ -1,4 +1,5 @@
-import { assert, describe, expect, layer } from '@effect/vitest';
+import assert from 'node:assert/strict';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { isUsageFailure } from 'src/commands/errors';
 import { ConfigProvider, Effect } from 'effect';
 import { extractErrorDetails } from 'src/effect-errors/logic/errors/extract-error-details';
@@ -83,6 +84,7 @@ const testConfigProvider = ConfigProvider.fromEnv({
 
 describe('CLI: composio connections remove', () => {
   const confirmedDeleteCalls: string[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -98,12 +100,14 @@ describe('CLI: composio connections remove', () => {
         confirmedDeleteCalls.length = 0;
 
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'remove', 'gmail']);
 
         expect(confirmedDeleteCalls).toEqual(['con_gmail_active']);
 
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
         expect(lines.join('\n')).toContain('Removed gmail connection.');
       })
     );
@@ -144,6 +148,7 @@ describe('CLI: composio connections remove', () => {
           )
         );
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         const failure = yield* cli(['connections', 'remove', 'gmail']).pipe(
           Effect.provide(stub.layer),
@@ -159,6 +164,7 @@ describe('CLI: composio connections remove', () => {
   });
 
   const deniedDeleteCalls: string[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -174,6 +180,7 @@ describe('CLI: composio connections remove', () => {
         deniedDeleteCalls.length = 0;
 
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'remove', 'work']);
 
@@ -181,12 +188,14 @@ describe('CLI: composio connections remove', () => {
 
         // Declining is not a failure: the command succeeds and the line says nothing changed.
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
         expect(lines.at(-1)).toBe('No connection removed.');
       })
     );
   });
 
   const ambiguousDeleteCalls: string[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -204,16 +213,19 @@ describe('CLI: composio connections remove', () => {
           ambiguousDeleteCalls.length = 0;
 
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           const failure = yield* cli(['connections', 'remove', 'github']).pipe(Effect.flip);
 
           expect(ambiguousDeleteCalls).toEqual([]);
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'connections remove',
-            option: '<account>',
-            message: expect.stringContaining('Multiple connections matched "github"'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'connections remove',
+              option: '<account>',
+              message: expect.stringContaining('Multiple connections matched "github"'),
+            })
+          );
         })
     );
 
@@ -222,6 +234,7 @@ describe('CLI: composio connections remove', () => {
         ambiguousDeleteCalls.length = 0;
 
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         const failure = yield* cli(['connections', 'remove', 'nothing-matches']).pipe(Effect.flip);
 
@@ -238,6 +251,7 @@ describe('CLI: composio connections remove', () => {
   });
 
   const headlessDeleteCalls: string[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -254,6 +268,7 @@ describe('CLI: composio connections remove', () => {
           headlessDeleteCalls.length = 0;
 
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           const failure = yield* cli(['connections', 'remove', 'gmail']).pipe(Effect.flip);
 
@@ -276,6 +291,7 @@ describe('CLI: composio connections remove', () => {
         headlessDeleteCalls.length = 0;
 
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         // The headless test terminal answers a prompt with its default, "no", so a removal
         // proves no prompt ran.
@@ -292,18 +308,21 @@ describe('CLI: composio connections remove', () => {
           headlessDeleteCalls.length = 0;
 
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           const failure = yield* cli(['connections', 'remove', 'github', '--yes']).pipe(
             Effect.flip
           );
 
           // The invocation prints the message on stderr and exits 1.
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            command: 'connections remove',
-            option: '<account>',
-            message: expect.stringContaining('Multiple connections matched "github"'),
-          });
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              command: 'connections remove',
+              option: '<account>',
+              message: expect.stringContaining('Multiple connections matched "github"'),
+            })
+          );
           expect(headlessDeleteCalls).toEqual([]);
         })
     );
@@ -315,6 +334,7 @@ describe('CLI: composio connections remove', () => {
           headlessDeleteCalls.length = 0;
 
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           const failure = yield* cli(['connections', 'remove', 'nothing-matches', '-y']).pipe(
             Effect.flip
@@ -333,6 +353,7 @@ describe('CLI: composio connections remove', () => {
   });
 
   const interactiveYesDeleteCalls: string[] = [];
+
   layer(
     TestLive({
       baseConfigProvider: testConfigProvider,
@@ -348,11 +369,13 @@ describe('CLI: composio connections remove', () => {
         interactiveYesDeleteCalls.length = 0;
 
         const userContext = yield* ComposioUserContext;
+
         yield* userContext.login('test_api_key', 'org_test');
         yield* cli(['connections', 'remove', 'gmail', '-y']);
 
         expect(interactiveYesDeleteCalls).toEqual(['con_gmail_active']);
         const lines = yield* MockConsole.getLines({ stripAnsi: true });
+
         expect(lines.at(-1)).toBe('Removed gmail connection.');
       })
     );
@@ -369,6 +392,7 @@ describe('CLI: composio connections remove', () => {
       () =>
         Effect.gen(function* () {
           const userContext = yield* ComposioUserContext;
+
           yield* userContext.login('test_api_key', 'org_test');
           const failure = yield* cli(['connections', 'remove', 'gmail', '--yes']).pipe(Effect.flip);
 

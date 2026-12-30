@@ -15,7 +15,8 @@ import {
   temporaryDirectories,
   writeText,
 } from './sdk-release-harness';
-import { run, withoutReleaseTokens } from '../scripts/sdk-release/runtime';
+import { run } from '../scripts/lib/command';
+import { withoutReleaseTokens } from '../scripts/sdk-release/runtime';
 
 const directories = temporaryDirectories('sdk-consumer-');
 afterEach(directories.cleanup);
@@ -29,12 +30,14 @@ describe('candidate package source', () => {
       [release('@composio/core', '1.2.3'), release('@composio/openai', '2.0.0')],
       ['typescript@5.9.3']
     );
+
     expect(args).toContain('/work/sdk-candidate/typescript/composio-core-1.2.3.tgz');
     expect(args).toContain('/work/sdk-candidate/typescript/composio-openai-2.0.0.tgz');
     expect(args.filter(arg => arg.startsWith('@composio/'))).toEqual([]);
 
     const wheels = ['composio-0.9.0-py3-none-any.whl', 'composio_openai-0.9.0-py3-none-any.whl'];
     const python = '/work/sdk-candidate/python';
+
     expect(pythonRequirement(python, wheels, 'composio-openai', '0.9.0')).toBe(
       '/work/sdk-candidate/python/composio_openai-0.9.0-py3-none-any.whl'
     );
@@ -59,8 +62,10 @@ const fixtureTarball = async (root: string, files: Record<string, string>) => {
       exports: { '.': { types: './dist/index.d.ts', import: './dist/index.js' } },
     })
   );
+
   for (const [name, contents] of Object.entries(files))
     await writeText(`${root}/package/${name}`, contents);
+
   await exec(root, 'tar', ['-czf', 'fixture.tgz', 'package']);
   return `${root}/fixture.tgz`;
 };
@@ -68,6 +73,7 @@ const fixtureTarball = async (root: string, files: Record<string, string>) => {
 /** Installs the tarball offline into a consumer project that borrows the repository TypeScript. */
 const consumerWith = async (tarball: string) => {
   const directory = await directories.create();
+
   await writeText(`${directory}/package.json`, JSON.stringify({ private: true, type: 'module' }));
   await exec(directory, 'npm', ['install', '--offline', '--ignore-scripts', '--no-audit', tarball]);
   await symlink(
@@ -85,6 +91,7 @@ describe('strict npm consumer', () => {
       'dist/index.js': 'export const value = 1;\n',
       'dist/index.d.ts': 'export declare const value: number;\n',
     });
+
     await runRelease(
       checkStrictConsumer(await consumerWith(complete), ['@composio/release-fixture'], [])
     );
@@ -92,6 +99,7 @@ describe('strict npm consumer', () => {
     const missing = await fixtureTarball(await directories.create(), {
       'dist/index.js': 'export const value = 1;\n',
     });
+
     await expect(
       runRelease(
         checkStrictConsumer(await consumerWith(missing), ['@composio/release-fixture'], [])
@@ -105,12 +113,14 @@ describe('candidate core with published providers', () => {
     const cwd = await directories.create();
     const candidates = await directories.create();
     const work = await directories.create();
+
     await writeText(`${cwd}/mise.toml`, '[tools]\npython = "3.12.13"\n');
     await writeText(`${cwd}/python/composio/__version__.py`, '__version__ = "1.0.0"\n');
     await writeText(
       `${cwd}/python/pyproject.toml`,
       '[project]\nname = "composio"\nversion = "1.0.0"\n'
     );
+
     for (const provider of ['openai', 'broken', 'brandnew']) {
       await writeText(
         `${cwd}/python/providers/${provider}/pyproject.toml`,
@@ -118,10 +128,12 @@ describe('candidate core with published providers', () => {
       );
       await writeText(`${cwd}/python/providers/${provider}/setup.py`, 'setup(version="1.0.0")\n');
     }
+
     await writeText(`${candidates}/composio-1.0.0-py3-none-any.whl`, 'wheel');
     await writeText(`${candidates}/composio_openai-1.0.0-py3-none-any.whl`, 'wheel');
     const bin = `${cwd}/fake-bin`;
     const log = `${cwd}/uv.log`;
+
     await writeText(
       `${bin}/uv`,
       [
@@ -129,13 +141,14 @@ describe('candidate core with published providers', () => {
         `echo "$@" >> ${log}`,
         'if [ "$1" = venv ]; then',
         '  mkdir -p "$4/bin"',
-        `  printf '#!/bin/sh\\ncase "$0" in *composio-broken*) echo "ImportError: boom" >&2; exit 1;; esac\\n' > "$4/bin/python"`,
+        `  printf '#!/bin/sh\\ncase "$0" in *composio-broken*) echo "ImportError: boom" >&2; exit 1;; esac\\nif [ "$2" = -c ]; then echo 0.34.0; fi\\n' > "$4/bin/python"`,
         '  chmod +x "$4/bin/python"',
         'fi',
       ].join('\n')
     );
     await makeExecutable(`${bin}/uv`);
     const previous = process.env.PATH;
+
     try {
       process.env.PATH = `${bin}:${previous}`;
       await expect(
@@ -148,14 +161,18 @@ describe('candidate core with published providers', () => {
     } finally {
       process.env.PATH = previous;
     }
+
     const installs = (await readText(log))
       .split('\n')
       .filter(line => line.startsWith('pip install'));
     const core = `${candidates}/composio-1.0.0-py3-none-any.whl`;
-    expect(installs).toHaveLength(2);
+
+    expect(installs).toHaveLength(3);
     expect(installs[0]).toContain(core);
     expect(installs[0]).toMatch(/ composio-broken$/);
-    expect(installs[1]).toContain(core);
-    expect(installs[1]).toMatch(/ composio-openai$/);
+    expect(installs[1]).not.toContain(core);
+    expect(installs[1]).toMatch(/ composio composio-openai$/);
+    expect(installs[2]).toContain(core);
+    expect(installs[2]).toMatch(/ composio-openai==0\.34\.0$/);
   });
 });

@@ -20,6 +20,7 @@ async function sessionHooksWithWebhook(): Promise<void> {
     },
   ];
   const session = await composio.sessions.create('user_123', { hooks });
+
   await session.update({ hooks });
 
   await composio.sessions.create('user_123', {
@@ -36,6 +37,7 @@ async function sessionHooksWithWebhook(): Promise<void> {
 
   if (result.status === 'unavailable') {
     const detail: string | undefined = result.detail;
+
     void detail;
   }
 }

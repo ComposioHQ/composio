@@ -3,7 +3,7 @@ import * as Path from 'effect/Path';
 import type * as PlatformError from 'effect/PlatformError';
 import { Context, Effect, Layer, Option, Predicate, Schema } from 'effect';
 import { JsonRecordSchema } from 'src/effects/json';
-import { setupCacheDir } from 'src/effects/setup-cache-dir';
+import { resolveCacheDir, setupCacheDir } from 'src/effects/setup-cache-dir';
 import { getVersion } from 'src/effects/version';
 import {
   CliUserConfig,
@@ -47,6 +47,7 @@ const decodeConfigJson = Schema.decodeUnknownEffect(Schema.fromJsonString(JsonRe
 export const resolveCliConfigPath = Effect.gen(function* () {
   const path = yield* Path.Path;
   const configDir = yield* setupCacheDir;
+
   return path.join(configDir, constants.CLI_CONFIG_FILE_NAME);
 });
 
@@ -74,13 +75,14 @@ const resolveConfig = (raw: CliUserConfig, channel: CliReleaseChannel): CliUserC
   security: raw.security,
 });
 
-export const ComposioCliUserConfigLive = Layer.effect(
-  ComposioCliUserConfig,
+const makeCliUserConfig = (initialize: boolean) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const version = yield* getVersion;
     const channel = detectReleaseChannel(version);
-    const jsonConfigPath = yield* resolveCliConfigPath;
+    const path = yield* Path.Path;
+    const configDir = yield* initialize ? setupCacheDir : resolveCacheDir;
+    const jsonConfigPath = path.join(configDir, constants.CLI_CONFIG_FILE_NAME);
 
     let rawConfig = DEFAULT_CLI_USER_CONFIG;
 
@@ -95,6 +97,7 @@ export const ComposioCliUserConfigLive = Layer.effect(
       if (!('enabled' in existingDeveloper) && 'developer_mode_enabled' in record) {
         existingDeveloper.enabled = record.developer_mode_enabled;
       }
+
       if (
         !('destructive_actions' in existingDeveloper) &&
         'developer_dangerous_commands_enabled' in record
@@ -112,6 +115,7 @@ export const ComposioCliUserConfigLive = Layer.effect(
     const persist = (next: CliUserConfig) =>
       Effect.gen(function* () {
         const encoded = yield* cliUserConfigToJSON(next);
+
         yield* fs.writeFileString(jsonConfigPath, encoded);
         rawConfig = next;
       });
@@ -129,18 +133,16 @@ export const ComposioCliUserConfigLive = Layer.effect(
     const load = Effect.gen(function* () {
       const configJson = yield* fs.readFileString(jsonConfigPath, 'utf8');
       const parsed = yield* decodeConfigJson(configJson);
+
       rawConfig = yield* cliUserConfigFromJSON(JSON.stringify(normalizeRawConfigJson(parsed)));
       return rawConfig;
     });
 
-    if (yield* fs.exists(jsonConfigPath)) {
-      yield* load.pipe(Effect.catch(() => persist(DEFAULT_CLI_USER_CONFIG)));
-    } else {
-      yield* persist(rawConfig);
-    }
+    yield* Effect.catch(load, () => (initialize ? persist(DEFAULT_CLI_USER_CONFIG) : Effect.void));
 
     const isExperimentalFeatureEnabled = (feature: string) => {
       const configured = resolveConfig(rawConfig, channel).experimentalFeatures[feature];
+
       return configured ?? isExperimentalFeatureEnabledByDefault(feature, channel);
     };
 
@@ -158,5 +160,14 @@ export const ComposioCliUserConfigLive = Layer.effect(
       isExperimentalFeatureEnabled,
       update,
     });
-  })
+  });
+
+/** Loads command visibility before parsing without creating or repairing the user config. */
+export const CliUserConfigForParsing = Layer.effect(
+  ComposioCliUserConfig,
+  makeCliUserConfig(false)
+);
+export const ComposioCliUserConfigLive = Layer.effect(
+  ComposioCliUserConfig,
+  makeCliUserConfig(true)
 );

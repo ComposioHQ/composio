@@ -68,12 +68,15 @@ function jsToPython(value: unknown, indent = 0): string {
     if (value.length === 0) {
       return '[]';
     }
+
     const items = value.map(item => jsToPython(item, indent + 2));
+
     return `[${items.join(', ')}]`;
   }
 
   if (typeof value === 'object' && value !== null) {
     const entries = Object.entries(value);
+
     if (entries.length === 0) {
       return '{}';
     }
@@ -81,6 +84,7 @@ function jsToPython(value: unknown, indent = 0): string {
     const formattedEntries = entries.map(([key, val]) => {
       const formattedKey = JSON.stringify(key);
       const formattedValue = jsToPython(val, indent + 2);
+
       return `${spacePad}  ${formattedKey}: ${formattedValue}`;
     });
 
@@ -171,6 +175,7 @@ function generatePythonToolkitSource(banner: string) {
         return orderPythonAssignmentEntries(Object.entries(toolkit.triggerTypes))
           .map(([triggerName, triggerValue]) => {
             const pythonDict = generateTriggerTypePythonDict(triggerValue, spacing);
+
             return generatePythonAssignment(triggerName, pythonDict, spacing);
           })
           .join('\n');
@@ -181,7 +186,6 @@ function generatePythonToolkitSource(banner: string) {
 
     // Build version comment if version override was used
     const versionComment = toolkit.version ? `# @toolkit-version: ${toolkit.version}\n` : '';
-
     const filesource = `# ${banner}.
 ${versionComment}
 class ${toolkitName}:

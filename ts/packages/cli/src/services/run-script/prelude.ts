@@ -112,6 +112,10 @@ const process = {
   versions: __composioProcess.versions,
   exitCode: undefined,
   cwd: () => __composioProcess.cwd,
+  loadEnvFile: (path) => {
+    const loaded = __composioUnwrap(__composioLoadEnvFile(path));
+    for (const name of Object.keys(loaded)) if (!(name in process.env)) process.env[name] = loaded[name];
+  },
   exit: (code) => {
     const exitCode = code === undefined ? process.exitCode : code;
     if (!__composioExiting) {
@@ -150,8 +154,8 @@ class File extends Blob {
 }
 const execute = async (slug, data, options) => __composioAttachPrompt(__composioUnwrap(await __composioHelper('execute', [slug, data === undefined ? {} : data, options === undefined ? {} : options])));
 const search = async (query, options) => __composioAttachPrompt(__composioUnwrap(await __composioHelper('search', [query, options === undefined ? {} : options])));
-const proxy = async (toolkit) => {
-  const session = __composioUnwrap(await __composioHelper('proxy', [toolkit]));
+const proxy = async (toolkit, options) => {
+  const session = __composioUnwrap(await __composioHelper('proxy', [toolkit, options === undefined ? {} : options]));
   const proxyFetch = async (input, init) => {
     const request = input instanceof URL ? input.toString() : input;
     return __composioUnwrap(await __composioProxyFetch(session.handle, request, init === undefined ? {} : init));
@@ -159,7 +163,6 @@ const proxy = async (toolkit) => {
   Object.defineProperty(proxyFetch, 'toolkit', { value: session.toolkit });
   return proxyFetch;
 };
-Object.defineProperty(proxy, 'schema', { value: __composioProxySchema });
 const experimental_subAgent = async () => { throw new Error(__composioRemovedSubAgentMessage); };
 const invokeAgent = experimental_subAgent;
 const z = (() => {
@@ -198,12 +201,9 @@ const __composioEnd = () => {
   __composioRunExitListeners('exit', process.exitCode === undefined ? 0 : process.exitCode);
 };
 const zod = z;
-const __composioRunContext = __composioContext.run;
-const __composioConsumerContext = __composioContext.consumer;
 const globalThis = {
   console, process, setTimeout, setInterval, clearTimeout, clearInterval, setImmediate, clearImmediate,
   queueMicrotask, fetch, Blob, File, execute, search, proxy, experimental_subAgent, invokeAgent, z, zod,
-  __composioRunContext, __composioConsumerContext,
 };
 `;
 

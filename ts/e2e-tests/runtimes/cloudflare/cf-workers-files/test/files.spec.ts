@@ -14,6 +14,7 @@ describe('@composio/core Files - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -38,6 +39,7 @@ describe('@composio/core Files - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/files/upload');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -53,6 +55,7 @@ describe('@composio/core Files - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/files/download');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -73,7 +76,6 @@ describe('@composio/core Files - Cloudflare Workers compatibility', () => {
       apiKey: env.COMPOSIO_API_KEY,
       dangerouslyAllowAutoUploadDownloadFiles: true,
     });
-
     const fileTool: Tool = {
       slug: 'CUSTOM_FILE_TOOL',
       name: 'Custom File Tool',
@@ -107,6 +109,7 @@ describe('@composio/core Files - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/auto-upload-disabled');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);
@@ -131,6 +134,7 @@ describe('@composio/core Files - Cloudflare Workers compatibility', () => {
     const request = new IncomingRequest('http://localhost/test/default-config');
     const ctx = createExecutionContext();
     const response = await app.fetch(request, env, ctx);
+
     await waitOnExecutionContext(ctx);
 
     expect(response.status).toBe(200);

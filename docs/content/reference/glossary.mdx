@@ -143,12 +143,12 @@ A source that sends structured payloads to your application when something happe
 A specific, active trigger scoped to a user's connected account.
 </GlossaryTerm>
 
-<GlossaryTerm name="Webhook Endpoint">
-The ingress URL Composio issues per OAuth app for webhook triggers, plus the signing secret used to verify each inbound request. Composio configures it for you in most cases. When a trigger type's `requires_webhook_endpoint_setup` flag is `true`, you configure it yourself once per OAuth app through the [Webhook Endpoints API](/reference/api-reference/webhook-endpoints). See [Custom OAuth webhooks](/docs/setting-up-triggers/custom-oauth-webhooks).
+<GlossaryTerm name="Provider Webhook Endpoint">
+The URL a provider delivers webhook events to — provider → Composio — issued per OAuth app, plus the signing secret Composio uses to verify each inbound request. Composio configures it for you in most cases. When a trigger type's `requires_webhook_endpoint_setup` flag is `true`, you configure it yourself once per OAuth app through the [Provider Webhook Endpoints API](/reference/api-reference/webhook-endpoints). See [Custom OAuth webhooks](/docs/setting-up-triggers/custom-oauth-webhooks). This is the reverse direction from a Webhook Subscription (Composio → your app).
 </GlossaryTerm>
 
 <GlossaryTerm name="Webhook Subscription">
-The URL Composio delivers signed events to in your application. There is one per project, configured through the dashboard or the [Webhook Subscriptions API](/reference/api-reference/webhook-subscriptions). See [Subscribing to events](/docs/setting-up-triggers/subscribing-to-events).
+The URL Composio delivers signed events to in your application — Composio → your app. There is one per project, configured through the dashboard or the [Webhook Subscriptions API](/reference/api-reference/webhook-subscriptions). See [Subscribing to events](/docs/setting-up-triggers/subscribing-to-events). This is the reverse direction from a Provider Webhook Endpoint (provider → Composio).
 </GlossaryTerm>
 
 <GlossaryTerm name="userID">

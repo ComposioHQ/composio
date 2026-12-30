@@ -16,16 +16,20 @@ const RIG_TIMEOUT_MS = 1_200_000;
 /** `composio dev toolkits info github` -> `dev toolkits info github`: the words before any flag, quote, or slug. */
 const leadingWords = (line: string): string[] => {
   const words: string[] = [];
+
   for (const token of line.trim().split(/\s+/).slice(1)) {
     if (!/^[a-z][a-z-]*$/.test(token)) break;
+
     words.push(token);
   }
+
   return words;
 };
 
 const taughtCommands = (): Array<{ file: string; line: string; words: string[] }> => {
   const skill = buildSkill();
   const documents = { 'SKILL.md': skill.skillMarkdown, ...skill.references };
+
   return Object.entries(documents).flatMap(([file, markdown]) =>
     [...markdown.matchAll(/```bash\n([\s\S]*?)```/g)].flatMap(block =>
       (block[1] ?? '')
@@ -44,6 +48,7 @@ describe('skill: every command it teaches exists', () => {
   beforeAll(async () => {
     rig = await startCliRig({ label: 'skill-commands' });
     const paths = new Map(commands.map(command => [command.words.join(' '), command]));
+
     for (const [, command] of paths) {
       // `composio help` rejects an argument and an unknown subcommand differently.
       // Trailing words that are arguments (`link gmail`) are dropped one at a
@@ -51,9 +56,12 @@ describe('skill: every command it teaches exists', () => {
       // cannot be used: it prints the parent's help and exits 0 for both.
       for (let length = command.words.length; length > 0; length -= 1) {
         const result = await rig.run(`composio help ${command.words.slice(0, length).join(' ')}`);
+
         if (result.exitCode === 0) break;
+
         if (!result.stderr.includes('Unexpected positional argument')) {
           const error = /Unknown subcommand[^\n]*/.exec(result.stderr)?.[0] ?? result.stderr.trim();
+
           unknown.push({ file: command.file, line: command.line, error });
           break;
         }

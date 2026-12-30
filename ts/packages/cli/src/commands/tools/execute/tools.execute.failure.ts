@@ -21,6 +21,12 @@ import type { TerminalUI } from 'src/services/terminal-ui';
 import { ToolInputValidationError } from 'src/services/tool-input-validation';
 import type { ToolExecuteResponse } from 'src/services/tools-executor';
 import { escapeTerminalLines, escapeTerminalText } from 'src/ui/escape-terminal-text';
+import { printBillingRecovery, resolveBillingRecovery } from 'src/services/billing-recovery';
+import {
+  findBillingRefusal,
+  billingRecoveryText,
+  type BillingRefusal,
+} from 'src/services/billing-refusal';
 import { connectionTips, formatUnknownObject, redactRequestId } from './tools.execute.format';
 
 /** The tool a failure belongs to, and where its toolkit is looked up. */
@@ -32,13 +38,15 @@ export type ExecuteFailureScope = {
 
 /**
  * What a tool's execution failed with, before any command reports it: the original cause, its
- * toolkit, how `mapComposioError` reads it, and whether the same request can be sent again.
+ * toolkit, how `mapComposioError` reads it, whether the same request can be sent again, and the
+ * billing refusal it is or wraps, if any.
  */
 export type ExecuteFailure = {
   readonly cause: unknown;
   readonly toolkit: string | undefined;
   readonly mapped: ReturnType<typeof mapComposioError>;
   readonly retry: Option.Option<RetryAdvice>;
+  readonly billingRefusal: Option.Option<BillingRefusal>;
 };
 
 const inspect = (cause: unknown, scope: ExecuteFailureScope, retry: Option.Option<RetryAdvice>) =>
@@ -53,6 +61,7 @@ const inspect = (cause: unknown, scope: ExecuteFailureScope, retry: Option.Optio
         tree: scope.surface,
       }),
       retry,
+      billingRefusal: findBillingRefusal(cause),
     }))
   );
 
@@ -141,9 +150,9 @@ export const emitExecuteFailureTelemetry = (params: {
     const apiCode = apiDetails?.code;
     const isNoConnectionError =
       normalized instanceof ComposioNoActiveConnectionError || Boolean(mapped.override);
-
     const isValidationError = isMaybeToolValidationError({ message, errorSlug, apiCode });
     const executionStage = params.stage === 'validation' ? 'execution' : params.stage;
+
     const failureEvent = () => {
       if (isValidationError) {
         return getToolExecuteValidationFailedEvent({
@@ -163,6 +172,7 @@ export const emitExecuteFailureTelemetry = (params: {
           logId: params.logId,
         });
       }
+
       if (isMaybeToolNotFoundError({ message, errorSlug, status, apiCode })) {
         return getToolExecuteToolNotFoundEvent({
           toolSlug: params.toolSlug,
@@ -180,6 +190,7 @@ export const emitExecuteFailureTelemetry = (params: {
           message,
         });
       }
+
       return getToolExecuteFailedEvent({
         toolSlug: params.toolSlug,
         toolkitSlug,
@@ -281,6 +292,7 @@ export const handleExecutionError = (
   Effect.gen(function* () {
     const { cause: error, toolkit, mapped } = failure;
     const normalized = mapped.normalized;
+
     if (normalized instanceof ToolInputValidationError) {
       yield* emitExecuteFailureTelemetry({
         toolSlug: context.toolSlug,
@@ -321,25 +333,39 @@ export const handleExecutionError = (
     // The message and details can quote the API or the tool; the returned summary keeps them as
     // they are for the JSON result.
     const displayMessage = escapeTerminalText(mapped.message);
+
     if (normalized instanceof ComposioNoActiveConnectionError) {
       yield* ui.log.error(displayMessage);
+
       if (toolkit) {
         yield* ui.note(
           connectionTips({ toolkit, toolSlug: context.toolSlug, surface: context.surface }),
           'Tips'
         );
       }
+
       return { error: mapped.message, slug: slugValue ?? context.toolSlug };
     }
 
     yield* ui.log.error(displayMessage);
 
     const detailsObject = apiDetails;
+
     if (detailsObject) {
       yield* ui.note(
         escapeTerminalLines(formatUnknownObject(redactRequestId(detailsObject))),
         'Error details'
       );
+    }
+
+    if (Option.isSome(failure.billingRefusal) && context.projectScope) {
+      const recovery = yield* resolveBillingRecovery(failure.billingRefusal.value, {
+        orgId: context.projectScope.orgId,
+        projectMode: context.projectMode,
+      });
+
+      yield* printBillingRecovery(ui, recovery);
+      return { error: billingRecoveryText(recovery), slug: slugValue, action_url: recovery.url };
     }
 
     return { error: mapped.message, slug: slugValue };

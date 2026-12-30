@@ -23,6 +23,7 @@ const artifact = {
 describe('immutable candidates', () => {
   test('native upload and REST digests normalize without accepting malformed hashes', async () => {
     const raw = 'a'.repeat(64);
+
     expect(await runRelease(normalizeArtifactDigest(raw))).toBe(`sha256:${raw}`);
     expect(await runRelease(normalizeArtifactDigest(`sha256:${raw}`))).toBe(`sha256:${raw}`);
     await expect(runRelease(normalizeArtifactDigest(`sha256:${raw.slice(1)}`))).rejects.toThrow();
@@ -32,6 +33,7 @@ describe('immutable candidates', () => {
     const reused = await runRelease(
       reuseCandidate([artifact], artifact.name, 8, head, Date.parse('2026-11-03'))
     );
+
     expect(Option.getOrUndefined(reused)?.id).toBe(42);
     await expect(runRelease(reuseCandidate([artifact], artifact.name, 9, head))).rejects.toThrow(
       'Candidate source or producer does not match'

@@ -1,20 +1,14 @@
-import { Config, Effect, Option, Path, Schema, Stdio } from 'effect';
+import { Config, Effect, Option, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import {
   generateSdkReleaseNotes,
   generateSdkReleaseReferences,
 } from '../../docs/scripts/generate-sdk-release-notes';
 import { applySdkReleasePlan } from './plan';
-import {
-  ensure,
-  fail,
-  formatJson,
-  readOptionalFile,
-  run,
-  runMain,
-  spawn,
-  withoutReleaseTokens,
-  writeFile,
-} from './runtime';
+import { runCommand } from '../lib/runtime';
+import { run, spawn } from '../lib/command';
+import { formatJson, readOptionalFile, writeFile } from '../lib/files';
+import { ensure, fail, withoutReleaseTokens } from './runtime';
 import {
   BATCH_PATH,
   ReleaseBatch,
@@ -38,6 +32,7 @@ const releaseFile = (cwd: string, inputBase: string, file: string) =>
       cwd,
       env: withoutReleaseTokens,
     });
+
     return {
       path: file,
       before: original.exitCode === 0 ? original.stdout : null,
@@ -65,6 +60,7 @@ const applyStableRelease = (cwd: string, batch: ReleaseBatch) =>
 export const prepareRelease = (cwd: string, batch: ReleaseBatch) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
+
     yield* ensure(
       (yield* git(cwd, 'rev-parse', 'HEAD')).trim() === batch.inputBase,
       'Preparation checkout does not match the planned source'
@@ -73,8 +69,10 @@ export const prepareRelease = (cwd: string, batch: ReleaseBatch) =>
       (yield* git(cwd, 'status', '--porcelain')).trim() === '',
       'Preparation requires a clean source checkout'
     );
+
     // A beta commits only its plan; its candidate build applies the versions.
     if (channelOf(batch).commitsVersions) yield* applyStableRelease(cwd, batch);
+
     yield* writeFile(path.resolve(cwd, BATCH_PATH), formatJson(batch));
     const changed = new Set([
       ...nulSeparated(yield* git(cwd, 'diff', '--name-only', '-z', batch.inputBase)),
@@ -85,22 +83,33 @@ export const prepareRelease = (cwd: string, batch: ReleaseBatch) =>
       file => releaseFile(cwd, batch.inputBase, file),
       { concurrency: 8 }
     );
+
     yield* validateBatchDiff(files, batch, yield* releaseOutputs(cwd, batch));
     return yield* Schema.decodeUnknownEffect(ReleasePatch)({ files });
   });
 
 /** `prepare.ts <patch-path>` with the planned batch in `SDK_RELEASE_BATCH`. */
-const main = Effect.gen(function* () {
-  const [output] = yield* (yield* Stdio.Stdio).args;
-  if (!output) return yield* fail('Expected the patch output path');
+const main = Effect.fnUntraced(function* (output: string) {
   const token = yield* Config.option(Config.String('SDK_RELEASE_TOKEN'));
+
   yield* ensure(
     Option.isNone(token) || token.value === '',
     'Preparation must not receive a controller credential'
   );
   const batch = yield* Config.schema(Schema.fromJsonString(ReleaseBatch), 'SDK_RELEASE_BATCH');
   const patch = yield* prepareRelease((yield* Path.Path).resolve('.'), batch);
+
   yield* writeFile(output, `${JSON.stringify(patch)}\n`);
 });
 
-if (import.meta.main) runMain(main);
+const command = Command.make(
+  'prepare',
+  {
+    output: Argument.String('patch-path').pipe(
+      Argument.withDescription('Where to write the release patch.')
+    ),
+  },
+  ({ output }) => main(output)
+).pipe(Command.withDescription('Prepare the release patch of the batch in SDK_RELEASE_BATCH.'));
+
+if (import.meta.main) runCommand(command, { annotate: false });

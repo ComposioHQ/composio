@@ -12,9 +12,11 @@ const composio = new Composio({
 
 const authConfigId = process.env.COMPOSIO_EXAMPLES_GMAIL_AUTH_CONFIG_ID; // your Gmail auth config ID
 const externalUserId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user id from your database
+
 if (!authConfigId || !externalUserId) {
   throw new Error('Set COMPOSIO_EXAMPLES_GMAIL_AUTH_CONFIG_ID and COMPOSIO_EXAMPLES_USER_ID');
 }
+
 const allowedTools = ['GMAIL_FETCH_EMAILS'];
 
 // 2. Create an MCP session that exposes only the example's Gmail tool.
@@ -35,7 +37,6 @@ try {
       headers: session.mcp.headers,
     },
   ];
-
   // 3. Pass tools to OpenAI-specific Agent.
   const openai = new OpenAI();
   const emailResponse = await openai.responses.create({
@@ -48,8 +49,8 @@ try {
     input: `Fetch the latest 2 emails and provide a detailed summary with sender, subject, date, and brief content overview for each email.`,
     tools: tools,
   });
-
   const result = await composio.provider.handleToolCalls('default', emailResponse.output);
+
   console.log({ result });
 
   const output = emailResponse.output.filter(({ type }) => type === 'message').at(0);

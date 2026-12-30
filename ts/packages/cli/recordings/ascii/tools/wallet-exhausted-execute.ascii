@@ -1,0 +1,175 @@
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during execute
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during execute
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during execute
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during execute
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Recover from an exhausted wallet during execute
+> composio execute SLACK_SEND_MESSAGE -d '{"channel":"general","text":"hello"}' | jq -er .action_url
+│
+▲  Executing tool "SLACK_SEND_MESSAGE"...
+│
+■  Wallet balance is exhausted. Add credits to resume Instant tool calls.
+│
+◇  Error details ──────────────────────────────────────────────────────────────────────────╮
+│                                                                                          │
+│  {                                                                                       │
+│    "message": "Wallet balance is exhausted. Add credits to resume Instant tool calls.",  │
+│    "code": 5508,                                                                         │
+│    "slug": "Metering_WalletBalanceExhausted",                                            │
+│    "status": 402,                                                                        │
+│    "request_id": "<REDACTED>"                                                            │
+│  }                                                                                       │
+│                                                                                          │
+├──────────────────────────────────────────────────────────────────────────────────────────╯
+│
+◇  Add credits to the wallet of the "Acme E2E" workspace, then retry.
+│  Open: https://dashboard.composio.dev/Acme%20E2E/~/connect/team/budget?add-funds=true
+https://dashboard.composio.dev/Acme%20E2E/~/connect/team/budget?add-funds=true
+>
+
+────────────────────────────────────────────────────────────────────────────────

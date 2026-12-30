@@ -125,9 +125,11 @@ const detectJsDependencyVersion = (
           .readDirectory(pnpmStore)
           .pipe(Effect.catch(() => Effect.succeed<string[]>([])));
         const match = entries.find(entry => entry.startsWith('@composio+core@'));
+
         if (!match) {
           continue;
         }
+
         const pnpmPkgPath = path.join(
           pnpmStore,
           match,
@@ -158,10 +160,13 @@ const detectJsDependencyVersion = (
 
     for (const dir of dirs) {
       const pkg = yield* readPackageJson(fs, path, dir);
+
       if (!pkg) {
         continue;
       }
+
       const spec = findDependencySpec(pkg, plan.dependency);
+
       if (spec) {
         return {
           version: spec,
@@ -185,7 +190,6 @@ const detectPythonDependencyVersion = (plan: Extract<CoreDependencyPlan, { kind:
             "import importlib.metadata as m; print(m.version('composio'))",
           ]
         : ['python', '-c', "import importlib.metadata as m; print(m.version('composio'))"];
-
     const spawner = yield* ChildProcessSpawner;
     const stdout = yield* spawner
       .string(ChildProcess.make(cmd, args, { extendEnv: true }))
@@ -196,6 +200,7 @@ const detectPythonDependencyVersion = (plan: Extract<CoreDependencyPlan, { kind:
     }
 
     const version = stdout.trim();
+
     if (!version) {
       return null;
     }
@@ -213,6 +218,7 @@ export const detectCoreDependencyVersion = (plan: CoreDependencyPlan) =>
     }
 
     const fs = yield* FileSystem.FileSystem;
+
     return yield* detectJsDependencyVersion(fs, plan);
   });
 

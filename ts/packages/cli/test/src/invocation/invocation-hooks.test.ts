@@ -3,7 +3,7 @@
  * when it begins (before its invoked event) and before it checks a login, minus what its
  * `CommandMeta` turns off.
  */
-import { describe, expect, it, layer } from '@effect/vitest';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { Cause, Effect, Exit, Option, Schema } from 'effect';
 import { Command } from 'effect/cli';
 import { buildRootCommand } from 'src/commands';
@@ -33,6 +33,7 @@ const sequenceOf = (args: ReadonlyArray<string>) =>
     yield* resetInvocationCalls;
     const result = yield* cliExit(args);
     const calls = yield* recordedInvocationCalls;
+
     return {
       ...result,
       sequence: calls.map(call =>
@@ -55,7 +56,7 @@ describe('invocation hooks', () => {
           const { exitCode, sequence, hooked } = yield* sequenceOf(['version']);
 
           expect(exitCode).toBe(0);
-          expect(sequence).toEqual([
+          expect<unknown>(sequence).toEqual([
             ...INVOCATION_HOOKS.map(hook => HOOK_SERVICES[hook]),
             'invoked',
             'succeeded',
@@ -78,7 +79,7 @@ describe('invocation hooks', () => {
                 error => error instanceof NotLoggedInError
               )
           ).toBe(true);
-          expect(sequence).toEqual([
+          expect<unknown>(sequence).toEqual([
             ...INVOCATION_HOOKS.map(hook => HOOK_SERVICES[hook]),
             'invoked',
             'failed',
@@ -109,6 +110,7 @@ describe('invocation hooks', () => {
     ])('[Given] $name [Then] no hook runs', ({ args }) =>
       Effect.gen(function* () {
         const { hooked } = yield* sequenceOf(args);
+
         expect(hooked).toEqual([]);
       })
     );
@@ -120,6 +122,7 @@ describe('invocation hooks', () => {
     ])("[Given] a group's own action (`$name`) [Then] its hooks run, for the group", ({ args }) =>
       Effect.gen(function* () {
         const { hooked } = yield* sequenceOf(args);
+
         expect(hooked).toEqual(INVOCATION_HOOKS.map(() => 'dev'));
       })
     );
@@ -131,7 +134,6 @@ describe('hook opt-outs from CommandMeta', () => {
     isDevModeEnabled: true,
     isExperimentalFeatureEnabled: () => true,
   });
-
   /** Commands that turn hooks off (and some that do not), with the input `effect/cli` parses. */
   const COMMANDS: ReadonlyArray<{
     readonly name: string;
@@ -144,7 +146,7 @@ describe('hook opt-outs from CommandMeta', () => {
       name: 'version --check',
       path: ['version'],
       input: { check: true },
-      off: ['backgroundUpdateCheck'],
+      off: ['updateNotice', 'backgroundUpdateCheck'],
     },
     {
       name: 'upgrade',
@@ -159,13 +161,13 @@ describe('hook opt-outs from CommandMeta', () => {
     { name: 'whoami', path: ['whoami'], input: {}, off: [] },
     { name: 'dev triggers list', path: ['dev', 'triggers', 'list'], input: {}, off: [] },
   ];
-
   const cases = COMMANDS.flatMap(command =>
     INVOCATION_HOOKS.map(hook => ({ ...command, hook, runs: !command.off.includes(hook) }))
   );
 
   it.each(cases)('`composio $name` runs $hook: $runs', ({ path, input, hook, runs }) => {
     const identity = identityAt(root, ['composio', ...path]);
+
     expect(identity.path).toEqual(path);
     expect(runsHook(identity.meta, hook, input)).toBe(runs);
   });

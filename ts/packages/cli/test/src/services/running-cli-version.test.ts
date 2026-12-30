@@ -2,7 +2,7 @@ import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect, Layer } from 'effect';
 import {
   RUN_COMPANION_RELEASE_TAG_FILENAME,
@@ -22,6 +22,7 @@ describe('running CLI version authority', () => {
           const path = yield* Path.Path;
           const installDirectory = yield* fs.makeTempDirectoryScoped();
           const execPath = path.join(installDirectory, 'composio');
+
           yield* fs.writeFileString(
             path.join(installDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME),
             installedTag
@@ -55,6 +56,7 @@ describe('running CLI version authority', () => {
         const installDirectory = yield* fs.makeTempDirectoryScoped();
         const execPath = path.join(installDirectory, 'composio');
         const releaseTagPath = path.join(installDirectory, RUN_COMPANION_RELEASE_TAG_FILENAME);
+
         yield* fs.writeFileString(releaseTagPath, '@composio/cli@0.2.31');
 
         expect(yield* resolveRunningCliVersion(execPath, '0.0.0-development', false)).toBe(

@@ -38,9 +38,25 @@ class ConfigToolkit(te.TypedDict, total=False):
     """Specific auth configuration ID for this toolkit."""
 
 
+def _toolkit_ids(
+    toolkits: t.List[t.Union[ConfigToolkit, str]],
+) -> tuple[list[str], list[str]]:
+    """Collect unique toolkit names and auth config IDs in request order."""
+    names: list[str] = []
+    ids: list[str] = []
+    for item in toolkits:
+        config = ConfigToolkit(toolkit=item) if isinstance(item, str) else item
+        if "toolkit" in config and config["toolkit"] not in names:
+            names.append(config["toolkit"])
+        if "auth_config_id" in config and config["auth_config_id"] not in ids:
+            ids.append(config["auth_config_id"])
+    return names, ids
+
+
 class MCPCreateResponse(CustomCreateResponse):
     """MCP Create Response with generate method (extends CustomCreateResponse)."""
 
+    # public-method-check: ignore -- set per response by _add_generate_method
     generate: t.Callable[[str, t.Optional[bool]], "MCPServerInstance"]
 
 
@@ -112,7 +128,7 @@ _MANAGED_AUTH_DEPRECATION = (
     "composio.mcp.generate() returns URLs that rely on the deprecated "
     "include_composio_helper_actions query parameter, which the API will remove "
     "in a future version. Switch to a session MCP endpoint: "
-    "composio.create(user_id, mcp=True) exposes session.mcp.url with "
+    "composio.create(user_id=user_id, mcp=True) exposes session.mcp.url with "
     "connection-management tools built in. "
     "https://docs.composio.dev/docs/sessions-via-mcp"
 )
@@ -128,7 +144,7 @@ class MCP(Resource):
 
     .. deprecated::
         Use a session's MCP endpoint instead:
-        ``composio.create(user_id, mcp=True)`` returns a session that exposes
+        ``composio.create(user_id=user_id, mcp=True)`` returns a session that exposes
         ``session.mcp.url`` / ``session.mcp.headers``. MCP is now opt-in per
         session; this standalone ``composio.mcp`` server-management API is kept
         only for backwards compatibility. Prefer the session MCP endpoint; do
@@ -201,35 +217,7 @@ class MCP(Resource):
             raise ValidationError("At least one toolkit configuration is required")
 
         try:
-            # Normalize toolkits to MCPToolkitConfig format
-            normalized_toolkit_configs: t.List[ConfigToolkit] = []
-            for toolkit in toolkits:
-                if isinstance(toolkit, str):
-                    # Convert string to MCPToolkitConfig
-                    normalized_toolkit_configs.append(ConfigToolkit(toolkit=toolkit))
-                else:
-                    # Already MCPToolkitConfig, use as-is
-                    normalized_toolkit_configs.append(toolkit)
-
-            # Extract toolkits and prepare for API call
-            toolkit_configs = normalized_toolkit_configs
-
-            # Get unique toolkits and auth config IDs
-            toolkit_names = []
-            auth_config_ids = []
-
-            for toolkit_config in toolkit_configs:
-                if (
-                    "toolkit" in toolkit_config
-                    and toolkit_config["toolkit"] not in toolkit_names
-                ):
-                    toolkit_names.append(toolkit_config["toolkit"])
-
-                if (
-                    "auth_config_id" in toolkit_config
-                    and toolkit_config["auth_config_id"] not in auth_config_ids
-                ):
-                    auth_config_ids.append(toolkit_config["auth_config_id"])
+            toolkit_names, auth_config_ids = _toolkit_ids(toolkits)
 
             # Use the allowed_tools parameter instead of individual toolkit configs
             # (`custom_tools` is the deprecated create-time alias)
@@ -381,35 +369,7 @@ class MCP(Resource):
                 update_params["name"] = name
 
             if toolkits is not None:
-                # Normalize toolkits to ConfigToolkit format (same as create method)
-                normalized_toolkit_configs: t.List[ConfigToolkit] = []
-                for toolkit in toolkits:
-                    if isinstance(toolkit, str):
-                        # Convert string to ConfigToolkit
-                        normalized_toolkit_configs.append(
-                            ConfigToolkit(toolkit=toolkit)
-                        )
-                    else:
-                        # Already ConfigToolkit, use as-is
-                        normalized_toolkit_configs.append(toolkit)
-
-                # Extract toolkits and prepare for API call
-                toolkit_names = []
-                auth_config_ids = []
-
-                for toolkit_config in normalized_toolkit_configs:
-                    if (
-                        "toolkit" in toolkit_config
-                        and toolkit_config["toolkit"] not in toolkit_names
-                    ):
-                        toolkit_names.append(toolkit_config["toolkit"])
-
-                    if (
-                        "auth_config_id" in toolkit_config
-                        and toolkit_config["auth_config_id"] not in auth_config_ids
-                    ):
-                        auth_config_ids.append(toolkit_config["auth_config_id"])
-
+                toolkit_names, auth_config_ids = _toolkit_ids(toolkits)
                 update_params["toolkits"] = toolkit_names
                 update_params["auth_config_ids"] = auth_config_ids
 

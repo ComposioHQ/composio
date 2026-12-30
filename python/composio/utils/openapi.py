@@ -44,7 +44,7 @@ def _handle_array_type(
 
 
 def _handle_enum_type(schema: t.Dict) -> t.Any:
-    return t.Literal[tuple(schema["enum"])]
+    return t.Literal[tuple(schema["enum"])]  # ty: ignore[invalid-type-form]
 
 
 def _type_to_parameter(

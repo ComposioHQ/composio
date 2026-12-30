@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { normalizeReleaseTag } from 'src/commands/upgrade/upgrade.handler';
 
 describe('upgrade handler: normalizeReleaseTag', () => {

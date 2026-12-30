@@ -22,6 +22,7 @@ export class BindingsExport implements BasicBuilder {
     if (typeof namedExport === 'string') {
       namedExport = new NamedExport(namedExport);
     }
+
     this.namedExports.push(namedExport);
     return this;
   }
@@ -57,7 +58,9 @@ export class NamedExport implements BasicBuilder {
     if (this.type) {
       writer.write('type ');
     }
+
     writer.write(this.name);
+
     if (this.alias) {
       writer.write(' as ').write(this.alias);
     }

@@ -23,7 +23,7 @@ fixtures/
 └── package.json   # Pins @google/genai@3 and typescript; installs the packed provider and @composio/core
 ```
 
-The provider is installed the way consumers get it: `npm pack` of `@composio/google`, then install the resulting tarball, so the published `dist` and `peerDependencies` are exercised, not the workspace source.
+The provider is installed the way consumers get it: `pnpm pack` of `@composio/json-schema-to-zod`, `@composio/core` and `@composio/google`, then `npm install` of the three tarballs, so the published `dist` and `peerDependencies` are exercised, not the workspace source.
 
 ## Setup
 

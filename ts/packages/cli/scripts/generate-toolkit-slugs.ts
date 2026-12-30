@@ -1,23 +1,23 @@
-import { Formatter } from 'effect';
-import process from 'node:process';
-import path from 'node:path';
-import { $ } from 'bun';
 import {
   Config,
-  ConfigProvider,
   Console,
   Data,
   DateTime,
+  Duration,
   Effect,
+  FileSystem,
+  Formatter,
   Logger,
   Option,
+  Path,
   Schema,
 } from 'effect';
-import * as FileSystem from 'effect/FileSystem';
-import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
-import * as BunRuntime from '@effect/platform-bun/BunRuntime';
+import { Command } from 'effect/cli';
+import { type HttpClient, HttpClientRequest } from 'effect/http';
 import { TOOLKIT_SLUG_PATTERN } from 'src/models/toolkits';
-import { teardown } from './_teardown';
+import { run } from '../../../../scripts/lib/command';
+import { fetchText } from '../../../../scripts/lib/http';
+import { runCommand } from '../../../../scripts/lib/runtime';
 
 /**
  * Usage: `pnpm --filter @composio/cli generate:toolkit-slugs`.
@@ -39,6 +39,8 @@ import { teardown } from './_teardown';
 
 const PRODUCTION_BASE_URL = 'https://backend.composio.dev';
 const PAGE_SIZE = 1000;
+/** How long one catalog page, body included, may take. */
+const PAGE_TIMEOUT = Duration.seconds(60);
 
 /** Slugs the catalog cannot plausibly be missing. */
 const SENTINEL_SLUGS = ['github', 'gmail', 'google_analytics'] as const;
@@ -87,9 +89,11 @@ const authHeaders: Effect.Effect<
     // to a `Record<string, string>` index signature under
     // exactOptionalPropertyTypes.
     const headers: Record<string, string> = { 'x-user-api-key': userApiKey.value };
+
     if (Option.isSome(orgId)) {
       headers['x-org-id'] = orgId.value;
     }
+
     return headers;
   }
 
@@ -111,43 +115,42 @@ const fetchPage = (params: {
   baseUrl: string;
   headers: Record<string, string>;
   cursor?: string;
-}): Effect.Effect<ToolkitsPageDecoded, ToolkitFetchError> =>
+}): Effect.Effect<ToolkitsPageDecoded, ToolkitFetchError, HttpClient.HttpClient> =>
   Effect.gen(function* () {
     const url = new URL('/api/v3/toolkits', params.baseUrl);
+
     url.searchParams.set('limit', String(PAGE_SIZE));
+
     if (params.cursor) {
       url.searchParams.set('cursor', params.cursor);
     }
 
-    const response = yield* Effect.tryPromise({
-      try: () => fetch(url, { headers: params.headers }),
-      catch: cause =>
-        new ToolkitFetchError({
-          message: `GET ${url.pathname} failed: ${Formatter.format(cause)}`,
-        }),
-    });
-
-    if (!response.ok) {
-      // Reading the error body can itself fail (connection cut mid-response),
-      // so it must not be wrapped with Effect.promise, which would turn that
-      // failure into an uninterruptible-by-type defect.
-      const body = yield* Effect.tryPromise({
-        try: () => response.text(),
-        catch: cause =>
+    const answer = yield* fetchText(
+      HttpClientRequest.get(url.toString(), { headers: params.headers }),
+      PAGE_TIMEOUT
+    ).pipe(
+      Effect.mapError(
+        cause =>
           new ToolkitFetchError({
-            message: `GET ${url.pathname} returned ${response.status}, and reading the error body failed: ${Formatter.format(cause)}`,
-          }),
-      });
+            message: `GET ${url.pathname} failed: ${Formatter.format(cause)}`,
+          })
+      )
+    );
+
+    if (answer.status < 200 || answer.status >= 300) {
       return yield* new ToolkitFetchError({
-        message: `GET ${url.pathname} returned ${response.status}: ${body.slice(0, 400)}`,
+        message: `GET ${url.pathname} returned ${answer.status}: ${answer.text.slice(0, 400)}`,
       });
     }
 
-    const payload = yield* Effect.tryPromise({
-      try: () => response.json(),
-      catch: cause =>
-        new ToolkitFetchError({ message: `Response was not JSON: ${Formatter.format(cause)}` }),
-    });
+    const payload = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(Schema.Unknown))(
+      answer.text
+    ).pipe(
+      Effect.mapError(
+        cause =>
+          new ToolkitFetchError({ message: `Response was not JSON: ${Formatter.format(cause)}` })
+      )
+    );
 
     return yield* Schema.decodeUnknownEffect(ToolkitsPage)(payload).pipe(
       Effect.mapError(
@@ -161,6 +164,7 @@ const fetchPage = (params: {
 const fetchAllSlugs = (params: { baseUrl: string; headers: Record<string, string> }) =>
   Effect.gen(function* () {
     const slugs: string[] = [];
+
     let cursor: string | undefined = undefined;
     let page = 0;
 
@@ -169,6 +173,7 @@ const fetchAllSlugs = (params: { baseUrl: string; headers: Record<string, string
       // cursor feedback loop below when `fetchPage`'s type has to be
       // resolved from this very generator.
       const result: ToolkitsPageDecoded = yield* fetchPage({ ...params, cursor });
+
       page += 1;
 
       for (const toolkit of result.items) {
@@ -198,6 +203,7 @@ const checkSanity = (slugs: ReadonlyArray<string>) =>
     }
 
     const malformed = slugs.filter(slug => !TOOLKIT_SLUG_PATTERN.test(slug));
+
     if (malformed.length > 0) {
       return yield* new ToolkitFetchError({
         message: `Refusing to write malformed slugs: ${malformed.slice(0, 10).join(', ')}`,
@@ -205,6 +211,7 @@ const checkSanity = (slugs: ReadonlyArray<string>) =>
     }
 
     const missing = SENTINEL_SLUGS.filter(sentinel => !slugs.includes(sentinel));
+
     if (missing.length > 0) {
       return yield* new ToolkitFetchError({
         message: `Refusing to write a catalog without ${missing.join(', ')}.`,
@@ -234,6 +241,7 @@ export const BAKED_TOOLKIT_SLUGS_REFRESHED_AT = '${params.refreshedAt}';
 export function generateToolkitSlugs() {
   return Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
+    const path = yield* Path.Path;
     const baseUrl = yield* Config.String('COMPOSIO_BASE_URL').pipe(
       Config.withDefault(PRODUCTION_BASE_URL)
     );
@@ -241,34 +249,30 @@ export function generateToolkitSlugs() {
 
     yield* Effect.logInfo(`Fetching the toolkit catalog from ${baseUrl}`);
     const slugs = yield* fetchAllSlugs({ baseUrl, headers });
+
     yield* checkSanity(slugs);
 
     const refreshedAt = yield* DateTime.now.pipe(Effect.map(DateTime.formatIso));
-    const outputPath = path.join(process.cwd(), 'src', 'generated', 'toolkit-slugs.ts');
+    const outputPath = path.resolve('src', 'generated', 'toolkit-slugs.ts');
 
     yield* fs.makeDirectory(path.dirname(outputPath), { recursive: true });
     yield* fs.writeFileString(outputPath, renderModule({ slugs, refreshedAt }));
-    // Bun shell promises reject on a non-zero exit, so this is a fallible
-    // Effect, not an Effect.promise defect.
-    yield* Effect.tryPromise({
-      try: () => $`pnpm exec prettier --write ${outputPath}`.quiet(),
-      catch: cause =>
-        new PrettierFormatError({
-          message: `prettier --write ${outputPath} failed`,
-          cause,
-        }),
-    });
+    yield* run('pnpm', ['exec', 'prettier', '--write', outputPath]).pipe(
+      Effect.mapError(
+        cause =>
+          new PrettierFormatError({
+            message: `prettier --write ${outputPath} failed`,
+            cause,
+          })
+      )
+    );
 
     yield* Console.log(`Wrote ${slugs.length} toolkit slugs to ${outputPath}`);
   });
 }
 
-if (require.main === module) {
-  generateToolkitSlugs().pipe(
-    Effect.provide(Logger.layer([Logger.consolePretty()])),
-    Effect.provide(BunFileSystem.layer),
-    Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv())),
-    Effect.scoped,
-    BunRuntime.runMain({ teardown })
-  );
-}
+const command = Command.make('generate-toolkit-slugs', {}, () =>
+  generateToolkitSlugs().pipe(Effect.provide(Logger.layer([Logger.consolePretty()])))
+).pipe(Command.withDescription('Refresh src/generated/toolkit-slugs.ts from the toolkit catalog.'));
+
+if (import.meta.main) runCommand(command, { print: 'log' });

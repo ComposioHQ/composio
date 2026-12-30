@@ -22,8 +22,8 @@ def main():
         system_message="Reply TERMINATE when the task is done or when user's content is empty",
         llm_config=LLMConfig(
             {
-                "api_type": "openai",
-                "model": "gpt-5",
+                "api_type": "responses",
+                "model": "gpt-6.2-sol",
                 "api_key": os.environ["OPENAI_API_KEY"],
             }
         ),

@@ -24,8 +24,7 @@
     "ai": "catalog:",
     "dotenv": "catalog:",
     "openai": "catalog:",
-    "zod": "catalog:",
-    "zod-to-json-schema": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

@@ -1,4 +1,6 @@
+import { backend, type ZodType } from '../backend/zod';
 import { parseSchema } from './parse-schema';
+import { propertyPresenceSchema } from './parse-ref';
 import { applyPropertyPresence } from './property-presence';
 import type { ParseContext } from '../context';
 import type { JsonSchemaObject } from '../types';
@@ -17,21 +19,21 @@ import {
  * @param ctx - Parser context for handling nested schemas
  * @returns A Zod raw shape object
  */
-export function parseObjectShape<S>(
+export function parseObjectShape(
   objectSchema: JsonSchemaObject,
-  ctx: ParseContext<S>
-): Record<string, S> {
+  ctx: ParseContext
+): Record<string, ZodType> {
   if (!objectSchema.properties) {
     return {};
   }
 
   const propertyKeys = Object.keys(objectSchema.properties);
+
   if (propertyKeys.length === 0) {
     return {};
   }
 
-  const { backend } = ctx;
-  const properties: Record<string, S> = {};
+  const properties: Record<string, ZodType> = {};
 
   for (const key of propertyKeys) {
     const propJsonSchema = objectSchema.properties[key];
@@ -40,7 +42,6 @@ export function parseObjectShape<S>(
       root: ctx.root ?? objectSchema,
       path: [...ctx.path, 'properties', key],
     };
-
     const parsedProperty = parseSchema(propJsonSchema, propCtx);
     // A permissive property (`$ref`, typeless constraints) already carries the
     // identical guard from the permissive branch of `selectParser`; attaching
@@ -56,12 +57,15 @@ export function parseObjectShape<S>(
             createWholeSchemaGuard(guardSchemaAt(propJsonSchema, propCtx))
           )
         : parsedProperty;
-
     const required = Array.isArray(objectSchema.required)
       ? objectSchema.required.includes(key)
       : false;
 
-    properties[key] = applyPropertyPresence(backend, propJsonSchema, propZodSchema, required);
+    properties[key] = applyPropertyPresence(
+      propertyPresenceSchema(propJsonSchema, propCtx),
+      propZodSchema,
+      required
+    );
   }
 
   return properties;

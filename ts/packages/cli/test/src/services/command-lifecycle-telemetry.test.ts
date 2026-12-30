@@ -1,5 +1,5 @@
-import { describe, expect, it } from '@effect/vitest';
-import { afterEach, vi } from 'vitest';
+import { mockTrackedEventDispatch } from 'test/__utils__/module-mocks';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { Cause, Effect, Layer } from 'effect';
@@ -14,17 +14,7 @@ import { TerminalUITest } from 'test/__utils__/services/terminal-ui-test';
 import { commandTelemetryContext } from 'test/__utils__/telemetry-context';
 import { trackedEvents } from 'test/__utils__/tracked-events';
 
-vi.mock('src/analytics/dispatch', async importOriginal => {
-  const { recordTrackedEvent } = await import('test/__utils__/tracked-events');
-  return {
-    ...(await importOriginal<typeof import('src/analytics/dispatch')>()),
-    trackCliEventEffect: recordTrackedEvent,
-  };
-});
-
-afterEach(() => {
-  trackedEvents.length = 0;
-});
+await mockTrackedEventDispatch();
 
 const TelemetryLive = Layer.provide(
   CommandLifecycleTelemetry.Default,
@@ -34,6 +24,7 @@ const TelemetryLive = Layer.provide(
 // The root commands these tests run are named after their families, except generic `whoami`.
 const contextFor = (args: ReadonlyArray<string>) => {
   const [name = 'whoami'] = args;
+
   return commandTelemetryContext(args, {
     path: [name],
     family: name === 'whoami' ? 'command' : (name as TelemetryFamily),
@@ -47,6 +38,7 @@ const report = (
   args: ReadonlyArray<string>
 ) => {
   const context = contextFor(args);
+
   switch (outcome) {
     case 'invoked':
       return telemetry.invoked(context);
@@ -75,6 +67,7 @@ describe('CommandLifecycleTelemetry', () => {
     ({ args, outcome, event }) =>
       Effect.gen(function* () {
         const telemetry = yield* CommandLifecycleTelemetry;
+
         yield* report(telemetry, outcome, args);
         expect(trackedEvents.map(tracked => tracked.name)).toEqual([event]);
       }).pipe(Effect.provide(TelemetryLive))
@@ -83,6 +76,7 @@ describe('CommandLifecycleTelemetry', () => {
   it.effect('[Given] a failure cause [Then] tracks the squashed error', () =>
     Effect.gen(function* () {
       const telemetry = yield* CommandLifecycleTelemetry;
+
       yield* telemetry.failed(
         contextFor(['run', 'script.ts']),
         Cause.fail(new ChildProcessExited({ code: 3 }))

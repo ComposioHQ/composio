@@ -27,10 +27,10 @@ def test_legacy_model_entry_point_matches_shared_composition_corpus(
 
     for instance in case.instances:
         if instance.accepted_for("python"):
-            model.model_validate(instance.input)
+            model.model_validate(instance.input)  # ty: ignore[missing-attribute]
         else:
             with pytest.raises(ValidationError):
-                model.model_validate(instance.input)
+                model.model_validate(instance.input)  # ty: ignore[missing-attribute]
 
 
 def test_standalone_draft7_tuple_preserves_positional_validation() -> None:

@@ -110,31 +110,40 @@ export const runAgent = async (options: {
 
   for (let turn = 1; turn <= options.maxTurns; turn += 1) {
     const { text, calls, stopped } = await options.adapter.next();
+
     if (text !== '') messages.push(text);
+
     if (stopped !== undefined) {
       return { commands, messages, replies, stop: { provider: stopped }, modelTurns: turn };
     }
+
     const waiting = calls.length === 0;
     // The person reads the text before the turn's commands run, as they would in a chat.
     const reply = options.hear?.(text, waiting);
+
     if (waiting) {
       if (reply === undefined) {
         if (options.adapter.hasMore?.() === true) continue;
+
         return { commands, messages, replies, stop: 'finished', modelTurns: turn };
       }
+
       replies.push({ afterModelTurn: turn, text: reply });
       options.adapter.say(reply);
       continue;
     }
 
     const results: Array<{ call: ShellCall; payload: string }> = [];
+
     // One at a time: the commands share a home directory and a backend.
     for (const call of calls) {
       const outcome = await options.execute(call.command);
       const payload = toolPayload(outcome);
+
       commands.push({ command: call.command, ...outcome, payload });
       results.push({ call, payload });
     }
+
     options.adapter.record(results);
   }
 

@@ -33,18 +33,22 @@ export function sanitizeOutput(output: string): string {
  */
 export function parseJsonStdout(result: E2ETestResult): unknown {
   const raw = sanitizeOutput(result.stdout);
+
   if (raw === '') {
     const stderrPreview = sanitizeOutput(result.stderr).slice(0, 300);
+
     throw new Error(
       `stdout was empty — cannot parse JSON.\n` +
         `  exitCode: ${result.exitCode}\n` +
         `  stderr: ${stderrPreview || '(empty)'}`
     );
   }
+
   try {
     return JSON.parse(raw);
   } catch (cause) {
     const stderrPreview = sanitizeOutput(result.stderr).slice(0, 300);
+
     throw new Error(
       `stdout was not valid JSON.\n` +
         `  exitCode: ${result.exitCode}\n` +

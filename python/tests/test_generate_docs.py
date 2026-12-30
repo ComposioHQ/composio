@@ -275,6 +275,17 @@ def test_generated_mdx_renders_keyword_only_parameters_with_descriptions():
     )
 
 
+def test_async_reference_distinguishes_io_from_local_methods():
+    griffe = pytest.importorskip("griffe")
+    generate_docs = load_generate_docs_module()
+    package = griffe.load("composio", search_paths=[str(generate_docs.PACKAGE_DIR)])
+    sessions = package["core.models._async_sessions.AsyncToolRouterSession"]
+    info = generate_docs.extract_class_info(sessions, "AsyncToolRouterSession", {})
+    methods = {method["name"]: method["is_async"] for method in info["methods"]}
+    assert methods["execute"]
+    assert not methods["local_tools"]
+
+
 def test_display_signatures_have_reserved_fence_metadata():
     from composio.core.models.mcp import MCP
 
@@ -292,6 +303,27 @@ def test_display_signatures_have_reserved_fence_metadata():
     assert "```python signature\n@modifier(" in generate_docs.generate_index_mdx(
         [], [decorator]
     )
+
+
+def test_class_page_lists_unlinked_fields_beside_linked_ones():
+    generate_docs = load_generate_docs_module()
+    info = {
+        "name": "AsyncToolRouterSession",
+        "description": "An async session.",
+        "source_link": "",
+        "properties": [
+            {"name": "session_id", "type": "str", "description": ""},
+            {"name": "config_version", "type": "int | None", "description": ""},
+            {"name": "experimental", "type": "Any", "description": ""},
+        ],
+        "methods": [],
+    }
+    mdx = generate_docs.generate_class_mdx(
+        info, {"experimental": "AsyncToolRouterSessionExperimental"}
+    )
+    assert "| `session_id` | `str` |" in mdx
+    assert "| `config_version` | `int \\| None` |" in mdx
+    assert "[`experimental`](/reference/sdk-reference/python/" in mdx
 
 
 def test_authored_python_signature_is_rejected():
@@ -325,10 +357,11 @@ def test_mcp_examples_are_python_and_use_the_public_client(name):
     assert f"composio.mcp.{name}(" in code
 
 
-def test_quick_start_passes_a_concrete_version_to_execute():
+@pytest.mark.parametrize("mode", ["Async", "Sync"])
+def test_quick_start_passes_a_concrete_version_to_execute(mode):
     generate_docs = load_generate_docs_module()
     reference = generate_docs.generate_index_mdx([], [])
-    fence = re.search(r"## Quick Start\s+```python\n([\s\S]+?)\n```", reference)
+    fence = re.search(rf'<Tab value="{mode}">\s+```python\n([\s\S]+?)\n```', reference)
     assert fence is not None
     execution = next(
         node
@@ -343,3 +376,36 @@ def test_quick_start_passes_a_concrete_version_to_execute():
     assert isinstance(version, ast.Constant)
     assert isinstance(version.value, str)
     assert version.value and version.value != "latest"
+
+
+def test_async_reference_examples_reject_changed_docstring():
+    generate_docs = load_generate_docs_module()
+    with pytest.raises(ValueError, match="Review the changed sync example"):
+        generate_docs.async_reference_example(
+            "ConnectedAccounts", "refresh", "changed()"
+        )
+
+
+@pytest.mark.parametrize(
+    "example",
+    [
+        "print('ok')\n ```\n<img src='x' />",
+        "print('ok')\n  ```\n<Component />",
+        "print('ok')\n   ~~~\n<Component />",
+        "this is invalid Python!",
+    ],
+)
+def test_async_reference_rejects_broken_fences_and_python(
+    tmp_path, monkeypatch, example
+):
+    import hashlib
+
+    generate_docs = load_generate_docs_module()
+    monkeypatch.setattr(generate_docs, "SCRIPT_DIR", tmp_path)
+    code = "print('sync')"
+    digest = hashlib.sha256(code.encode()).hexdigest()
+    (tmp_path / "async-reference-examples.md").write_text(
+        f"## Tools.get\n\n<!-- sync-sha256: {digest} -->\n\n```python\n{example}\n```\n"
+    )
+    with pytest.raises((ValueError, SyntaxError)):
+        generate_docs.async_reference_example("Tools", "get", code)

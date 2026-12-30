@@ -1,7 +1,7 @@
 import { AuthenticationError } from '@composio/client/effect';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, FileSystem, Layer, Option, Path } from 'effect';
 import * as tempy from 'tempy';
 import { rejectedUserApiKeyHint, unauthorizedHint } from 'src/effects/rejected-user-api-key';
@@ -35,6 +35,7 @@ const userContextLayer = (
           testUserId: Option.none(),
         },
         backendMismatch: Option.none(),
+        orgOverride: Option.none(),
         isLoggedIn: () => true,
         logout: Effect.void,
         login: () => Effect.void,
@@ -49,6 +50,7 @@ const userContextLayer = (
  */
 const agentHomeLayer = (baseURL: string, webURL: string) => {
   const homedir = tempy.temporaryDirectory({ prefix: 'unauthorized-hint' });
+
   return Layer.mergeAll(
     userContextLayer(baseURL, webURL),
     BunFileSystem.layer,
@@ -67,6 +69,7 @@ const saveAgentIdentity = (userApiKey: string) =>
     const path = yield* Path.Path;
     const os = yield* NodeOs;
     const dir = path.join(os.homedir, '.composio');
+
     yield* fs.makeDirectory(dir, { recursive: true });
     yield* fs.writeFileString(
       path.join(dir, 'agent.json'),
@@ -157,6 +160,7 @@ describe('unauthorizedHint', () => {
       const hint = yield* unauthorizedHint(unauthorized('UserApiKey_Unauthorized')).pipe(
         Effect.provide(userContextLayer(PRODUCTION.base, PRODUCTION.web))
       );
+
       expect(hint).toEqual(
         Option.some('Log in again, then retry:\n> composio logout && composio login')
       );
@@ -191,6 +195,7 @@ describe('unauthorizedHint', () => {
       const hint = yield* unauthorizedHint(unauthorized('Auth_InvalidApiKey')).pipe(
         Effect.provide(userContextLayer(PRODUCTION.base, PRODUCTION.web, c.env, c.apiKey))
       );
+
       expect(hint).toEqual(c.hint);
     })
   );

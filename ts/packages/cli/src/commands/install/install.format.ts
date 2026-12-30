@@ -52,6 +52,7 @@ export const pathStatusLines = (params: {
       ? [`PATH: will update the managed block to ${params.renderedBinDir}`]
       : []),
   ];
+
   return lines.length > 0 ? lines : ['PATH: already configured'];
 };
 
@@ -102,6 +103,7 @@ export const restartHintBody = (params: {
       return `source ${tildify(params.zshPathFile, params.homedir)}`;
     case 'bash': {
       const sourceLine = `source ${tildify(params.bashrc, params.homedir)}`;
+
       return params.loginOverrideWritten && params.bashLoginOverride
         ? [
             sourceLine,
@@ -130,6 +132,7 @@ export interface InstallReporter {
  */
 export const makeInstallReporter = (ui: TerminalUI, canDecorate: boolean): InstallReporter => {
   const plain = (prefix: string) => (message: string) => ui.error(`${prefix}${message}`);
+
   return canDecorate
     ? {
         step: ui.log.step,

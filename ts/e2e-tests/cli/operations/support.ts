@@ -37,7 +37,9 @@ export const routesOf = (result: CommandResult): string[] =>
 /** Parses stdout as JSON with `schema`; a stdout that is not pure JSON fails the test. */
 export const stdoutJson = <T>(result: CommandResult, schema: z.ZodType<T>): T => {
   const raw = clean(result.stdout);
+
   let parsed: unknown;
+
   try {
     parsed = JSON.parse(raw);
   } catch (cause) {
@@ -46,6 +48,7 @@ export const stdoutJson = <T>(result: CommandResult, schema: z.ZodType<T>): T =>
       { cause }
     );
   }
+
   return schema.parse(parsed);
 };
 
@@ -85,6 +88,7 @@ export const initDeveloperDirectory = async (rig: CliRig): Promise<void> => {
   const result = await rig.run(
     `mkdir -p ${DEV_DIRECTORY} && cd ${DEV_DIRECTORY} && composio dev init --yes --no-browser`
   );
+
   if (result.exitCode !== 0) {
     throw new Error(`composio dev init failed: ${clean(result.stderr) || clean(result.stdout)}`);
   }
@@ -103,6 +107,7 @@ export const runWithTerminal = async (rig: CliRig, command: string) => {
     .split('\n')
     .filter(line => !line.startsWith('Script started on') && !line.startsWith('Script done on'))
     .join('\n');
+
   return { ...result, terminal };
 };
 

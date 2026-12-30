@@ -65,16 +65,19 @@ export class Logs {
     requestOptions?: ComposioRequestOptions
   ): Promise<LogSearchResponse> {
     const parsedParams = LogSearchParamsSchema.safeParse(params ?? {});
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse log search params', {
         cause: parsedParams.error,
       });
     }
+
     const body = transformLogSearchParams(parsedParams.data);
     const result = await withCancellation(
       () => this.client.logs.createToolExecution(body, requestOptions),
       requestOptions?.signal
     );
+
     return transformLogSearchResponse(result);
   }
 
@@ -96,6 +99,7 @@ export class Logs {
       () => this.client.logs.retrieveToolExecution(id, requestOptions),
       requestOptions?.signal
     );
+
     return transformToolExecutionLogDetail(result);
   }
 }

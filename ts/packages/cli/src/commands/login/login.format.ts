@@ -23,9 +23,21 @@ export const ALREADY_LOGGED_IN_MESSAGE = `You're already logged in!`;
 export const ALREADY_LOGGED_IN_OUTRO =
   'If you want to log in with a different account, please run `composio logout` first.';
 export const REAUTHENTICATING_MESSAGE = 'Re-authenticating for multi-project support...';
+export const REVOKED_LOGIN_MESSAGE = 'Your saved login is no longer valid. Logging in again...';
+export const REVOKED_ENV_KEY_MESSAGE =
+  'Composio rejected the key in COMPOSIO_USER_API_KEY. Replace it, then retry.';
 
-export const SESSION_NOT_FOUND_MESSAGE =
-  'Session not found or expired. Run `composio login --no-wait` to get a new session.';
+/** `COMPOSIO_ORG_ID` names another org than the one the login stored. */
+export const orgOverriddenByEnvMessage = (params: {
+  readonly orgId: string;
+  readonly storedOrgId: string;
+}) =>
+  `COMPOSIO_ORG_ID is set to ${params.orgId}, so commands act in that org instead of your stored org ${params.storedOrgId}. Unset COMPOSIO_ORG_ID to use ${params.storedOrgId}.`;
+
+export const KEY_NOT_PENDING_MESSAGE =
+  '`--key` completes only the login this machine started last. Run `composio login --poll` to complete it, or `composio login` to start a new login.';
+export const OUTDATED_PENDING_LOGIN_MESSAGE =
+  'The pending login was started by an older Composio CLI and cannot be completed. Run `composio login` to start a new login.';
 export const SESSION_NOT_LINKED_MESSAGE =
   'Login not complete. Open the URL and finish authentication.';
 export const SESSION_NOT_LINKED_HINT = 'Then run `composio login --key <key>` again.';

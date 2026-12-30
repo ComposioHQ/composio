@@ -1,0 +1,189 @@
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001
+> composio login --no-skill-install; echo "exit code: $?
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001
+> composio login --no-skill-install; echo "exit code: $?"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001
+> composio login --no-skill-install; echo "exit code: $?"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Fail when the backend revokes the key in COMPOSIO_USER_API_KEY
+> export COMPOSIO_USER_API_KEY=uk_e2e_acme_user_key_0001
+> composio login --no-skill-install; echo "exit code: $?"
+┌  composio login
+│
+■  Composio rejected the key in COMPOSIO_USER_API_KEY. Replace it, then retry.
+exit code: 1
+>
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────

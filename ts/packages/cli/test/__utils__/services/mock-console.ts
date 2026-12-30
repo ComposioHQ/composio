@@ -96,6 +96,7 @@ export const make = Effect.sync(() => {
             ? linesForMethods(stderrMethods)
             : allLines;
       const lines = source.map(asLine);
+
       return params.stripAnsi || false ? lines.map(stripAnsi) : lines;
     });
 

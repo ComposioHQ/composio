@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import { runAuthConfigsInfo } from 'src/commands/auth-configs/info/auth-configs.info.handler';
 import { isUsageFailure } from 'src/commands/errors';
@@ -14,11 +14,13 @@ describe('runAuthConfigsInfo', () => {
     const { layer, outputs } = AuthConfigsHandlerTest({
       authConfigsData: { items: [gmail] },
     });
+
     return Effect.gen(function* () {
       yield* runAuthConfigsInfo({ id: Option.some('ac_gmail_default') });
 
       expect(outputs).toEqual([JSON.stringify(gmail, null, 2)]);
       const decoration = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
       expect(decoration).toContain('[Auth Config: Gmail Default]');
       expect(decoration).toContain('Tool Router: Enabled');
     }).pipe(Effect.provide(layer));
@@ -29,17 +31,20 @@ describe('runAuthConfigsInfo', () => {
     const { layer, outputs } = AuthConfigsHandlerTest({
       repository: { getAuthConfig: () => Effect.die('getAuthConfig must not be called') },
     });
+
     return Effect.gen(function* () {
       const failure = yield* runAuthConfigsInfo({ id: Option.none() }).pipe(Effect.flip);
 
-      expect(failure).toMatchObject({
-        _tag: 'commands/CommandInputError',
-        command: 'dev auth-configs info',
-        option: '<id>',
-        message: expect.stringMatching(
-          /^Missing required argument: <id>\n[\s\S]*> composio dev auth-configs list$/
-        ),
-      });
+      expect<unknown>(failure).toEqual(
+        expect.objectContaining({
+          _tag: 'commands/CommandInputError',
+          command: 'dev auth-configs info',
+          option: '<id>',
+          message: expect.stringMatching(
+            /^Missing required argument: <id>\n[\s\S]*> composio dev auth-configs list$/
+          ),
+        })
+      );
       // The invocation prints a usage failure on stderr and exits 1.
       expect(isUsageFailure(failure)).toBe(true);
       expect(yield* MockConsole.getLines()).toEqual([]);
@@ -53,12 +58,13 @@ describe('runAuthConfigsInfo', () => {
       const { layer, outputs } = AuthConfigsHandlerTest({
         authConfigsData: { items: [gmail] },
       });
+
       return Effect.gen(function* () {
         const exit = yield* Effect.exit(runAuthConfigsInfo({ id: Option.some('ac_missing') }));
-
         const stderr = (yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).join(
           '\n'
         );
+
         expect(stderr).toContain('Auth config "ac_missing" not found.');
         expect(stderr).toContain(
           'Browse available auth configs:\n> composio dev auth-configs list'

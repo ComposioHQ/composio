@@ -15,6 +15,7 @@ export function extendSchemaWithMessage<
   if (value !== undefined) {
     const errorMessage = (jsonSchema as unknown as { errorMessage?: Record<string, string> })
       .errorMessage?.[key as string];
+
     return extend(zodSchema, value as NonNullable<TJson[TKey]>, errorMessage);
   }
 

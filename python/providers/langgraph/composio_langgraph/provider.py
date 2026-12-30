@@ -5,11 +5,11 @@ import typing as t
 from inspect import Signature
 
 import pydantic
-from langchain_core.tools import StructuredTool as BaseStructuredTool
-
 from composio.core.provider import AgenticProvider, AgenticProviderExecuteFn
 from composio.types import Tool
+from composio.utils.json_schema import dereference_json_schema
 from composio.utils.pydantic import parse_pydantic_error
+from composio.utils.schema_positions import child_schema_position
 from composio.utils.shared import (
     get_signature_format_from_schema_params,
     json_schema_to_model,
@@ -18,9 +18,22 @@ from composio.utils.shared import (
     substitute_reserved_python_keywords,
     validate_and_serialize_tool_arguments,
 )
+from langchain_core.tools import StructuredTool as BaseStructuredTool
+from langchain_core.utils.function_calling import convert_to_openai_tool
 
 
 class StructuredTool(BaseStructuredTool):  # type: ignore[misc]
+    @property
+    def tool_call_schema(self):
+        """Export the complete owned source instead of LangChain's field subset."""
+        if isinstance(self.args_schema, type) and issubclass(
+            self.args_schema, pydantic.BaseModel
+        ):
+            return dereference_json_schema(
+                self.args_schema.model_json_schema(), on_cycle="throw"
+            )
+        return super().tool_call_schema
+
     def _to_args_and_kwargs(
         self,
         tool_input: t.Union[str, t.Dict[str, t.Any]],
@@ -51,6 +64,8 @@ class LanggraphProvider(
     """
     Composio toolset for Langchain framework.
     """
+
+    async_tool_execution = "native"
 
     def _wrap_action(
         self,
@@ -90,7 +105,18 @@ class LanggraphProvider(
         schema_params, keywords = substitute_reserved_python_keywords(
             schema=tool.input_parameters
         )
-        return t.cast(
+        async_execute = getattr(type(execute_tool), "aexecute", None)
+
+        async def async_action(**kwargs: t.Any) -> t.Dict:
+            assert async_execute is not None
+            arguments = reinstate_reserved_python_keywords(
+                request=kwargs, keywords=keywords
+            )
+            return await async_execute(
+                execute_tool, tool.slug, normalize_tool_arguments(arguments)
+            )
+
+        wrapped = t.cast(
             StructuredTool,
             StructuredTool.from_function(
                 name=tool.slug,
@@ -100,6 +126,7 @@ class LanggraphProvider(
                     skip_default=self.skip_default,
                 ),
                 return_schema=True,
+                coroutine=async_action if async_execute is not None else None,
                 func=self._wrap_action(
                     tool=tool.slug,
                     description=tool.description,
@@ -112,6 +139,20 @@ class LanggraphProvider(
             ),
         )
 
+        expected = _without_schema_titles(wrapped.tool_call_schema)
+        expected.pop("description", None)
+        try:
+            emitted = convert_to_openai_tool(wrapped)["function"]["parameters"]
+        except (ValueError, KeyError, TypeError) as error:
+            raise ValueError(
+                "Unsupported JSON Schema in LangChain's tool serializer"
+            ) from error
+        if emitted != expected:
+            raise ValueError(
+                "Unsupported JSON Schema: LangChain's tool serializer changes source assertions or literal data"
+            )
+        return wrapped
+
     def wrap_tools(
         self,
         tools: t.Sequence[Tool],
@@ -121,3 +162,18 @@ class LanggraphProvider(
         Get composio tools wrapped as Langchain StructuredTool objects.
         """
         return [self.wrap_tool(tool=tool, execute_tool=execute_tool) for tool in tools]
+
+
+def _without_schema_titles(value, position="schema"):
+    """Ignore display annotations only at schema positions, preserving literal JSON."""
+    if position == "value":
+        return value
+    if isinstance(value, list):
+        return [_without_schema_titles(item, "schema") for item in value]
+    if not isinstance(value, dict):
+        return value
+    return {
+        key: _without_schema_titles(child, child_schema_position(position, key, child))
+        for key, child in value.items()
+        if position != "schema" or key != "title"
+    }

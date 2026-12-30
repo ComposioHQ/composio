@@ -20,8 +20,8 @@ composio_mcp = HostedMCPTool(
         "server_label": "tool_router",
         "server_url": session.mcp.url,
         "require_approval": "never",
-        "headers": session.mcp.headers,  # type: ignore[typeddict-item]  # headers is typed Dict[str, Optional[str]]; the SDK always populates it with str values
-    }
+        "headers": session.mcp.headers,  # type: ignore[typeddict-item]  # headers is typed Dict[str, Optional[str]]; the SDK always populates it with str values  # ty: ignore[invalid-argument-type]
+    }  # ty: ignore[invalid-argument-type]
 )
 
 agent = Agent(

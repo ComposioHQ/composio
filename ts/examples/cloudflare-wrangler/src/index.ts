@@ -15,6 +15,7 @@ app.get('/tools', async (c) => {
 	const tools = await composio.tools.get('default', {
 		toolkits: ['hackernews'],
 	});
+
 	return c.json(tools);
 });
 
@@ -35,7 +36,6 @@ app.post('/user', async (c) => {
 	const composio = new Composio({
 		apiKey: process.env.COMPOSIO_API_KEY,
 	});
-
 	const { user } = await c.req.json();
 	const userDetails = await composio.tools.execute('HACKERNEWS_GET_USER', {
 		arguments: {
@@ -43,6 +43,7 @@ app.post('/user', async (c) => {
 		},
 		userId: 'default',
 	});
+
 	return c.json(userDetails.data);
 });
 
@@ -68,6 +69,7 @@ app.post('/upload-url', async (c) => {
 		},
 		userId: 'default',
 	});
+
 	return c.json(fileDetails);
 });
 
@@ -91,6 +93,7 @@ app.post('/upload-file', async (c) => {
 		},
 		userId: 'default',
 	});
+
 	return c.json(fileDetails);
 });
 
@@ -115,23 +118,20 @@ app.post('/download-file', async (c) => {
 		},
 		userId: 'default',
 	});
+
 	return c.json(fileDetails);
 });
 
 app.post('/hackernews-chat', async (c) => {
 	const { message } = await c.req.json();
-
 	const openai = new OpenAI();
-
 	const tools = await composio.tools.get('default', {
 		toolkits: ['hackernews'],
 	});
-
 	const messages: OpenAI.ChatCompletionMessageParam[] = [
 		{ role: 'system', content: 'You are a helpful assistant that can use tools to answer questions.' },
 		{ role: 'user', content: message },
 	];
-
 	const response = await openai.chat.completions.create({
 		model: 'gpt-4o-mini',
 		messages: [{ role: 'user', content: message }],

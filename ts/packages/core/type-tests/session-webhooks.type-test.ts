@@ -19,8 +19,8 @@ async function sessionWebhook(): Promise<void> {
     headers: request.headers,
     verifySecret: 'secret',
   });
-
   const toolCallId: string | undefined = hook.metadata.tool_call_id;
+
   void toolCallId;
 
   // @ts-expect-error the secret is required
@@ -30,6 +30,7 @@ async function sessionWebhook(): Promise<void> {
     if (hook.data.type === 'tool_execute') {
       const call: SessionWebhookToolCall = hook.data.tool_call;
       const args: Record<string, unknown> = call.arguments;
+
       void args;
     } else {
       const request: SessionWebhookHttpRequest = hook.data.http_request;
@@ -37,13 +38,16 @@ async function sessionWebhook(): Promise<void> {
       const uploadedFile = request.binary_body;
       const url: string | undefined = uploadedFile?.url;
       const base64: string | undefined = uploadedFile?.base64;
+
       void [endpoint, url, base64];
     }
   } else if (hook.data.type === 'tool_execute') {
     const error: string | null = hook.data.tool_response.error;
+
     void error;
   } else {
     const status: number = hook.data.http_response.status;
+
     void status;
   }
 
@@ -61,6 +65,7 @@ async function sessionWebhook(): Promise<void> {
     override: { http_response: { data: null } },
   };
   const block: SessionWebhookAfterExecuteResponse = { action: 'block', message: 'Not allowed' };
+
   void [allow, change, upload, redact, block];
 
   const misplaced: SessionWebhookBeforeExecuteResponse = {
@@ -97,6 +102,7 @@ async function sessionWebhook(): Promise<void> {
   };
   // @ts-expect-error a block needs a message for the agent
   const silent: SessionWebhookAfterExecuteResponse = { action: 'block' };
+
   void [misplaced, misspelled, bothCalls, bothResults, bothBodies, bothFileInputs, silent];
 }
 

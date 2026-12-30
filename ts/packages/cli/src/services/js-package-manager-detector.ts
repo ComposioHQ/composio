@@ -43,9 +43,13 @@ const makeJsPackageManagerDetector = Effect.gen(function* () {
 
   const parsePackageManager = (pm: string): Option.Option<PackageManager> => {
     if (pm.startsWith('pnpm@')) return Option.some('pnpm');
+
     if (pm.startsWith('bun@')) return Option.some('bun');
+
     if (pm.startsWith('yarn@')) return Option.some('yarn');
+
     if (pm.startsWith('npm@')) return Option.some('npm');
+
     return Option.none();
   };
 
@@ -65,7 +69,6 @@ const makeJsPackageManagerDetector = Effect.gen(function* () {
           )
         )
       );
-
       const content = yield* Effect.option(contentEffect);
 
       if (Option.isNone(content)) {
@@ -80,7 +83,6 @@ const makeJsPackageManagerDetector = Effect.gen(function* () {
             message: 'Failed to parse package.json',
           }),
       });
-
       const decoded = yield* pipe(
         Schema.decodeUnknownEffect(PackageJsonSchema)(json),
         Effect.mapError(
@@ -100,11 +102,13 @@ const makeJsPackageManagerDetector = Effect.gen(function* () {
   ): Effect.Effect<Option.Option<PackageManager>, JsPackageManagerError> =>
     Effect.gen(function* () {
       const fromPackageJson = yield* detectFromPackageJson(cwd);
+
       if (Option.isSome(fromPackageJson)) {
         return fromPackageJson;
       }
 
       const parentDir = path.dirname(cwd);
+
       if (parentDir === cwd) {
         return Option.none();
       }
@@ -126,7 +130,6 @@ const makeJsPackageManagerDetector = Effect.gen(function* () {
             })
         )
       );
-
       const fileNames = files.map(f => f.toLowerCase());
 
       for (const pm of PM_PREFERENCE) {

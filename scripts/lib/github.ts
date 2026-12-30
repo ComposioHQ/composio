@@ -85,8 +85,11 @@ const ErrorBody = Schema.Struct({
 /** GitHub's own explanation from an error body, such as "Validation Failed (already_exists)". */
 const githubReason = (text: string) => {
   const parsed = Schema.decodeUnknownOption(Schema.fromJsonString(ErrorBody))(text);
+
   if (Option.isNone(parsed)) return text.trim().slice(0, 300);
+
   const details = (parsed.value.errors ?? []).flatMap(error => error.message ?? error.code ?? []);
+
   return [parsed.value.message, details.length ? `(${details.join('; ')})` : '']
     .filter(Boolean)
     .join(' ');
@@ -99,6 +102,7 @@ const failure = (
   text: string
 ) => {
   const reason = githubReason(text);
+
   return new GitHubApiError({
     status: response.status,
     method,
@@ -121,10 +125,14 @@ const isRateLimited = (response: HttpClientResponse.HttpClientResponse, text: st
 /** The wait GitHub asked for, from `retry-after` or the primary limit's reset time. */
 const requestedDelayMs = (response: HttpClientResponse.HttpClientResponse, now: number) => {
   const retryAfter = Number(response.headers['retry-after']);
+
   if (Number.isFinite(retryAfter) && retryAfter >= 0) return retryAfter * 1_000;
+
   const reset = Number(response.headers['x-ratelimit-reset']);
+
   if (response.headers['x-ratelimit-remaining'] === '0' && Number.isFinite(reset))
     return Math.max(0, reset * 1_000 - now);
+
   return undefined;
 };
 
@@ -141,6 +149,7 @@ type Attempt =
 const makeGitHub = (token: string, policy: RetryPolicy) =>
   Effect.gen(function* () {
     const client = yield* HttpClient.HttpClient;
+
     const sendOnce = (
       method: HttpMethod,
       path: string,
@@ -159,12 +168,14 @@ const makeGitHub = (token: string, policy: RetryPolicy) =>
         const response = yield* client.execute(
           body === undefined ? base : HttpClientRequest.bodyJsonUnsafe(base, body)
         );
+
         // The body is read here, so a response that stalls after its headers also times out.
         return { response, text: yield* response.text } satisfies Answer;
       }).pipe(
         Effect.provideService(FetchHttpClient.RequestInit, { redirect }),
         Effect.timeout(policy.timeout)
       );
+
     /**
      * One attempt, classified. Rate limits are retried for every method. Server errors and
      * timeouts are retried only for GET: GitHub sometimes applies a write before answering 502,
@@ -186,6 +197,7 @@ const makeGitHub = (token: string, policy: RetryPolicy) =>
               path,
               message: `GitHub ${method} ${path} did not answer: ${cause.message}`,
             });
+
             return method === 'GET' ? Effect.succeed({ _tag: 'Retry', error }) : Effect.fail(error);
           },
           onSuccess: ({ response, text }) =>
@@ -194,9 +206,12 @@ const makeGitHub = (token: string, policy: RetryPolicy) =>
                 response.status === 429 ||
                 response.status === 403 ||
                 (response.status >= 500 && method === 'GET');
+
               if (!retryable) return { _tag: 'Done', response, text } satisfies Attempt;
+
               if (response.status === 403 && !isRateLimited(response, text))
                 return yield* failure(method, path, response, text);
+
               return {
                 _tag: 'Retry',
                 error: failure(method, path, response, text),
@@ -205,6 +220,7 @@ const makeGitHub = (token: string, policy: RetryPolicy) =>
             }),
         })
       );
+
     const send = (
       method: HttpMethod,
       path: string,
@@ -214,11 +230,20 @@ const makeGitHub = (token: string, policy: RetryPolicy) =>
     ) =>
       Effect.gen(function* () {
         if (!path.startsWith('/') || path.startsWith('//'))
-          return yield* new GitHubApiError({ status: 0, method, path, message: 'Expected a GitHub API path' });
+          return yield* new GitHubApiError({
+            status: 0,
+            method,
+            path,
+            message: 'Expected a GitHub API path',
+          });
+
         for (let tries = 1; ; tries++) {
           const outcome = yield* attempt(method, path, body, redirect, accept);
+
           if (outcome._tag === 'Done') return { response: outcome.response, text: outcome.text };
+
           const delayMs = outcome.delayMs ?? policy.baseDelayMs * 2 ** (tries - 1);
+
           if (tries >= policy.attempts || delayMs > policy.maxDelayMs)
             return yield* new GitHubApiError({
               status: outcome.error.status,
@@ -226,11 +251,14 @@ const makeGitHub = (token: string, policy: RetryPolicy) =>
               path: outcome.error.path,
               message: `${outcome.error.message}; gave up after ${tries} attempt${tries === 1 ? '' : 's'}`,
             });
+
           yield* Effect.sleep(delayMs);
         }
       });
+
     const failResponse = (method: HttpMethod, path: string, { response, text }: Answer) =>
       Effect.fail(failure(method, path, response, text));
+
     return {
       request: <S extends Schema.Top>(
         method: HttpMethod,
@@ -240,24 +268,31 @@ const makeGitHub = (token: string, policy: RetryPolicy) =>
       ) =>
         Effect.gen(function* () {
           const answer = yield* send(method, path, body, 'error');
+
           if (answer.response.status < 200 || answer.response.status >= 300)
             return yield* failResponse(method, path, answer);
+
           return yield* decodeBody(schema, answer.text, method, path);
         }),
       /** A file's raw contents, or `None` on 404. Raw media works for files over 1 MB. */
       raw: (path: string) =>
         Effect.gen(function* () {
           const answer = yield* send('GET', path, undefined, 'error', 'application/vnd.github.raw');
+
           if (answer.response.status === 404) return Option.none<string>();
+
           if (answer.response.status < 200 || answer.response.status >= 300)
             return yield* failResponse('GET', path, answer);
+
           return Option.some(answer.text);
         }),
       /** Resolves an endpoint that answers with a 302 to short-lived storage, such as an artifact archive. */
       redirectLocation: (path: string) =>
         Effect.gen(function* () {
           const answer = yield* send('GET', path, undefined, 'manual');
+
           if (answer.response.status !== 302) return yield* failResponse('GET', path, answer);
+
           return Option.fromNullishOr(answer.response.headers.location);
         }),
     };
@@ -280,6 +315,7 @@ export const request = <S extends Schema.Top>(
 ) =>
   Effect.gen(function* () {
     const github = yield* GitHub;
+
     return yield* github.request(method, path, schema, body);
   });
 
@@ -306,6 +342,7 @@ export const paginate = <S extends Schema.Top, A>(
     ).pipe(
       Effect.map(body => {
         const found = items(body);
+
         return [found, found.length < PAGE_SIZE ? Option.none() : Option.some(index + 1)] as const;
       })
     )
@@ -313,4 +350,3 @@ export const paginate = <S extends Schema.Top, A>(
 
 export const paginateArray = <S extends Schema.Top>(path: string, item: S) =>
   paginate(path, Schema.Array(item), body => body);
-

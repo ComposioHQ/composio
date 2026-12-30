@@ -9,7 +9,7 @@ import {
   RateLimitError,
   type APIErrorFields,
 } from '@composio/client/effect';
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Option } from 'effect';
 import { requestError } from 'src/effects/request-error';
 import { retryAdviceFor } from 'src/effects/retry-advice';
@@ -69,7 +69,7 @@ describe('retryAdviceFor', () => {
       advice: 'check-first',
     },
   ])('[Given] $name [Then] the advice is $advice', ({ error, advice }) => {
-    expect(retryAdviceFor(error)).toStrictEqual(Option.some(advice));
+    expect<unknown>(retryAdviceFor(error)).toStrictEqual(Option.some(advice));
   });
 
   it.each([
@@ -131,7 +131,7 @@ describe('retryAdviceFor', () => {
         ...(httpStatus === undefined ? {} : { status: httpStatus }),
       });
 
-      expect(retryAdviceFor(error)).toStrictEqual(advice);
+      expect<unknown>(retryAdviceFor(error)).toStrictEqual(advice);
     }
   );
 });

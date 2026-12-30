@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { isExecutionSuccessful, normalizeResponse } from 'src/services/tools-executor';
 
 describe('isExecutionSuccessful', () => {

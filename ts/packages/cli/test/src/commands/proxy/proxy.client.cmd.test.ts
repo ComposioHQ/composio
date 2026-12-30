@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import {
@@ -94,6 +94,7 @@ describe('CLI: composio proxy over the API client', () => {
             headers: {},
           })
         );
+
         yield* cli(proxyArgs).pipe(Effect.provide(stub.layer));
         const output = yield* consoleOutput;
 

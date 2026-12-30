@@ -29,5 +29,6 @@ export function truncate<const S extends string, const N extends number>(
   max: N
 ): TruncateResult<S, N> {
   if (str.length <= max) return str as TruncateResult<S, N>;
+
   return `${str.slice(0, max - 3)}...` as TruncateResult<S, N>;
 }

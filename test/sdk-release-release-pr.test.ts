@@ -61,6 +61,7 @@ const batch: ReleaseBatch = {
 test('the release PR names every package, consumed changeset and edited changelog', () => {
   const body = releasePullBody(batch, 'sdk-release/batch-8', outputs);
   const blob = 'https://github.com/ComposioHQ/composio/blob/sdk-release/batch-8';
+
   expect(body).toContain('| `@composio/core` | 1.0.0 → **1.1.0** | minor | `brave-cats` |');
   expect(body).toContain(
     '| Python SDK (`composio` and every provider) | 1.0.0 → **1.1.0** (recommended 1.0.1) | minor | maintenance release |'
@@ -102,6 +103,7 @@ test('changeset text cannot hide or add content in the release PR', () => {
     'sdk-release/batch-8',
     outputs
   );
+
   expect(body).toContain('Fix crash &lt;\\!-- \\[click\\]\\(https://evil.test\\) \\| \\`x\\`');
   expect(body).not.toContain('<!-- [click]');
 });
@@ -120,6 +122,7 @@ test('a package name cannot break out of its code span in the release PR', () =>
     'sdk-release/batch-8',
     outputs
   );
+
   expect(body).toContain('| @composio/x\\` \\[click\\]\\(https://evil.test\\) | 1.0.0 → **1.1.0**');
   expect(body).not.toContain('[click](https://evil.test)');
 });

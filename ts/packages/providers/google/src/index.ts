@@ -1,3 +1,4 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
 /**
  * Google GenAI Provider
  *
@@ -19,7 +20,6 @@ import {
   McpServerGetResponse,
   normalizeToolArguments,
   deduplicateJsonSchemaRequiredArrays,
-  dereferenceJsonSchema,
   ensureObjectTypeOnProperties,
 } from '@composio/core';
 import { FunctionDeclaration } from '@google/genai';
@@ -134,11 +134,8 @@ export class GoogleProvider extends BaseNonAgenticProvider<
   wrapTool(tool: Tool): GoogleTool {
     const inputParameters = ensureObjectTypeOnProperties(
       deduplicateJsonSchemaRequiredArrays(
-        dereferenceJsonSchema(
-          tool.inputParameters ?? { type: 'object', properties: {}, required: [] },
-          {
-            onUnresolved: 'sentinel',
-          }
+        prepareJsonSchemaObjectPolicy(
+          tool.inputParameters ?? { type: 'object', properties: {}, required: [] }
         )
       )
     );
@@ -150,10 +147,10 @@ export class GoogleProvider extends BaseNonAgenticProvider<
       // and `const`. The OpenAPI-subset `parameters` field rejects those with a
       // 400, so send them through `parametersJsonSchema` instead.
       parametersJsonSchema: {
-        type: 'object',
         description: tool.description || '',
-        properties: inputParameters?.properties || {},
-        required: inputParameters?.required || [],
+        properties: {},
+        required: [],
+        ...inputParameters,
       },
     };
   }
@@ -273,6 +270,7 @@ export class GoogleProvider extends BaseNonAgenticProvider<
   ): Promise<string> {
     // Models occasionally emit tool args as a JSON string rather than an object (issue #2406).
     const toolArguments = normalizeToolArguments(tool.args, tool.name);
+
     if (typeof executionTarget !== 'string') {
       const result = await this.executeToolForTarget(
         executionTarget,
@@ -281,6 +279,7 @@ export class GoogleProvider extends BaseNonAgenticProvider<
         options,
         modifiers
       );
+
       return JSON.stringify(result);
     }
 
@@ -292,8 +291,8 @@ export class GoogleProvider extends BaseNonAgenticProvider<
       customConnectionData: options?.customConnectionData,
       userId: executionTarget,
     };
-
     const result = await this.executeTool(tool.name, payload, modifiers);
+
     return JSON.stringify(result);
   }
 }

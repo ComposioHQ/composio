@@ -93,6 +93,7 @@ describe('AuthConfigs', () => {
   describe('parseAuthConfigRetrieveResponse', () => {
     it('should transform API response to SDK format correctly', () => {
       const result = transformAuthConfigRetrieveResponse(mockComposioAuthConfigResponse);
+
       expect(result).toEqual(mockTransformedAuthConfigResponse);
     });
 
@@ -132,8 +133,8 @@ describe('AuthConfigs', () => {
         },
         // Optional fields omitted
       } as ComposioAuthConfigRetrieveResponse;
-
       const result = transformAuthConfigRetrieveResponse(responseWithOptionalFields);
+
       expect(result).toMatchObject({
         id: 'auth_12345',
         name: 'Test Auth Config',
@@ -189,7 +190,6 @@ describe('AuthConfigs', () => {
         showDisabled: true,
         toolkit: 'github',
       };
-
       const result = await authConfigs.list(query);
 
       expect(mockClient.authConfigs.list).toHaveBeenCalledWith(
@@ -305,7 +305,6 @@ describe('AuthConfigs', () => {
           client_secret: 'test_client_secret',
         },
       };
-
       const result = await authConfigs.create('github', options);
 
       expect(mockClient.authConfigs.create).toHaveBeenCalledWith(
@@ -350,7 +349,6 @@ describe('AuthConfigs', () => {
           custom_field: 'value',
         },
       };
-
       const result = await authConfigs.create('github', options);
 
       expect(mockClient.authConfigs.create).toHaveBeenCalledWith(
@@ -434,6 +432,7 @@ describe('AuthConfigs', () => {
 
     it('should handle API errors when retrieving auth config', async () => {
       const apiError = new Error('Auth config not found');
+
       mockClient.authConfigs.retrieve.mockRejectedValueOnce(apiError);
 
       await expect(authConfigs.get('nonexistent_auth')).rejects.toThrow('Auth config not found');
@@ -444,6 +443,7 @@ describe('AuthConfigs', () => {
         ...mockComposioAuthConfigResponse,
         is_enabled_for_tool_router: true,
       };
+
       mockClient.authConfigs.retrieve.mockResolvedValueOnce(responseWithToolRouter);
 
       const result = await authConfigs.get('auth_12345');
@@ -456,6 +456,7 @@ describe('AuthConfigs', () => {
         ...mockComposioAuthConfigResponse,
         is_enabled_for_tool_router: false,
       };
+
       mockClient.authConfigs.retrieve.mockResolvedValueOnce(responseWithoutToolRouter);
 
       const result = await authConfigs.get('auth_12345');
@@ -468,6 +469,7 @@ describe('AuthConfigs', () => {
         ...mockComposioAuthConfigResponse,
         is_enabled_for_tool_router: undefined,
       };
+
       mockClient.authConfigs.retrieve.mockResolvedValueOnce(responseWithoutField);
 
       const result = await authConfigs.get('auth_12345');
@@ -492,7 +494,6 @@ describe('AuthConfigs', () => {
           client_secret: 'new_client_secret',
         },
       };
-
       const result = await authConfigs.update('auth_12345', updateData);
 
       expect(mockClient.authConfigs.update).toHaveBeenCalledWith(
@@ -520,7 +521,6 @@ describe('AuthConfigs', () => {
         type: 'default' as const,
         scopes: 'read:user,repo',
       };
-
       const result = await authConfigs.update('auth_12345', updateData);
 
       expect(mockClient.authConfigs.update).toHaveBeenCalledWith(
@@ -547,7 +547,6 @@ describe('AuthConfigs', () => {
           api_key: 'new_api_key',
         },
       };
-
       const result = await authConfigs.update('auth_12345', updateData);
 
       expect(mockClient.authConfigs.update).toHaveBeenCalledWith(
@@ -581,6 +580,7 @@ describe('AuthConfigs', () => {
 
     it('should handle API errors during update', async () => {
       const apiError = new Error('Update failed');
+
       mockClient.authConfigs.update.mockRejectedValueOnce(apiError);
 
       const updateData = {
@@ -615,6 +615,7 @@ describe('AuthConfigs', () => {
 
     it('should handle API errors during deletion', async () => {
       const apiError = new Error('Delete failed');
+
       mockClient.authConfigs.delete.mockRejectedValueOnce(apiError);
 
       await expect(authConfigs.delete('auth_12345')).rejects.toThrow('Delete failed');
@@ -647,6 +648,7 @@ describe('AuthConfigs', () => {
         id: 'auth_12345',
         status: 'DISABLED',
       };
+
       mockClient.authConfigs.updateStatus.mockResolvedValueOnce(disabledResponse);
 
       const result = await authConfigs.updateStatus('DISABLED', 'auth_12345');
@@ -663,6 +665,7 @@ describe('AuthConfigs', () => {
 
     it('should handle API errors during status update', async () => {
       const apiError = new Error('Status update failed');
+
       mockClient.authConfigs.updateStatus.mockRejectedValueOnce(apiError);
 
       await expect(authConfigs.updateStatus('ENABLED', 'auth_12345')).rejects.toThrow(
@@ -694,6 +697,7 @@ describe('AuthConfigs', () => {
 
     it('should handle API errors during enable', async () => {
       const apiError = new Error('Enable failed');
+
       mockClient.authConfigs.updateStatus.mockRejectedValueOnce(apiError);
 
       await expect(authConfigs.enable('auth_12345')).rejects.toThrow('Enable failed');
@@ -723,6 +727,7 @@ describe('AuthConfigs', () => {
 
     it('should handle API errors during disable', async () => {
       const apiError = new Error('Disable failed');
+
       mockClient.authConfigs.updateStatus.mockRejectedValueOnce(apiError);
 
       await expect(authConfigs.disable('auth_12345')).rejects.toThrow('Disable failed');
@@ -767,6 +772,7 @@ describe('AuthConfigs', () => {
 
     it('should handle network errors gracefully', async () => {
       const networkError = new Error('Network error');
+
       mockClient.authConfigs.list.mockRejectedValueOnce(networkError);
 
       await expect(authConfigs.list()).rejects.toThrow('Network error');
@@ -786,7 +792,6 @@ describe('AuthConfigs', () => {
           slug: 'minimal-toolkit',
         },
       } as ComposioAuthConfigRetrieveResponse;
-
       const result = transformAuthConfigRetrieveResponse(minimalResponse);
 
       expect(result).toMatchObject({
@@ -810,12 +815,10 @@ describe('AuthConfigs', () => {
         field5: 12345,
         field6: true,
       };
-
       const updateData = {
         type: 'custom' as const,
         credentials: largeCredentials,
       };
-
       const mockUpdateResponse: AuthConfigUpdateResponse = {
         id: 'auth_12345',
         status: 'success',
@@ -842,12 +845,10 @@ describe('AuthConfigs', () => {
 
     it('should handle very long scopes string', async () => {
       const longScopes = Array(100).fill('scope').join(',');
-
       const updateData = {
         type: 'default' as const,
         scopes: longScopes,
       };
-
       const mockUpdateResponse: AuthConfigUpdateResponse = {
         id: 'auth_12345',
         status: 'success',

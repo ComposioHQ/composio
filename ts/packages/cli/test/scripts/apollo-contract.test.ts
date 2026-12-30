@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import { HttpClient, HttpClientResponse } from 'effect/http';
 import { checkApolloContract, renderReport } from '../../scripts/apollo-contract';
@@ -26,12 +26,15 @@ describe('Apollo contract check', () => {
         Effect.provideService(HttpClient.HttpClient, client),
         Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(config))
       );
+
       expect(requests).toHaveLength(1);
       expect(result.results).toHaveLength(10);
-      expect(result.results[0]?.outcome).toMatchObject({
-        status: 'fail',
-        detail: expect.stringContaining(`HTTP ${status}:`),
-      });
+      expect<unknown>(result.results[0]?.outcome).toEqual(
+        expect.objectContaining({
+          status: 'fail',
+          detail: expect.stringContaining(`HTTP ${status}:`),
+        })
+      );
       expect(result.results[0]?.outcome.detail).toContain('rejected');
       expect(result.results.slice(1).every(result => result.outcome.status === 'not run')).toBe(
         true
@@ -50,6 +53,7 @@ describe('Apollo contract check', () => {
         Effect.provideService(HttpClient.HttpClient, client),
         Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(config))
       );
+
       expect(requests).toHaveLength(10);
       expect(result.results.every(result => result.outcome.status === 'fail')).toBe(true);
       expect(result.results[0]?.outcome.detail).toContain('schema mismatch: items:');
@@ -84,6 +88,7 @@ describe('Apollo contract check', () => {
         Effect.provideService(HttpClient.HttpClient, client),
         Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(config))
       );
+
       expect(result.results[8]?.outcome.status).toBe('pass');
       expect(result.results[9]?.outcome).toMatchObject({
         status: 'fail',
@@ -110,12 +115,14 @@ describe('Apollo contract check', () => {
         Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(config))
       );
       const report = renderReport(result);
+
       expect(report).not.toContain('\r');
       expect(report).not.toContain('<img');
       expect(report).not.toContain('[click]');
       expect(report).not.toContain('`code`');
       expect(report).not.toContain('**bold**');
       const rows = report.split('\n').filter(line => line.startsWith('|'));
+
       expect(rows).toHaveLength(12);
       expect(rows.every(row => row.split('|').length === 5)).toBe(true);
       expect(report).toContain('&#124; forged &#124; pass &#124;');
@@ -139,6 +146,7 @@ describe('Apollo contract check', () => {
         Effect.provideService(ConfigProvider.ConfigProvider, ConfigProvider.fromEnvRecord(env)),
         Effect.flip
       );
+
       expect(error).toBeDefined();
       expect(requests).toBe(0);
     })

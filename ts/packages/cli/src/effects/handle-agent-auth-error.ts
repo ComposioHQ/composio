@@ -12,10 +12,12 @@ export const handleAgentAuthError = <E, R>(
       error =>
         Effect.gen(function* () {
           const ui = yield* TerminalUI;
+
           if (error instanceof AgentRequestError) {
             const message = error.pathname.startsWith('/api/signup')
               ? 'Agent signup is unavailable right now.'
               : `The agent identity service is unavailable right now (HTTP ${error.status} for ${error.pathname}).`;
+
             return yield* reportFailure(
               ui,
               message,

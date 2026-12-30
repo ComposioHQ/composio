@@ -1,11 +1,12 @@
-import { describe, expect, layer } from '@effect/vitest';
+import * as installSkillModule from 'src/effects/install-skill';
+import { afterEach, mock, vi } from 'bun:test';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'vitest';
 import { installSkill } from 'src/effects/install-skill';
 import { cli, TestLive } from 'test/__utils__';
 
-vi.mock('src/effects/install-skill', async original => ({
-  ...(await original<typeof import('src/effects/install-skill')>()),
+await mock.module('src/effects/install-skill', () => ({
+  ...installSkillModule,
   installSkill: vi.fn(() => Effect.void),
 }));
 

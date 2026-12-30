@@ -25,14 +25,17 @@ export const describeText = (jsonSchema: JsonSchemaObject): string | undefined =
 
   if (jsonSchema.example !== undefined) {
     const exampleText = `Example: ${JSON.stringify(jsonSchema.example)}`;
+
     description = description ? `${description}\n${exampleText}` : exampleText;
   } else if (jsonSchema.examples !== undefined && Array.isArray(jsonSchema.examples)) {
     const examples = jsonSchema.examples;
+
     if (examples.length > 0) {
       const exampleText =
         examples.length === 1
           ? `Example: ${JSON.stringify(examples[0])}`
           : `Examples:\n${examples.map((ex: unknown) => `  ${JSON.stringify(ex)}`).join('\n')}`;
+
       description = description ? `${description}\n${exampleText}` : exampleText;
     }
   }
@@ -66,12 +69,15 @@ export const collectAnnotations = (
   if (typeof jsonSchema.format === 'string') {
     annotations.format = jsonSchema.format;
   }
+
   if (typeof jsonSchema.contentEncoding === 'string') {
     annotations.contentEncoding = jsonSchema.contentEncoding;
   }
+
   if (typeof jsonSchema.contentMediaType === 'string') {
     annotations.contentMediaType = jsonSchema.contentMediaType;
   }
+
   if (isIntegerNumber(jsonSchema)) {
     annotations.type = 'integer';
   }

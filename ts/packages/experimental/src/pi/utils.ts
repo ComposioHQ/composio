@@ -7,6 +7,7 @@ export const normalizeToolkits = (value: unknown): string[] | undefined => {
       ? [value]
       : [];
   const unique = [...new Set(toolkits.map(toolkit => toolkit.trim()))];
+
   return unique.length > 0 ? unique : undefined;
 };
 
@@ -20,6 +21,7 @@ export const stringValue = (value: unknown): string | undefined =>
 
 export const toolkitFromToolSlug = (toolSlug: string): string | undefined => {
   const normalized = toolSlug.trim().toLowerCase();
+
   if (!normalized || normalized.startsWith('composio_')) return undefined;
 
   const knownPrefixes: Array<[string, string]> = [
@@ -27,10 +29,12 @@ export const toolkitFromToolSlug = (toolSlug: string): string | undefined => {
     ['google_drive_', 'googledrive'],
     ['microsoft_teams_', 'microsoftteams'],
   ];
+
   for (const [prefix, toolkit] of knownPrefixes) {
     if (normalized.startsWith(prefix)) return toolkit;
   }
 
   const [prefix] = normalized.split('_');
+
   return prefix || undefined;
 };

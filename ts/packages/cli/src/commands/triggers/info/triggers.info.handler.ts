@@ -50,7 +50,6 @@ export const runTriggersInfo = ({ slug }: TriggersInfoParams) =>
     }
 
     const slugValue = slug.value;
-
     const triggerType = yield* ui
       .withSpinner('Fetching trigger type details...', repo.getTriggerTypeDetailed(slugValue))
       .pipe(
@@ -66,6 +65,7 @@ export const runTriggersInfo = ({ slug }: TriggersInfoParams) =>
     yield* ui.note(formatTriggerTypeInfo(triggerType), `Trigger: ${triggerType.name}`);
 
     const toolkitSlug = triggerType.toolkit?.slug?.toLowerCase();
+
     if (toolkitSlug) {
       yield* ui.log.step(
         `To list more trigger types in this toolkit:\n> ${listCommand} "${toolkitSlug}"`

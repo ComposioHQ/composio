@@ -127,7 +127,6 @@ describe('Webhooks', () => {
           total_items: 3,
         });
         const signal = new AbortController().signal;
-
         const result = await webhooks.subscriptions.list({ limit: 2, cursor: 'abc' }, { signal });
 
         expect(mockClient.webhookSubscriptions.list).toHaveBeenCalledWith(

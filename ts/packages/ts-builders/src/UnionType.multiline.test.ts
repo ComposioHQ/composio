@@ -7,8 +7,8 @@ import { Writer } from './Writer';
 describe('UnionType multiline formatting', () => {
   it('should format simple union types in multiline style', () => {
     const union = unionType([namedType('string'), namedType('number'), namedType('boolean')]);
-
     const writer = new Writer(0, undefined);
+
     union.formatMultiline().write(writer);
 
     expect(writer.toString()).toBe(['', '  | string', '  | number', '  | boolean'].join('\n'));
@@ -20,8 +20,8 @@ describe('UnionType multiline formatting', () => {
       stringLiteral('error'),
       stringLiteral('pending'),
     ]);
-
     const writer = new Writer(0, undefined);
+
     union.formatMultiline().write(writer);
 
     expect(writer.toString()).toBe(
@@ -31,8 +31,8 @@ describe('UnionType multiline formatting', () => {
 
   it('should handle single variant union in multiline', () => {
     const union = unionType(namedType('string'));
-
     const writer = new Writer(0, undefined);
+
     union.formatMultiline().write(writer);
 
     expect(writer.toString()).toBe(['', '  | string'].join('\n'));
@@ -40,9 +40,11 @@ describe('UnionType multiline formatting', () => {
 
   it('should handle empty variants gracefully', () => {
     const union = unionType([namedType('string')]);
+
     union.variants.length = 0; // Force empty for edge case test
 
     const writer = new Writer(0, undefined);
+
     union.formatMultiline().write(writer);
 
     expect(writer.toString()).toBe('');

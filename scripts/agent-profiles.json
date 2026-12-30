@@ -8,7 +8,7 @@
       },
       {
         "cwd": ".",
-        "argv": ["bun", "run", "typecheck:agent-workflow"]
+        "argv": ["bun", "run", "typecheck:scripts"]
       },
       {
         "cwd": ".",

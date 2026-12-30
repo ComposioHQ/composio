@@ -44,10 +44,13 @@ export class InvalidResponse extends Schema.TaggedError<InvalidResponse>()('Inva
 
 /** An API key read from an optional variable; GitHub passes an unset secret as an empty string. */
 export const apiKey = (variable: string, value: Option.Option<Redacted.Redacted>) =>
-  Option.match(Option.filter(value, key => Redacted.value(key) !== ''), {
-    onNone: () => Effect.fail(new MissingApiKey({ variable })),
-    onSome: Effect.succeed,
-  });
+  Option.match(
+    Option.filter(value, key => Redacted.value(key) !== ''),
+    {
+      onNone: () => Effect.fail(new MissingApiKey({ variable })),
+      onSome: Effect.succeed,
+    }
+  );
 
 export interface JsonAnswer {
   readonly status: number;
@@ -66,14 +69,17 @@ export const postJson = Effect.fnUntraced(function* (
     HttpClientRequest.bearerToken(Redacted.value(key)),
     HttpClientRequest.bodyJsonUnsafe(payload)
   );
+
   return yield* Effect.gen(function* () {
     const response = yield* client.execute(request);
+
     return { status: response.status, text: yield* response.text } satisfies JsonAnswer;
   }).pipe(
     Effect.provideService(FetchHttpClient.RequestInit, { redirect: 'error' }),
     Effect.timeoutOrElse({
       duration: timeout,
-      orElse: () => Effect.fail(new TimedOut({ after: Duration.format(Duration.fromInputUnsafe(timeout)) })),
+      orElse: () =>
+        Effect.fail(new TimedOut({ after: Duration.format(Duration.fromInputUnsafe(timeout)) })),
     }),
     Effect.catchTag('HttpClientError', () => Effect.fail(new Unreachable()))
   );

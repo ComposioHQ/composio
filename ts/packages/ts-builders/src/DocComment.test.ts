@@ -32,6 +32,7 @@ test('multiline', () => {
 
 test('multiple addText calls', () => {
   const comment = docComment('Line 1').addText('Line 2').addText('Line 3');
+
   expect(stringify(comment)).toMatchInlineSnapshot(`
     "/**
      * Line 1

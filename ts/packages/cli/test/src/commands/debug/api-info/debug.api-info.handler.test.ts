@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Option } from 'effect';
 import { consumerUserIdOf } from 'src/commands/debug/api-info/debug.api-info.handler';
 import type { ResolvedCommandProject } from 'src/services/command-project';

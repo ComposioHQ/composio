@@ -55,8 +55,10 @@ export class CommandLifecycleTelemetry extends Context.Service<
     CommandLifecycleTelemetry,
     Effect.gen(function* () {
       const services = yield* captureServices(FileSystem.FileSystem, Path.Path, NodeOs, TerminalUI);
+
       const track = (event: TrackEvent) =>
         trackCliEventEffect(event).pipe(Effect.provideContext(services));
+
       return CommandLifecycleTelemetry.of({
         invoked: context => track(getPrimaryLifecycleInvokedEvent(context)),
         succeeded: context => track(getPrimaryLifecycleSucceededEvent(context)),

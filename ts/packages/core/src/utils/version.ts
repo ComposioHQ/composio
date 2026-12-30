@@ -23,6 +23,7 @@ export async function checkForLatestVersionFromNPM(currentVersion: string) {
 
     // ignore if the current version is alpha or beta
     const prerelease = semver.prerelease(currentVersionFromPackageJson);
+
     if (
       prerelease &&
       (String(prerelease[0]).includes('alpha') || String(prerelease[0]).includes('beta'))
@@ -37,15 +38,19 @@ export async function checkForLatestVersionFromNPM(currentVersion: string) {
     // successful check.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), VERSION_CHECK_TIMEOUT_MS);
+
     let data;
+
     try {
       const response = await fetch(`https://registry.npmjs.org/${packageName}/latest`, {
         signal: controller.signal,
       });
+
       data = await response.json();
     } finally {
       clearTimeout(timer);
     }
+
     const latestVersion = data.version;
 
     if (semver.gt(latestVersion, currentVersionFromPackageJson) && !IS_DEVELOPMENT_OR_CI) {

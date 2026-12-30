@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import { cli, MockConsole, TestLive } from 'test/__utils__';
 import type { TriggerTypes } from 'src/models/trigger-types';
@@ -77,11 +77,14 @@ describe('CLI: composio dev triggers list', () => {
       it.effect('names `composio search` in the invalid-toolkit hint', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['triggers', 'list', 'nonexistent']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            option: '<toolkit>',
-            message: expect.stringContaining('not available'),
-          });
+
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              option: '<toolkit>',
+              message: expect.stringContaining('not available'),
+            })
+          );
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = lines.join('\n');
 
@@ -100,6 +103,7 @@ describe('CLI: composio dev triggers list', () => {
       it.effect('requires a toolkit positional argument', () =>
         Effect.gen(function* () {
           const exit = yield* cli(['triggers', 'list']).pipe(Effect.exit);
+
           expect(JSON.stringify(exit)).toContain('toolkit');
         })
       );
@@ -176,6 +180,7 @@ describe('CLI: composio dev triggers list', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['dev', 'triggers', 'list', 'gmail']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );
@@ -204,11 +209,14 @@ describe('CLI: composio dev triggers list', () => {
       it.effect('shows hint about verifying toolkit slug', () =>
         Effect.gen(function* () {
           const failure = yield* cli(['dev', 'triggers', 'list', 'nonexistent']).pipe(Effect.flip);
-          expect(failure).toMatchObject({
-            _tag: 'commands/CommandInputError',
-            option: '<toolkit>',
-            message: expect.stringContaining('not available'),
-          });
+
+          expect<unknown>(failure).toEqual(
+            expect.objectContaining({
+              _tag: 'commands/CommandInputError',
+              option: '<toolkit>',
+              message: expect.stringContaining('not available'),
+            })
+          );
           const lines = yield* MockConsole.getLines({ stripAnsi: true });
           const output = lines.join('\n');
 

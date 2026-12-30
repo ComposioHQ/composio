@@ -4,6 +4,7 @@ description: Enable toolkits, filter tools and tags, and require approval
 keywords: [session, tools, toolkits, configuration]
 ---
 
+
 ## Tools and Toolkits
 
 A **toolkit** is a collection of related tools for a service. The `github` toolkit, for example, contains tools for creating issues, managing pull requests, and starring repositories.
@@ -40,6 +41,23 @@ To limit a session to specific toolkits, pass an array of toolkit slugs. The age
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Using array format
+session = await composio.sessions.create(
+    user_id="user_123",
+    toolkits=["github", "gmail", "slack"]
+)
+
+# Using object format with enable key
+session = await composio.sessions.create(
+    user_id="user_123",
+    toolkits={"enable": ["github", "gmail", "slack"]}
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # Using array format
 session = composio.sessions.create(
@@ -53,6 +71,8 @@ session = composio.sessions.create(
     toolkits={"enable": ["github", "gmail", "slack"]}
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -86,12 +106,24 @@ To keep every toolkit discoverable except a few, use the `disable` syntax. This 
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    toolkits={"disable": ["exa", "firecrawl"]}
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
     toolkits={"disable": ["exa", "firecrawl"]}
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -127,12 +159,24 @@ Use an empty allowlist when a session should only run [local tools](/docs/extend
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    toolkits={"enable": []},
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
     toolkits={"enable": []},
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -170,6 +214,21 @@ To enable only specific tools, pass an `enable` list per toolkit:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    tools={
+        # Only these Gmail tools will be available
+        "gmail": {"enable": ["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"]},
+        # Only issue-related GitHub tools
+        "github": {"enable": ["GITHUB_CREATE_AN_ISSUE", "GITHUB_GET_ISSUE"]}
+    }
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -181,6 +240,8 @@ session = composio.sessions.create(
     }
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -217,6 +278,19 @@ The shorthand array syntax is equivalent to `enable`:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    tools={
+        "gmail": ["GMAIL_SEND_EMAIL", "GMAIL_FETCH_EMAILS"],
+        "github": ["GITHUB_CREATE_AN_ISSUE", "GITHUB_GET_ISSUE"]
+    }
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -226,6 +300,8 @@ session = composio.sessions.create(
     }
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -261,6 +337,21 @@ To keep every tool in a toolkit except a few, use `disable`:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    tools={
+        # All Slack tools except delete
+        "slack": {"disable": ["SLACK_DELETE_MESSAGE"]},
+        # All GitHub tools except destructive ones
+        "github": {"disable": ["GITHUB_DELETE_REPO", "GITHUB_DELETE_BRANCH"]}
+    }
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -272,6 +363,8 @@ session = composio.sessions.create(
     }
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -316,12 +409,24 @@ For example, to block every tool that can delete something:
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    tags={"disable": ["destructiveHint"]}
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
     tags={"disable": ["destructiveHint"]}
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -351,6 +456,21 @@ For example, this session blocks tools that update or delete everywhere, but ove
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+session = await composio.sessions.create(
+    user_id="user_123",
+    # Everywhere: block tools that update or delete
+    tags={"disable": ["updateHint", "destructiveHint"]},
+    tools={
+        # GitHub: block only tools that delete
+        "github": {"tags": {"disable": ["destructiveHint"]}}
+    }
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.sessions.create(
     user_id="user_123",
@@ -362,6 +482,8 @@ session = composio.sessions.create(
     }
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -400,6 +522,17 @@ Before configuring a session, explore the toolkits and tools available. Browse t
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# List toolkits
+toolkits = await composio.toolkits.get()
+
+# List tools within a toolkit (top 20 by default)
+tools = await composio.tools.get("user_123", toolkits=["GITHUB"])
+```
+</Tab>
+<Tab value="Sync">
 ```python
 # List toolkits
 toolkits = composio.toolkits.get()
@@ -407,6 +540,8 @@ toolkits = composio.toolkits.get()
 # List tools within a toolkit (top 20 by default)
 tools = composio.tools.get("user_123", toolkits=["GITHUB"])
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -438,6 +573,17 @@ Inspect a tool's input and output schema without a user context with `getRawComp
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+tool = await composio.tools.get_raw_composio_tool_by_slug("GMAIL_SEND_EMAIL")
+print(tool.name)
+print(tool.description)
+print(tool.input_parameters)
+print(tool.output_parameters)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 tool = composio.tools.get_raw_composio_tool_by_slug("GMAIL_SEND_EMAIL")
 print(tool.name)
@@ -445,6 +591,8 @@ print(tool.description)
 print(tool.input_parameters)
 print(tool.output_parameters)
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

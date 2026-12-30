@@ -8,6 +8,7 @@
     "token-custody",
     "outbound-ips",
     "data-retention",
-    "zero-data-retention"
+    "zero-data-retention",
+    "byob"
   ]
 }

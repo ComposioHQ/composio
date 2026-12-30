@@ -8,6 +8,7 @@ const composio = new Composio({
 });
 
 const userId = process.env.COMPOSIO_EXAMPLES_USER_ID; // the user id from your database
+
 if (!userId) {
   throw new Error('Set COMPOSIO_EXAMPLES_USER_ID');
 }

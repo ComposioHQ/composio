@@ -7,7 +7,7 @@ import { spawn } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, setDefaultTimeout } from 'bun:test';
 
 const CLI_ENTRY = path.resolve(import.meta.dirname, '../../../../src/bin.ts');
 
@@ -82,7 +82,9 @@ const writeScript = (name: string, source: string) => {
   return { directory, scriptPath };
 };
 
-describe.concurrent('composio run contract', { timeout: 60_000 }, () => {
+setDefaultTimeout(60_000);
+
+describe.concurrent('composio run contract', () => {
   describe('output', () => {
     it('writes console.log to stdout and exits 0', async () => {
       const result = await run('console.log("hi")');

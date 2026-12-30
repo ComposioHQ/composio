@@ -37,7 +37,9 @@ export const openaiAdapter = (options: {
         messages,
       });
       const choice = response.choices[0];
+
       if (!choice) return { text: '', calls: [], stopped: 'no-choice' };
+
       messages.push(choice.message);
 
       const calls = (choice.message.tool_calls ?? [])
@@ -47,6 +49,7 @@ export const openaiAdapter = (options: {
           command: ShellInput.parse(JSON.parse(call.function.arguments)).command,
         }));
       const continues = choice.finish_reason === 'tool_calls' || choice.finish_reason === 'stop';
+
       return {
         text: choice.message.content ?? '',
         calls,

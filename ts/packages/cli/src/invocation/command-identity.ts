@@ -69,6 +69,14 @@ export interface CommandMetaShape {
    * ran (`src/commands/registration.ts`), instead of being accepted and ignored.
    */
   readonly sharedFlags?: Partial<Readonly<Record<SharedFlagName, boolean>>>;
+  /**
+   * Whether the invocation reports the command's lifecycle events (invoked, then succeeded or
+   * failed). On unless the command, or a group above it, says `false`; inherited. Only the agent
+   * host hooks (`composio internal hook …`) turn it off: a host runs them on every prompt.
+   */
+  readonly lifecycleTelemetry?: boolean;
+  /** Whether dispatch initializes persistent CLI config, credentials, and backend services. */
+  readonly initializeState?: boolean;
 }
 
 export const CommandMeta = Context.Reference<CommandMetaShape>('commands/CommandMeta', {
@@ -83,6 +91,8 @@ export interface ResolvedCommandMeta {
   readonly hooks: Readonly<Record<InvocationHookName, HookPolicy>>;
   /** The shared flags the command cannot honor, declared on itself or on a group above it. */
   readonly unsupportedSharedFlags: ReadonlyArray<SharedFlagName>;
+  readonly lifecycleTelemetry: boolean;
+  readonly initializeState: boolean;
 }
 
 const EVERY_HOOK: ResolvedCommandMeta['hooks'] = {
@@ -109,10 +119,13 @@ export const resolveCommandMeta = (
   hooks: { ...(parent === undefined ? EVERY_HOOK : inheritedHooks(parent.hooks)), ...own.hooks },
   unsupportedSharedFlags: SHARED_FLAG_NAMES.filter(flag => {
     const declared = own.sharedFlags?.[flag];
+
     return declared === undefined
       ? (parent?.unsupportedSharedFlags.includes(flag) ?? false)
       : !declared;
   }),
+  lifecycleTelemetry: own.lifecycleTelemetry ?? parent?.lifecycleTelemetry ?? true,
+  initializeState: own.initializeState ?? true,
 });
 
 /** Whether `hook` runs for a command with `meta`, given the input `effect/cli` parsed for it. */
@@ -122,6 +135,7 @@ export const runsHook = (
   input: unknown
 ): boolean => {
   const policy = meta.hooks[hook];
+
   return Predicate.isBoolean(policy) ? policy : policy(input);
 };
 
@@ -141,6 +155,7 @@ export const withCommandMeta =
     self: Command.Command<Name, Input, ContextInput, E, R>
   ): Command.Command<Name, Input, ContextInput, E, R> => {
     const current = commandMetaOf(self);
+
     return Command.annotate(self, CommandMeta, {
       ...current,
       ...meta,
@@ -168,6 +183,7 @@ export const childIdentity = (
   child: Command.Command.Any
 ): CommandIdentity => {
   const path = [...parent.path, child.name];
+
   return { path, meta: resolveCommandMeta(parent.meta, commandMetaOf(child)) };
 };
 
@@ -203,6 +219,7 @@ export const identityAt = (
           onSome: child => walk(child, childIdentity(identity, child), rest),
         }),
     });
+
   return walk(root, ROOT_IDENTITY, commandPath.slice(1));
 };
 
@@ -255,11 +272,13 @@ export const beginAtCommandPath = (
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const invocation = yield* CommandInvocation;
+
     yield* invocation.begin(identityAt(root, commandPath), Option.none());
   });
 
 /** The run id of the running `composio run`, if this invocation is one. */
 export const invocationRunId: Effect.Effect<Option.Option<string>> = Effect.gen(function* () {
   const invocation = yield* CommandInvocation;
+
   return yield* invocation.runId;
 });

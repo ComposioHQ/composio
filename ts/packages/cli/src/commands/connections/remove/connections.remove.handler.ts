@@ -30,6 +30,7 @@ const normalizeSelector = (value: string): string => value.trim().toLowerCase();
 
 const selectorMatches = (item: ConnectedAccountItem, selector: string): boolean => {
   const normalized = normalizeSelector(selector);
+
   return (
     normalizeSelector(item.id) === normalized ||
     normalizeSelector(item.alias ?? '') === normalized ||
@@ -52,6 +53,7 @@ const formatAccountChoice = (item: ConnectedAccountItem): string => {
     (value): value is string => typeof value === 'string' && value.trim().length > 0
   );
   const selectors = labels.length > 0 ? ` (${labels.join(' / ')})` : '';
+
   return `${item.toolkit.slug}${selectors}: ${redact({ value: item.id, prefix: 'con_' })}`;
 };
 
@@ -71,11 +73,13 @@ const resolveAccount = (params: {
     item => normalizeSelector(item.id) === normalizeSelector(params.selector)
   );
   const idMatch = idMatches[0];
+
   if (idMatch && idMatches.length === 1) {
     return idMatch;
   }
 
   const match = matches[0];
+
   if (match && matches.length === 1) {
     return match;
   }
@@ -98,12 +102,13 @@ export const runConnectionsRemove = ({ account, yes }: ConnectionsRemoveParams) 
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
     const { canPrompt } = yield* ui.capabilities;
+
     if (!yes && !canPrompt) {
       return yield* invalidInput(NEEDS_YES_MESSAGE, '--yes');
     }
+
     const clientSingleton = yield* ComposioClientSingleton;
     const { userId: consumerUserId, project: resolvedProject } = yield* actingUser();
-
     const client = yield* clientSingleton.getFor({
       orgId: resolvedProject.orgId,
       projectId: resolvedProject.projectId,
@@ -145,6 +150,7 @@ export const runConnectionsRemove = ({ account, yes }: ConnectionsRemoveParams) 
       (yield* ui.confirm(`Remove ${resolved.toolkit.slug} connection?`, {
         defaultValue: false,
       }));
+
     if (!confirmed) {
       yield* ui.log.warn('No connection removed.');
       return;

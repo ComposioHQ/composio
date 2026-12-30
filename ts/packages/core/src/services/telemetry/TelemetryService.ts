@@ -17,6 +17,7 @@ export class TelemetryService {
   private static async postWithTimeout(url: string, payload: unknown) {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TELEMETRY_TIMEOUT_MS);
+
     try {
       return await fetch(url, {
         method: 'POST',
@@ -39,6 +40,7 @@ export class TelemetryService {
   static async sendMetric(payload: TelemetryMetricPayloadBody) {
     try {
       const result = await this.postWithTimeout(`${TELEMETRY_URL}/metrics/invocations`, payload);
+
       return result;
     } catch (error) {
       // ignore error for now; telemetry failures should never affect SDK calls
@@ -54,6 +56,7 @@ export class TelemetryService {
   static async sendErrorLog(payload: TelemetryPayload) {
     try {
       const result = await this.postWithTimeout(`${TELEMETRY_URL}/errors`, payload);
+
       return result;
     } catch (error) {
       // ignore error for now; telemetry failures should never affect SDK calls

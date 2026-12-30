@@ -28,6 +28,13 @@ inputs:
       **/uv.lock
       **/*.py.lock
       mise.lock
+  cache-save:
+    description: >-
+      Persist the uv cache in the post-job phase: 'true' or 'false'. Empty
+      (the default) saves only from pushes and dispatches on next or main, whose
+      caches every branch can restore; pull request runs restore without saving.
+    required: false
+    default: ''
 
 outputs:
   python-version:
@@ -68,11 +75,29 @@ runs:
       with:
         python-version: ${{ steps.tool-versions.outputs.python }}
 
+    - name: Decide whether to save caches
+      id: cache-policy
+      shell: bash
+      env:
+        CACHE_SAVE: ${{ inputs.cache-save }}
+        EVENT_NAME: ${{ github.event_name }}
+        REF: ${{ github.ref }}
+      run: |
+        if [[ -n "$CACHE_SAVE" ]]; then
+          save="$CACHE_SAVE"
+        elif [[ "$EVENT_NAME" != pull_request* && ( "$REF" == refs/heads/next || "$REF" == refs/heads/main ) ]]; then
+          save=true
+        else
+          save=false
+        fi
+        echo "save=$save" >> "$GITHUB_OUTPUT"
+
     - name: Setup uv
       uses: astral-sh/setup-uv@c771a70e6277c0a99b617c7a806ffedaca235ff9 # v9.0.0
       with:
         version: ${{ steps.tool-versions.outputs.uv }}
         enable-cache: ${{ inputs.enable-caching }}
+        save-cache: ${{ steps.cache-policy.outputs.save }}
         # Keep restores scoped to these dependency files and tool versions.
         # A fallback to older dependencies can hide newly published releases.
         cache-dependency-glob: ${{ inputs.cache-dependency-glob }}

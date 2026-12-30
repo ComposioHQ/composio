@@ -36,6 +36,7 @@ describe('upgrade faults', () => {
     expect(result.stdout).toBe('');
     expect(await fingerprint()).toBe(fingerprintBefore);
     const version = await rig.run('composio version');
+
     expect(version.exitCode).toBe(0);
     expect(version.stdout.trim()).toMatch(/^\d+\.\d+\.\d+/);
   };
@@ -52,6 +53,7 @@ describe('upgrade faults', () => {
   beforeAll(async () => {
     rig = await startCliRig({ label: 'upgrade' });
     const machine = (await rig.run('uname -m')).stdout.trim();
+
     archive = `composio-linux-${machine === 'aarch64' ? 'aarch64' : 'x64'}.zip`;
     fingerprintBefore = await fingerprint();
   }, RIG_TIMEOUT_MS);
@@ -72,6 +74,7 @@ describe('upgrade faults', () => {
         assets: [{ name: 'composio-darwin-aarch64.zip', read: () => NOT_A_ZIP }],
       });
       const result = await rig.run('composio upgrade');
+
       expect(result.exitCode).toBe(1);
       expect(clean(result.stderr)).toContain(`No stable CLI releases found with ${archive}`);
       expect(downloads(result)).toEqual([]);
@@ -92,8 +95,10 @@ describe('upgrade faults', () => {
         ],
       });
       const result = await rig.run('composio upgrade');
+
       expect(result.exitCode).toBe(1);
       const stderr = clean(result.stderr);
+
       expect(stderr).toContain(`Checksum mismatch for ${archive}`);
       expect(stderr).toContain(sha256(NOT_A_ZIP));
       expect(stderr).not.toContain('Failed to extract');
@@ -114,6 +119,7 @@ describe('upgrade faults', () => {
         ],
       });
       const result = await rig.run('composio upgrade');
+
       expect(result.exitCode).toBe(1);
       expect(clean(result.stderr)).toContain('Failed to extract zip archive');
       await expectUntouched(result);
@@ -130,6 +136,7 @@ describe('upgrade faults', () => {
         fault: { kind: 'reset-mid-body' },
       });
       const result = await rig.run('composio upgrade');
+
       expect(result.exitCode).toBe(1);
       expect(clean(result.stderr)).toContain('Failed to read downloaded binary');
       expect(downloads(result)).toHaveLength(1);
@@ -143,6 +150,7 @@ describe('upgrade faults', () => {
     async () => {
       publish({ tag: TAG, prerelease: false, assets: [{ name: archive, read: () => NOT_A_ZIP }] });
       const result = await rig.run('composio upgrade 9.9.9');
+
       expect(result.exitCode).toBe(1);
       expect(clean(result.stderr)).toContain(
         'Failed to fetch tags/@composio/cli@9.9.9 release from GitHub'
@@ -157,8 +165,10 @@ describe('upgrade faults', () => {
     'a pinned version: downloads that release, not the latest one',
     async () => {
       const older = '@composio/cli@1.5.0';
+
       publish(releaseWithZip(TAG), releaseWithZip(older));
       const result = await rig.run('composio upgrade 1.5.0');
+
       // The archive is not a real build, so the upgrade still fails; which release it fetched is the point.
       expect(result.exitCode).toBe(1);
       expect(downloads(result).map(entry => decodeURIComponent(entry.path))).toEqual([
@@ -176,6 +186,7 @@ describe('upgrade faults', () => {
       // A packaged install records its release next to the executable.
       await rig.journey.writeFile('/usr/local/bin/release-tag.txt', `${TAG}\n`);
       const result = await rig.run('composio upgrade');
+
       await rig.run('rm -f /usr/local/bin/release-tag.txt');
 
       expect(result.exitCode).toBe(0);

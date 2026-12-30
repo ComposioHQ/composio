@@ -61,7 +61,7 @@ For multi-turn use, store `session.sessionId` and reuse it with `composio.use(se
 
 ## How tools are wrapped
 
-Each Composio tool becomes a `FunctionTool` named after the tool slug. Its declaration sends the tool's input schema to Gemini as JSON Schema (`parametersJsonSchema`), with `$ref` pointers inlined, so enums, defaults, nested objects, array items and free-form objects reach the model unchanged. When the agent calls the tool, the arguments run through Composio for the user or session that produced the tools, and the Composio response becomes the function response the model sees.
+Each Composio tool becomes a `FunctionTool` named after the tool slug. Its declaration sends the tool's input schema to Gemini as JSON Schema (`parametersJsonSchema`), keeping `$defs` and their `$ref` pointers, so enums, defaults, nested objects, array items and free-form objects reach the model unchanged. Objects with named properties are closed unless the schema allows other keys. When the agent calls the tool, the provider validates the arguments against the tool's input schema; invalid arguments fail the call without reaching Composio. Valid arguments run through Composio for the user or session that produced the tools, and the Composio response becomes the function response the model sees.
 
 ## Links
 

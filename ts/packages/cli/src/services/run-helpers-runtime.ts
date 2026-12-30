@@ -1,6 +1,4 @@
 import * as BunPath from '@effect/platform-bun/BunPath';
-import { cliRequestHeaders } from './client-provenance';
-import { fetchWithAgentSessionRedirects } from './agent-session-fetch';
 // The CLI loads this module to run a script outside its Effect runtime.
 // eslint-disable-next-line no-restricted-imports -- sync fs for run-log appends and run-file writes outside the Effect runtime
 import * as fs from 'node:fs';
@@ -9,14 +7,18 @@ import { ssrfSafeFetch } from '@composio/core/utils/ssrf-guard';
 import { ChildProcess as Command } from 'effect/process';
 import * as Path from 'effect/Path';
 import * as BunServices from '@effect/platform-bun/BunServices';
-import { Effect, Formatter, Result, ManagedRuntime, Predicate, Schema } from 'effect';
+import { Effect, Formatter, Result, ManagedRuntime, Predicate, Schema, Stream } from 'effect';
 import { z } from 'zod';
 import { scriptOutputStreams, TerminalUI, TerminalUILive } from 'src/services/terminal-ui';
 import { NodeOs } from 'src/services/node-os';
 import { collectText } from 'src/services/command-runner';
 import { debugFlagsToChildEnv } from 'src/services/runtime-flags';
-import { toolInputRequiredError } from 'src/utils/tool-input-required';
 import { RUN_STAGED_ARGUMENTS_FILE, RUN_STAGED_FILES_PREFIX } from 'src/constants';
+import {
+  PROXY_METHODS,
+  RunProxyResponse,
+  type RunProxyRequest,
+} from 'src/services/run-proxy-protocol';
 import { runScriptProgram, type RunScriptOutcome, type RunScriptParams } from './run-script/engine';
 
 export type { PreparedRunProgram, RunScriptOutcome } from './run-script/engine';
@@ -30,11 +32,7 @@ export type RunHelperContext = {
   readonly apiKey?: string;
   readonly baseURL?: string;
   readonly webURL?: string;
-  readonly orgId?: string;
   readonly runId?: string;
-  readonly consumerUserId?: string;
-  readonly consumerProjectId?: string;
-  readonly consumerProjectName?: string;
   readonly perfDebug?: boolean;
   readonly toolDebug?: boolean;
   readonly telemetryDebug?: boolean;
@@ -45,11 +43,6 @@ export type RunHelperContext = {
   readonly debug?: boolean;
   readonly runOutputDir?: string;
   readonly runLogFilePath?: string;
-  /**
-   * The agent session headers the parent command resolved, for `proxy()` requests. This
-   * module reads no environment variable, so the parent passes them in.
-   */
-  readonly agentSessionHeaders?: Readonly<Record<string, string>>;
 };
 
 type RunHelpersInstallParams = {
@@ -57,69 +50,11 @@ type RunHelpersInstallParams = {
   readonly helperContext?: RunHelperContext;
 };
 
-type RunCliResult = unknown;
+type RunCliResult = Schema.Json | undefined;
 
 type HelperDebugLog = (step: string, details?: Record<string, unknown>) => void;
 
-const ProxySessionResponse = Schema.Struct({ session_id: Schema.NonEmptyString });
-const ProxyExecuteCompletedResponse = Schema.Struct({
-  // Absent when an older server answers; any other value fails the decode
-  // instead of being read as a completed call.
-  result_type: Schema.optional(Schema.Literal('completed')),
-  headers: Schema.optional(Schema.Record(Schema.String, Schema.String)),
-  binary_data: Schema.optional(Schema.Struct({ url: Schema.optional(Schema.String) })),
-  data: Schema.optional(Schema.Unknown),
-  status: Schema.optional(Schema.Number),
-});
-type ProxyExecuteCompletedResponse = Schema.Schema.Type<typeof ProxyExecuteCompletedResponse>;
-const ProxyExecuteInputRequiredResponse = Schema.Struct({
-  result_type: Schema.Literal('input_required'),
-  input_requests: Schema.Record(
-    Schema.String,
-    Schema.Struct({
-      type: Schema.Literal('elicitation'),
-      mode: Schema.Literal('form'),
-      message: Schema.String,
-      requested_schema: Schema.Record(Schema.String, Schema.Unknown),
-    })
-  ),
-  request_state: Schema.optional(Schema.String),
-});
-const ProxyExecuteResponse = Schema.Union([
-  ProxyExecuteInputRequiredResponse,
-  ProxyExecuteCompletedResponse,
-]);
-const isProxyInputRequired = Schema.is(ProxyExecuteInputRequiredResponse);
-
-const proxySchema = {
-  type: 'function',
-  description:
-    "Call proxy(toolkit) to get a fetch-compatible function bound to that toolkit's connected account.",
-  parameters: {
-    type: 'object',
-    additionalProperties: false,
-    required: ['toolkit'],
-    properties: {
-      toolkit: {
-        type: 'string',
-        description: 'Toolkit slug whose connected account should be used',
-      },
-    },
-  },
-  returns: {
-    type: 'function',
-    signature: 'fetch(input, init?) => Promise<Response>',
-    requestInit: {
-      type: 'object',
-      additionalProperties: true,
-      properties: {
-        method: { type: 'string', enum: ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] },
-        headers: { description: 'Standard fetch headers init' },
-        body: { description: 'String, JSON-ish value, Blob, ArrayBuffer, or Uint8Array' },
-      },
-    },
-  },
-};
+const decodeProxyResponse = Schema.decodeUnknownPromise(RunProxyResponse);
 
 const REMOVED_SUB_AGENT_MESSAGE =
   'experimental_subAgent() was removed from composio run because its agent transport automatically approved permission requests. Print the tool results and let the calling agent summarize them instead.';
@@ -133,9 +68,11 @@ const removedSubAgent = async (): Promise<never> => {
 
 const encodeBase64 = (bytes: Uint8Array): string => {
   let binary = '';
+
   for (const byte of bytes) {
     binary += String.fromCharCode(byte);
   }
+
   return btoa(binary);
 };
 
@@ -143,51 +80,51 @@ const encodeBase64 = (bytes: Uint8Array): string => {
 // Pure helpers — no run-context captures, hoisted to module scope
 // ---------------------------------------------------------------------------
 
-export const parseJson = (text: string): unknown => {
+export const parseJson = (text: string): RunCliResult => {
   const value = text.trim();
+
   if (!value) {
     return undefined;
   }
+
   // Non-JSON output is returned verbatim by design.
   return Result.getOrElse(
-    Result.try((): unknown => JSON.parse(value)),
+    Result.try((): Schema.Json => JSON.parse(value)),
     () => value
   );
-};
-
-// The most specific text a failed proxy response carries: a bare JSON string,
-// then its `message`, then its `error`, then the raw body.
-const proxyFailureDetail = (parsed: unknown, raw: string): string | undefined => {
-  if (typeof parsed === 'string') return parsed;
-  if (Predicate.isObject(parsed)) {
-    if (typeof parsed.message === 'string') return parsed.message;
-    if (typeof parsed.error === 'string') return parsed.error;
-  }
-  return raw.trim() || undefined;
 };
 
 const executeId = () => crypto.randomUUID().slice(0, 8);
 
 const truncateDebugText = (value: unknown, max = 240) => {
   const text = value == null ? '' : typeof value === 'string' ? value : Formatter.format(value);
+
   return text.length > max ? `${text.slice(0, max - 1)}…` : text;
 };
 
 const previewDebugValue = (value: unknown): string => {
   if (value == null) return '';
+
   if (typeof value === 'string') return truncateDebugText(value.replace(/\s+/g, ' ').trim());
+
   if (typeof value === 'number' || typeof value === 'boolean') return String(value);
+
   if (Array.isArray(value)) return `array(${value.length})`;
+
   if (Predicate.isObject(value)) {
     const preferred = ['message', 'error', 'title', 'summary', 'brief', 'status'];
+
     for (const key of preferred) {
       const candidate = value[key];
+
       if (typeof candidate === 'string' && candidate.trim().length > 0) {
         return truncateDebugText(candidate.trim());
       }
     }
+
     return `object{${Object.keys(value).slice(0, 4).join(', ')}}`;
   }
+
   return truncateDebugText(value);
 };
 
@@ -203,11 +140,13 @@ const formatHelperDebugEvent = (step: string, details: Record<string, unknown> =
       const command = typeof details.command === 'string' ? details.command : 'cli';
       const state = details.successful === false ? 'failed' : 'ok';
       const preview = previewDebugValue(details.preview);
+
       return `[${command}] ${state}${preview ? ` ${preview}` : ''}`;
     }
     case 'cli.error': {
       const command = typeof details.command === 'string' ? details.command : 'cli';
       const stderr = previewDebugValue(details.stderr);
+
       return `[${command}] failed${stderr ? ` ${stderr}` : ''}`;
     }
     default:
@@ -217,11 +156,15 @@ const formatHelperDebugEvent = (step: string, details: Record<string, unknown> =
 
 const stringifyForPrompt = (value: unknown): string => {
   if (value === undefined) return 'undefined';
+
   if (value === null) return 'null';
+
   if (typeof value === 'string') return value;
+
   if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') {
     return String(value);
   }
+
   return Result.getOrElse(
     Result.try(() => JSON.stringify(value, null, 2)),
     () => Formatter.format(value)
@@ -230,7 +173,9 @@ const stringifyForPrompt = (value: unknown): string => {
 
 const attachPromptMethod = <T>(value: T): T => {
   if (!Predicate.isObject(value)) return value;
+
   if (typeof value.prompt === 'function') return value;
+
   Object.defineProperty(value, 'prompt', {
     value: () => stringifyForPrompt('data' in value ? value.data : value),
     enumerable: false,
@@ -249,16 +194,21 @@ const runFileExtensionFromMimeType = (mimeType: string): string => {
     'text/plain': 'txt',
     'image/jpeg': 'jpg',
   };
+
   if (Object.hasOwn(explicit, normalized)) return explicit[normalized];
+
   const subtype = normalized.split('/')[1]?.split('+').pop() ?? '';
+
   return /^[a-z0-9]{1,10}$/.test(subtype) ? subtype : 'bin';
 };
 
 const describeDebugValue = (value: unknown) => {
   if (Array.isArray(value)) return { type: 'array', length: value.length };
+
   if (Predicate.isObject(value)) {
     return { type: 'object', keys: Object.keys(value).slice(0, 20) };
   }
+
   return {
     type: typeof value,
     value: typeof value === 'string' ? value.slice(0, 200) : (value ?? null),
@@ -267,9 +217,12 @@ const describeDebugValue = (value: unknown) => {
 
 const summarizeCliResultPreview = (result: RunCliResult): unknown => {
   if (!Predicate.isObject(result)) return result;
+
   if ('data' in result && result.data !== undefined) return result.data;
+
   if (typeof result.error === 'string' && result.error.trim().length > 0)
     return result.error.trim();
+
   return result;
 };
 
@@ -277,27 +230,34 @@ const normalizeProxyToolkit = (toolkit: string) => {
   if (typeof toolkit !== 'string' || toolkit.trim().length === 0) {
     throw new Error('proxy() requires a non-empty toolkit string.');
   }
-  return toolkit.trim();
+
+  // Tool permissions and session account pins are keyed on the lowercase slug.
+  return toolkit.trim().toLowerCase();
 };
 
 const normalizeFetchHeaders = (headers: HeadersInit | undefined) => {
-  if (!headers) return [];
-  const normalized: Array<{ name: string; type: string; value: string }> = [];
+  const parameters: Array<RunProxyRequest['parameters'][number]> = [];
+
   new Headers(headers).forEach((value, name) => {
-    normalized.push({ name, type: 'header', value });
+    parameters.push({ name, type: 'header', value });
   });
-  return normalized;
+  return parameters;
 };
 
 const normalizeFetchBody = async (body: unknown) => {
   if (body === undefined || body === null) return undefined;
+
   if (typeof body === 'string' || typeof body === 'number' || typeof body === 'boolean')
     return body;
+
   if (typeof Blob !== 'undefined' && body instanceof Blob) return await body.text();
+
   if (body instanceof ArrayBuffer) return encodeBase64(new Uint8Array(body));
+
   if (ArrayBuffer.isView(body)) {
     return encodeBase64(new Uint8Array(body.buffer, body.byteOffset, body.byteLength));
   }
+
   return body;
 };
 
@@ -307,14 +267,20 @@ const normalizeFetchInput = async (input: unknown, init: RequestInit = {}) => {
       'proxy() does not support passing a Request instance yet. Pass a URL string and init instead.'
     );
   }
+
   const endpoint = input instanceof URL ? input.toString() : input;
+
   if (typeof endpoint !== 'string' || endpoint.trim().length === 0) {
     throw new Error('proxy fetch requires a non-empty URL string or URL object.');
   }
-  const method = typeof init.method === 'string' ? init.method.toUpperCase() : 'GET';
-  if (!['GET', 'POST', 'PUT', 'DELETE', 'PATCH'].includes(method)) {
-    throw new Error('proxy fetch only supports GET, POST, PUT, DELETE, PATCH.');
+
+  const requested = typeof init.method === 'string' ? init.method.toUpperCase() : 'GET';
+  const method = PROXY_METHODS.find(supported => supported === requested);
+
+  if (!method) {
+    throw new Error(`proxy fetch only supports ${PROXY_METHODS.join(', ')}.`);
   }
+
   return {
     endpoint: endpoint.trim(),
     method,
@@ -323,9 +289,10 @@ const normalizeFetchInput = async (input: unknown, init: RequestInit = {}) => {
   };
 };
 
-const toProxyResponse = async (result: ProxyExecuteCompletedResponse) => {
-  const headers = new Headers(result?.headers || {});
-  if (result?.binary_data?.url) {
+const toProxyResponse = async (result: RunProxyResponse) => {
+  const headers = new Headers(result.headers);
+
+  if (result.binary_data?.url) {
     const binaryResponse = await ssrfSafeFetch(
       result.binary_data.url,
       {},
@@ -333,6 +300,7 @@ const toProxyResponse = async (result: ProxyExecuteCompletedResponse) => {
         requirePinnedConnection: true,
       }
     );
+
     binaryResponse.headers.forEach((value, key) => {
       if (!headers.has(key)) headers.set(key, value);
     });
@@ -341,14 +309,19 @@ const toProxyResponse = async (result: ProxyExecuteCompletedResponse) => {
       headers,
     });
   }
-  if (result?.data === undefined || result?.data === null) {
-    return new Response(null, { status: result?.status ?? 200, headers });
+
+  if (result.data === undefined || result.data === null) {
+    return new Response(null, { status: result.status ?? 200, headers });
   }
+
   if (typeof result.data === 'string') {
     if (!headers.has('content-type')) headers.set('content-type', 'text/plain; charset=utf-8');
+
     return new Response(result.data, { status: result.status ?? 200, headers });
   }
+
   if (!headers.has('content-type')) headers.set('content-type', 'application/json; charset=utf-8');
+
   return new Response(JSON.stringify(result.data), { status: result.status ?? 200, headers });
 };
 
@@ -373,13 +346,16 @@ const createRunHelperLoggers = (params: {
 
   const appendRunLogLine = (line: string) => {
     if (!sharedRunLogFilePath || line.length === 0) return;
+
     fs.appendFileSync(sharedRunLogFilePath, `${line}\n`, 'utf8');
   };
 
   const perfDebugLog = (phase: string, label: string, details: Record<string, unknown> = {}) => {
     if (!perfDebugEnabled) return;
+
     const elapsedMs = Date.now() - perfDebugStart;
     const payload = { phase, label, elapsedMs, ...details };
+
     writeError(`[perf] ${JSON.stringify(payload)}`);
   };
 
@@ -387,7 +363,9 @@ const createRunHelperLoggers = (params: {
     const formattedLine = formatHelperDebugEvent(step, details);
     const elapsedMs = Date.now() - perfDebugStart;
     const line = formattedLine ?? `[run:debug] ${JSON.stringify({ step, elapsedMs, ...details })}`;
+
     appendRunLogLine(line);
+
     if (helperContext.debug === true) {
       writeError(line);
     }
@@ -396,10 +374,6 @@ const createRunHelperLoggers = (params: {
   return { perfDebugLog, helperDebugLog };
 };
 
-/**
- * An `execute()` payload with every File and Blob written to disk: the spawned
- * `composio execute` takes `--data` JSON, so each one becomes its staged path.
- */
 /** What the upload reports for a staged file, in place of its staged path's. */
 type StagedFileLabel = { readonly name: string; readonly mimetype?: string };
 
@@ -421,6 +395,7 @@ const createExecutePayloadMaterializer = (path: Path.Path) => {
   // The name the upload sends: a File's own, without any directory part.
   const uploadName = (blob: Blob): string => {
     const baseName = blob instanceof File ? path.basename(blob.name).trim() : '';
+
     return baseName.length > 0 && baseName !== '.' && baseName !== '..'
       ? baseName
       : `file-${executeId()}.${runFileExtensionFromMimeType(blob.type)}`;
@@ -441,11 +416,13 @@ const createExecutePayloadMaterializer = (path: Path.Path) => {
       outputDir,
       `file-${executeId()}${/^\.[A-Za-z0-9]{1,10}$/.test(extension) ? extension : ''}`
     );
+
     fs.writeFileSync(filePath, new Uint8Array(await blob.arrayBuffer()), {
       flag: 'wx',
       mode: 0o600,
     });
     const mimetype = blob.type.trim();
+
     stagedFiles.push([filePath, mimetype.length > 0 ? { name, mimetype } : { name }]);
     return filePath;
   };
@@ -458,9 +435,11 @@ const createExecutePayloadMaterializer = (path: Path.Path) => {
     if (typeof Blob !== 'undefined' && value instanceof Blob) {
       return writeTempExecuteFile(value, stagedFiles, stageDirectory());
     }
+
     if (Array.isArray(value)) {
       return Promise.all(value.map(item => materialize(item, stagedFiles, stageDirectory)));
     }
+
     if (isPlainObjectForExecute(value)) {
       const entries = await Promise.all(
         Object.entries(value).map(async ([key, entryValue]) => [
@@ -468,8 +447,10 @@ const createExecutePayloadMaterializer = (path: Path.Path) => {
           await materialize(entryValue, stagedFiles, stageDirectory),
         ])
       );
+
       return Object.fromEntries(entries);
     }
+
     return value;
   };
 
@@ -479,6 +460,7 @@ const createExecutePayloadMaterializer = (path: Path.Path) => {
   ): Promise<MaterializedExecutePayload> => {
     const stagedFiles: Array<readonly [string, StagedFileLabel]> = [];
     const payload = await materialize(value, stagedFiles, stageDirectory);
+
     return { payload, stagedFiles };
   };
 };
@@ -486,11 +468,30 @@ const createExecutePayloadMaterializer = (path: Path.Path) => {
 const isReportedFailure = (result: RunCliResult): boolean =>
   Predicate.isObject(result) && result.successful === false;
 
-type RunCliJson = (
-  args: ReadonlyArray<string>,
-  extraEnv?: Readonly<Record<string, string>>,
-  signal?: AbortSignal
-) => Promise<RunCliResult>;
+/** Throws the error a `successful: false` result reports, with the result and `details` on it. */
+const throwReportedFailure = (
+  result: RunCliResult,
+  fallbackMessage: string,
+  details: Readonly<Record<string, unknown>>
+) => {
+  if (!Predicate.isObject(result) || !isReportedFailure(result)) return;
+
+  const message = typeof result.error === 'string' ? result.error.trim() : '';
+  const error = new Error(message.length > 0 ? message : fallbackMessage);
+
+  Object.assign(error, { result, ...details });
+  throw error;
+};
+
+type RunCliOptions = {
+  readonly env?: Readonly<Record<string, string>>;
+  /** Sent as the child's whole stdin, in place of the script's own. */
+  readonly stdin?: string;
+  /** Aborting it kills the child. */
+  readonly signal?: AbortSignal;
+};
+
+type RunCliJson = (args: ReadonlyArray<string>, options?: RunCliOptions) => Promise<RunCliResult>;
 
 const createCliRunner = (params: {
   readonly cliPrefix: ReadonlyArray<string>;
@@ -503,24 +504,25 @@ const createCliRunner = (params: {
   const { cliPrefix, helperContext, sharedRunOutputDir, perfDebugEnabled, toolDebugEnabled } =
     params;
   const { perfDebugLog, helperDebugLog } = params.loggers;
+
   let perfDebugSeq = 0;
 
   const maybeLoadStoredCliResult = (result: RunCliResult): RunCliResult => {
     if (!Predicate.isObject(result) || result.storedInFile !== true) {
       return attachPromptMethod(result);
     }
+
     helperDebugLog('cli.result.stored_in_file', {
       outputFilePath: result.outputFilePath ?? null,
       tokenCount: result.tokenCount ?? null,
     });
     const outputFilePath = typeof result.outputFilePath === 'string' ? result.outputFilePath : null;
-    return attachPromptMethod({
-      ...result,
-      data: {
-        storedInFilePath: outputFilePath !== null,
-        outputFilePath,
-      },
-    });
+
+    return attachPromptMethod(
+      Object.assign(result, {
+        data: { storedInFilePath: outputFilePath !== null, outputFilePath },
+      })
+    );
   };
 
   const logCliResultPreview = (
@@ -537,6 +539,7 @@ const createCliRunner = (params: {
       });
       return;
     }
+
     helperDebugLog('cli.result', {
       requestId,
       command,
@@ -552,13 +555,17 @@ const createCliRunner = (params: {
 
   // Invariant for the life of the run session, so built once rather than per
   // spawned CLI call.
-  const env: Record<string, string> = {
-    ...(helperContext.apiKey ? { COMPOSIO_USER_API_KEY: helperContext.apiKey } : {}),
-    ...(helperContext.baseURL ? { COMPOSIO_BASE_URL: helperContext.baseURL } : {}),
-    ...(helperContext.webURL ? { COMPOSIO_WEB_URL: helperContext.webURL } : {}),
+  const forwarded = {
+    COMPOSIO_USER_API_KEY: helperContext.apiKey,
+    COMPOSIO_BASE_URL: helperContext.baseURL,
+    COMPOSIO_WEB_URL: helperContext.webURL,
+    COMPOSIO_CLI_PARENT_RUN_ID: helperContext.runId,
+    COMPOSIO_RUN_OUTPUT_DIR: sharedRunOutputDir ?? undefined,
+  };
+  const env = {
+    // An absent value is left out: set to undefined, it would unset the inherited variable.
+    ...Object.fromEntries(Object.entries(forwarded).filter(([, value]) => value)),
     COMPOSIO_CLI_INVOCATION_ORIGIN: 'run',
-    ...(helperContext.runId ? { COMPOSIO_CLI_PARENT_RUN_ID: helperContext.runId } : {}),
-    ...(sharedRunOutputDir ? { COMPOSIO_RUN_OUTPUT_DIR: sharedRunOutputDir } : {}),
     ...debugFlagsToChildEnv({
       perfDebug: perfDebugEnabled,
       toolDebug: toolDebugEnabled,
@@ -568,10 +575,10 @@ const createCliRunner = (params: {
 
   const runCliJson = async (
     args: ReadonlyArray<string>,
-    extraEnv: Readonly<Record<string, string>> = {},
-    signal?: AbortSignal
+    options: RunCliOptions = {}
   ): Promise<RunCliResult> => {
     const requestId = `${args[0] ?? 'cli'}#${++perfDebugSeq}`;
+
     helperDebugLog('cli.start', { requestId, args });
     perfDebugLog('start', requestId, { cmd: args });
     const [executable, ...commandArgs] = [...cliPrefix, ...args];
@@ -580,9 +587,12 @@ const createCliRunner = (params: {
       Effect.scoped(
         Effect.gen(function* () {
           const child = yield* Command.make(executable, commandArgs, {
-            env: { ...env, ...extraEnv },
+            env: { ...env, ...options.env },
             extendEnv: true,
-            stdin: 'inherit',
+            stdin:
+              options.stdin === undefined
+                ? 'inherit'
+                : Stream.make(options.stdin).pipe(Stream.encodeText),
             stderr: inheritStderr ? 'inherit' : 'pipe',
           });
           const [childExitCode, childStdout, childStderr] = yield* Effect.all(
@@ -593,6 +603,7 @@ const createCliRunner = (params: {
             ],
             { concurrency: 'unbounded' }
           );
+
           return {
             exitCode: Number(childExitCode),
             stdout: childStdout,
@@ -601,9 +612,10 @@ const createCliRunner = (params: {
         })
       ),
       // Aborting interrupts the effect, and closing its scope kills the spawned CLI.
-      signal ? { signal } : undefined
+      options.signal ? { signal: options.signal } : undefined
     );
     const result = maybeLoadStoredCliResult(parseJson(stdout));
+
     // A failed execution exits 1 with its `successful: false` result on stdout. That result is
     // the answer, so it goes back to the caller (`execute()` throws its error message) instead
     // of a generic exit-code error.
@@ -616,12 +628,15 @@ const createCliRunner = (params: {
         stderr: stderr.trim() || undefined,
       });
       const error = new Error(`composio ${args.join(' ')} failed with exit code ${exitCode}`);
+
       Object.assign(error, { exitCode, result, stderr: stderr.trim() || undefined });
       throw error;
     }
+
     if (result === undefined) {
       const details = stderr.trim();
       const suffix = details ? `: ${details}` : '';
+
       perfDebugLog('error', requestId, { exitCode, stderr: details || undefined, noJson: true });
       helperDebugLog('cli.error', {
         requestId,
@@ -631,9 +646,11 @@ const createCliRunner = (params: {
         noJson: true,
       });
       const error = new Error(`composio ${args.join(' ')} returned no JSON output${suffix}`);
+
       Object.assign(error, { exitCode, result, stderr: details || undefined });
       throw error;
     }
+
     perfDebugLog('end', requestId, {
       exitCode,
       stdoutBytes: stdout.length,
@@ -673,15 +690,18 @@ const createSearchAndExecuteHelpers = (params: {
   ): Promise<RunCliResult> => {
     helperDebugLog('search.prepare', { query, options });
     const args = ['search', query];
+
     if (Array.isArray(options.toolkits) && options.toolkits.length > 0) {
       args.push('--toolkits', options.toolkits.join(','));
     } else if (typeof options.toolkits === 'string' && options.toolkits.trim().length > 0) {
       args.push('--toolkits', options.toolkits);
     }
+
     if (typeof options.limit === 'number') {
       args.push('--limit', String(options.limit));
     }
-    return runCliJson(args, {}, signal);
+
+    return runCliJson(args, { signal });
   };
 
   const execute = async (
@@ -696,28 +716,40 @@ const createSearchAndExecuteHelpers = (params: {
       account: options.account ?? null,
     });
     const args = ['execute', slug];
+
     if (helperContext.dryRun === true) args.push('--dry-run');
+
     if (helperContext.skipConnectionCheck === true) args.push('--skip-connection-check');
+
     if (helperContext.skipToolParamsCheck === true) args.push('--skip-tool-params-check');
+
     if (helperContext.skipChecks === true) args.push('--skip-checks');
+
     if (typeof options.account === 'string' && options.account.trim().length > 0) {
       args.push('--account', options.account.trim());
     }
+
     let stagingDirectory: string | undefined;
+
     const stageDirectory = () =>
       (stagingDirectory ??= fs.mkdtempSync(path.join(tmpdir, RUN_STAGED_FILES_PREFIX)));
+
     const runWithStagedFiles = async (): Promise<RunCliResult> => {
       let metadataFile = '';
+
       if (data !== undefined) {
         const { payload, stagedFiles } = await materializeExecutePayload(data, stageDirectory);
         const serialized = typeof payload === 'string' ? payload : JSON.stringify(payload);
+
         if (sharedRunOutputDir) {
           const tmpFile = path.join(stageDirectory(), RUN_STAGED_ARGUMENTS_FILE);
+
           fs.writeFileSync(tmpFile, serialized, { encoding: 'utf8', mode: 0o600, flag: 'wx' });
           args.push('--data', `@${tmpFile}`);
         } else {
           args.push('--data', serialized);
         }
+
         if (stagingDirectory !== undefined) {
           metadataFile = path.join(stagingDirectory, 'files.json');
           fs.writeFileSync(metadataFile, JSON.stringify(Object.fromEntries(stagedFiles)), {
@@ -726,23 +758,18 @@ const createSearchAndExecuteHelpers = (params: {
           });
         }
       }
+
       // Always set, so a value this process inherited never reaches the child.
-      const result = await runCliJson(
-        args,
-        { COMPOSIO_RUN_STAGED_FILES_FILE: metadataFile },
-        signal
-      );
-      if (Predicate.isObject(result) && result.successful === false) {
-        const message =
-          typeof result.error === 'string' && result.error.trim().length > 0
-            ? result.error.trim()
-            : `composio execute ${slug} failed`;
-        const error = new Error(message);
-        Object.assign(error, { result, slug });
-        throw error;
-      }
+      const result = await runCliJson(args, {
+        env: { COMPOSIO_RUN_STAGED_FILES_FILE: metadataFile },
+        signal,
+      });
+
+      throwReportedFailure(result, `composio execute ${slug} failed`, { slug });
+
       return result;
     };
+
     return runWithStagedFiles().finally(() => {
       if (stagingDirectory) fs.rmSync(stagingDirectory, { recursive: true, force: true });
     });
@@ -753,133 +780,53 @@ const createSearchAndExecuteHelpers = (params: {
 
 const createProxyHelper = (params: {
   readonly helperContext: RunHelperContext;
-  readonly composioBaseURL: string;
+  readonly runCliJson: RunCliJson;
   readonly helperDebugLog: HelperDebugLog;
 }) => {
-  const { helperContext, composioBaseURL, helperDebugLog } = params;
-  const proxySessionCache = new Map<string, string>();
+  const { helperContext, runCliJson, helperDebugLog } = params;
 
-  const requireConsumerProxyContext = () => {
+  const proxy = async (toolkit: string, options: { account?: string } = {}) => {
+    const normalizedToolkit = normalizeProxyToolkit(toolkit);
+    const account = typeof options.account === 'string' ? options.account.trim() : '';
+
     if (!helperContext.apiKey) {
       throw new Error('proxy() requires an authenticated Composio user session.');
     }
-    if (!helperContext.orgId || !helperContext.consumerProjectId || !helperContext.consumerUserId) {
-      throw new Error(
-        'proxy() requires a consumer project context so it can use the consumer project credentials.'
-      );
-    }
-    return {
-      apiKey: helperContext.apiKey,
-      orgId: helperContext.orgId,
-      projectId: helperContext.consumerProjectId,
-      userId: helperContext.consumerUserId,
-    };
-  };
 
-  const fetchComposioJson = async (
-    pathname: string,
-    body: Record<string, unknown>,
-    signal?: AbortSignal | null
-  ) => {
-    const auth = requireConsumerProxyContext();
-    const response = await fetchWithAgentSessionRedirects(`${composioBaseURL}${pathname}`, {
-      ...(signal ? { signal } : {}),
-      method: 'POST',
-      headers: {
-        ...cliRequestHeaders(),
-        ...helperContext.agentSessionHeaders,
-        'content-type': 'application/json',
-        'x-user-api-key': auth.apiKey,
-        'x-org-id': auth.orgId,
-        'x-project-id': auth.projectId,
-      },
-      body: JSON.stringify(body),
-    });
-    const raw = await response.text();
-    const parsed = parseJson(raw);
-    if (!response.ok) {
-      const detail = proxyFailureDetail(parsed, raw);
-      const error = new Error(
-        `Composio proxy request failed with status ${response.status}${detail ? `: ${detail}` : ''}`
-      );
-      Object.assign(error, { status: response.status, response: parsed ?? raw });
-      throw error;
-    }
-    return parsed;
-  };
-
-  const getProxySessionId = async (toolkit: string, signal?: AbortSignal) => {
-    const cached = proxySessionCache.get(toolkit);
-    if (cached) return cached;
-    const auth = requireConsumerProxyContext();
-    const created = await Schema.decodeUnknownPromise(ProxySessionResponse)(
-      await fetchComposioJson(
-        '/api/v3/tool_router/session',
-        {
-          user_id: auth.userId,
-          manage_connections: { enable: false },
-          toolkits: { enable: [toolkit] },
-        },
-        signal
-      )
-    );
-    const sessionId = created.session_id;
-    proxySessionCache.set(toolkit, sessionId);
-    return sessionId;
-  };
-
-  const proxy = async (toolkit: string, signal?: AbortSignal) => {
-    const normalizedToolkit = normalizeProxyToolkit(toolkit);
-    helperDebugLog('proxy.session', {
-      toolkit: normalizedToolkit,
-      cached: proxySessionCache.has(normalizedToolkit),
-    });
-    const sessionId = await getProxySessionId(normalizedToolkit, signal);
+    // Each request is one CLI process, as for `execute()`: the CLI checks the user's tool
+    // permissions, sends the call, and hands back the response.
     const proxyFetch = async (input: string | URL, init: RequestInit = {}) => {
-      const request = await normalizeFetchInput(input, init);
+      const request = {
+        ...(await normalizeFetchInput(input, init)),
+        toolkit: normalizedToolkit,
+        account: account.length > 0 ? account : undefined,
+      } satisfies RunProxyRequest;
+
       helperDebugLog('proxy.request', {
         toolkit: normalizedToolkit,
         method: request.method,
         endpoint: request.endpoint,
       });
-      const result = await Schema.decodeUnknownPromise(ProxyExecuteResponse)(
-        await fetchComposioJson(
-          `/api/v3/tool_router/session/${sessionId}/proxy_execute`,
-          {
-            toolkit_slug: normalizedToolkit,
-            endpoint: request.endpoint,
-            method: request.method,
-            ...(request.body !== undefined ? { body: request.body } : {}),
-            ...(request.parameters.length > 0
-              ? {
-                  parameters: request.parameters.map(parameter => ({
-                    name: parameter.name,
-                    type: parameter.type,
-                    value: String(parameter.value),
-                  })),
-                }
-              : {}),
-          },
-          init.signal
-        )
+      // On stdin, so that headers and bodies stay out of process listings.
+      const result = await runCliJson(['internal', 'proxy'], {
+        stdin: JSON.stringify(request),
+        signal: init.signal ?? undefined,
+      });
+
+      throwReportedFailure(
+        result,
+        `${request.method} proxy call via "${normalizedToolkit}" failed`,
+        {
+          action_url: Predicate.isObject(result) ? result.action_url : undefined,
+        }
       );
-      // An approval request is not a response from the proxied API: converting
-      // it would hand the script an empty 200 for a call that never ran.
-      if (isProxyInputRequired(result)) {
-        // The error is thrown into the user's script, where it is likely to be
-        // logged whole. `request_state` is continuation state the CLI cannot
-        // use yet, so it is left off the error.
-        throw toolInputRequiredError(`${request.method} proxy call via "${normalizedToolkit}"`, {
-          input_requests: result.input_requests,
-        });
-      }
-      return toProxyResponse(result);
+      return toProxyResponse(await decodeProxyResponse(result));
     };
+
     Object.defineProperty(proxyFetch, 'toolkit', { value: normalizedToolkit });
     return proxyFetch;
   };
 
-  Object.defineProperty(proxy, 'schema', { value: proxySchema });
   return proxy;
 };
 
@@ -892,15 +839,12 @@ export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersIn
   const terminal = Effect.runSync(TerminalUI.pipe(Effect.provide(TerminalUILive)));
   const path = Effect.runSync(Path.Path.pipe(Effect.provide(BunPath.layer)));
   const nodeOs = Effect.runSync(NodeOs.pipe(Effect.provide(NodeOs.Default)));
+
   const writeError = (line: string) => Effect.runSync(terminal.error(line));
 
   const perfDebugEnabled = helperContext.perfDebug === true;
   const toolDebugEnabled = helperContext.toolDebug === true;
   const perfDebugStart = Date.now();
-  const composioBaseURL = (helperContext.baseURL || 'https://backend.composio.dev').replace(
-    /\/$/,
-    ''
-  );
   const sharedRunOutputDir =
     typeof helperContext.runOutputDir === 'string' && helperContext.runOutputDir.length > 0
       ? helperContext.runOutputDir
@@ -909,7 +853,6 @@ export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersIn
     typeof helperContext.runLogFilePath === 'string' && helperContext.runLogFilePath.length > 0
       ? helperContext.runLogFilePath
       : null;
-
   const loggers = createRunHelperLoggers({
     helperContext,
     writeError,
@@ -918,7 +861,6 @@ export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersIn
     perfDebugStart,
   });
   const { helperDebugLog } = loggers;
-
   const materializeExecutePayload = createExecutePayloadMaterializer(path);
   const runCliJson = createCliRunner({
     cliPrefix,
@@ -938,7 +880,7 @@ export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersIn
     helperDebugLog,
   });
 
-  const proxy = createProxyHelper({ helperContext, composioBaseURL, helperDebugLog });
+  const proxy = createProxyHelper({ helperContext, runCliJson, helperDebugLog });
 
   return {
     z,
@@ -948,11 +890,6 @@ export const createRunHelpers = ({ cliPrefix, helperContext = {} }: RunHelpersIn
     proxy,
     experimental_subAgent: removedSubAgent,
     invokeAgent: removedSubAgent,
-    __composioRunContext: Object.freeze({
-      outputDir: sharedRunOutputDir,
-      logFilePath: sharedRunLogFilePath,
-    }),
-    __composioConsumerContext: helperContext,
   };
 };
 
@@ -991,18 +928,15 @@ export const runScriptWithHelpers = ({
         helpers.execute(slug, data, Predicate.isObject(options) ? options : {}, signal),
       search: (query, options, signal) =>
         helpers.search(query, Predicate.isObject(options) ? options : {}, signal),
-      proxy: async (toolkit, signal) => {
-        const proxyFetch = await helpers.proxy(toolkit, signal);
+      proxy: async (toolkit, options) => {
+        const proxyFetch = await helpers.proxy(toolkit, Predicate.isObject(options) ? options : {});
         return (input, init, signal) =>
           proxyFetch(input instanceof URL ? input : String(input), {
             ...(Predicate.isObject(init) ? (init as RequestInit) : {}),
             signal,
           });
       },
-      proxySchema: proxySchema,
       removedSubAgentMessage: REMOVED_SUB_AGENT_MESSAGE,
-      runContext: helpers.__composioRunContext,
-      consumerContext: helpers.__composioConsumerContext,
     },
   });
 };

@@ -17,6 +17,7 @@ type Validator = { safeParse: (value: unknown) => { success: boolean } };
 // tests can run it: LlamaIndex itself only logs a failed validation.
 vi.mock('llamaindex', async importOriginal => {
   const actual = await importOriginal<typeof import('llamaindex')>();
+
   class InspectableFunctionTool extends actual.FunctionTool<unknown, string> {
     readonly validator: unknown;
     constructor(...args: ConstructorParameters<typeof actual.FunctionTool<unknown, string>>) {
@@ -61,10 +62,13 @@ describe('LlamaindexProvider schema sent to the model', () => {
       required: ['file'],
     };
 
-    expect(wrap(buildTool(inputParameters)).metadata.parameters).toEqual(inputParameters);
+    expect(wrap(buildTool(inputParameters)).metadata.parameters).toEqual({
+      ...inputParameters,
+      additionalProperties: false,
+    });
   });
 
-  it('removes duplicate required entries, including in inlined definitions', () => {
+  it('removes duplicate required entries, including in retained definitions', () => {
     const parameters = wrap(
       buildTool({
         type: 'object',
@@ -81,7 +85,7 @@ describe('LlamaindexProvider schema sent to the model', () => {
     ).metadata.parameters as Json;
 
     expect(parameters.required).toEqual(['query']);
-    expect((parameters.properties as Record<string, Json>).filter.required).toEqual(['field']);
+    expect((parameters.$defs as Record<string, Json>).Filter.required).toEqual(['field']);
   });
 });
 

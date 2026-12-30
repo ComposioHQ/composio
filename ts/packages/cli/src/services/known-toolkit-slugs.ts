@@ -53,6 +53,7 @@ const provideFileSystem = <A, E>(
 const knownToolkitSlugsPath = Effect.gen(function* () {
   const path = yield* Path.Path;
   const cacheDir = yield* setupCacheDir;
+
   return path.join(cacheDir, KNOWN_TOOLKIT_SLUGS_FILE);
 });
 
@@ -65,6 +66,7 @@ export const readKnownToolkitSlugs: Effect.Effect<Option.Option<KnownToolkitSlug
     const fs = yield* FileSystem.FileSystem;
     const filePath = yield* knownToolkitSlugsPath;
     const content = yield* fs.readFileString(filePath);
+
     return yield* Schema.decodeEffect(KnownToolkitSlugsJSON)(content);
   }
 ).pipe(
@@ -91,7 +93,6 @@ export const writeKnownToolkitSlugs = (
 ): Effect.Effect<void> =>
   Effect.gen(function* () {
     const filePath = yield* knownToolkitSlugsPath;
-
     const content = yield* Schema.encodeEffect(KnownToolkitSlugsJSON)({
       slugs: [...new Set(slugs.map(slug => slug.toLowerCase()))].sort(),
       refreshedAt,

@@ -1,5 +1,5 @@
-import { describe, it } from '@effect/vitest';
-import { deepStrictEqual } from '@effect/vitest/utils';
+import { describe, it } from '@voila.dev/effect-bun-test';
+import { deepStrictEqual } from '@voila.dev/effect-bun-test/utils';
 import { Config, ConfigProvider, Effect } from 'effect';
 import { HOST_CONFIG } from 'src/config';
 
@@ -24,7 +24,10 @@ describe('HOST_CONFIG', () => {
         COMPOSIO_AGENT_SESSION_ID: 'hook_session_test',
         CLAUDE_CODE_SESSION_ID: 'claude_session_test',
         CODEX_SESSION_ID: 'codex_session_test',
+        CLAUDE_ENV_FILE: ' /tmp/claude-env ',
+        COMPOSIO_HOOK_TRANSPORT: ' plugin ',
       });
+
       deepStrictEqual(actual, {
         SHELL: '/bin/zsh',
         PATH: '/usr/bin:/bin',
@@ -46,6 +49,8 @@ describe('HOST_CONFIG', () => {
           codexSessionId: 'codex_session_test',
           codexThreadId: 'thread_test',
         },
+        CLAUDE_ENV_FILE: '/tmp/claude-env',
+        HOOK_CALLER: 'plugin',
         MASTER_SIGNALS: { codex: true, claude: true },
         CALLER_AGENT_SIGNALS: { explicit: 'Open-Claw', codex: true, claude: true, openclaw: false },
       });
@@ -73,6 +78,16 @@ describe('HOST_CONFIG', () => {
     })
   );
 
+  it.effect('[Then] only `COMPOSIO_HOOK_TRANSPORT=plugin` marks a hook run by the plugin', () =>
+    Effect.gen(function* () {
+      deepStrictEqual(yield* read(HOST_CONFIG.HOOK_CALLER, {}), 'registration');
+      deepStrictEqual(
+        yield* read(HOST_CONFIG.HOOK_CALLER, { COMPOSIO_HOOK_TRANSPORT: 'cli' }),
+        'registration'
+      );
+    })
+  );
+
   it.effect('[Then] CI redaction keys off the exact `CI=true` convention only', () =>
     Effect.gen(function* () {
       deepStrictEqual(yield* read(HOST_CONFIG.CI_REDACTION_ENABLED, { CI: '1' }), false);
@@ -83,6 +98,7 @@ describe('HOST_CONFIG', () => {
   it.effect('[Then] an explicit permission UI value overrides CI and Vitest detection', () =>
     Effect.gen(function* () {
       const disabled = HOST_CONFIG.INTERACTIVE_PERMISSION_UI_DISABLED;
+
       deepStrictEqual(yield* read(disabled, {}), false);
       deepStrictEqual(yield* read(disabled, { CI: '1' }), true);
       deepStrictEqual(yield* read(disabled, { VITEST: 'true' }), true);

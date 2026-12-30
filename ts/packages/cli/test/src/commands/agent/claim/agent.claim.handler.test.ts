@@ -1,6 +1,6 @@
-import { describe, expect, it } from '@effect/vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
-import { afterEach, vi } from 'vitest';
 import { runAgentClaim } from 'src/commands/agent/claim/agent.claim.handler';
 import { writeStoredAgentIdentity } from 'src/services/agents';
 import { MockConsole } from 'test/__utils__';
@@ -9,17 +9,14 @@ import { agentsJsonResponse, makeAgentIdentity } from 'test/__utils__/models/age
 import { exitCodeOf } from 'test/__utils__/exit-code';
 
 describe('runAgentClaim', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   it.effect(
     '[Given] a stored agent key [Then] posts the invite and prints what the API returned',
     () => {
       const { layer, outputs } = AgentHandlerTest();
+
       return Effect.gen(function* () {
         yield* writeStoredAgentIdentity(makeAgentIdentity());
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
           agentsJsonResponse({
             status: 'pending',
             email: 'Boss@Example.com',
@@ -30,7 +27,8 @@ describe('runAgentClaim', () => {
 
         yield* runAgentClaim({ email: 'boss@example.com' });
 
-        expect(fetchSpy).toHaveBeenCalledExactlyOnceWith(
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
+        expect(fetchSpy).toHaveBeenCalledWith(
           'https://agents.composio.dev/api/claim',
           expect.objectContaining({
             method: 'POST',
@@ -58,9 +56,10 @@ describe('runAgentClaim', () => {
 
   it.effect('[Given] an empty API response [Then] falls back to the requested email', () => {
     const { layer, outputs } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () => agentsJsonResponse({}));
+      spyOnFetch().mockImplementation(async () => agentsJsonResponse({}));
 
       yield* runAgentClaim({ email: 'boss@example.com' });
 
@@ -80,9 +79,9 @@ describe('runAgentClaim', () => {
 
   it.effect('[Given] no stored identity [Then] warns, exits 1, and sends no invite', () => {
     const { layer, outputs } = AgentHandlerTest();
-    return Effect.gen(function* () {
-      const fetchSpy = vi.spyOn(globalThis, 'fetch');
 
+    return Effect.gen(function* () {
+      const fetchSpy = spyOnFetch();
       const exit = yield* Effect.exit(runAgentClaim({ email: 'boss@example.com' }));
 
       expect(yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).toEqual([
@@ -97,9 +96,10 @@ describe('runAgentClaim', () => {
 
   it.effect('[Given] the agents API refuses the invite [Then] fails with its message', () => {
     const { layer, outputs } = AgentHandlerTest();
+
     return Effect.gen(function* () {
       yield* writeStoredAgentIdentity(makeAgentIdentity());
-      vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      spyOnFetch().mockImplementation(async () =>
         agentsJsonResponse({ message: 'Org already claimed' }, 409)
       );
 

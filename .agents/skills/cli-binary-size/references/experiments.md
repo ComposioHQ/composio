@@ -9,6 +9,30 @@ Measurements of the standalone `composio` executable, newest first. All sizes ar
 - `Bun.build` takes the same modes as `compile: { outfile, target, trim, aot, aotExplain: 'trim' }`; the trim report arrives in `result.logs`.
 - Perry, an unsigned third-party compiler, so only in a disposable VM or container: `gh release download v0.5.1665 -R PerryTS/perry -p 'perry-macos-aarch64.tar.gz*'`. `shasum -a 256 -c` against the release's own checksum file catches a corrupt download, not a tampered release. Compile the fully minified release bundle (`perry compile <bundle.js> --platform bun`).
 
+## 2026-12-30 — PR #5587 vs `next` (`71011ef12`), Bun 1.5.0 with `--trim`
+
+Both darwin-arm64 builds used `size:report` with the release flags.
+
+| Build    | Bun floor | Executable | CLI code | Companions | Installed | Zip      | .tar.xz  |
+| -------- | --------- | ---------- | -------- | ---------- | --------- | -------- | -------- |
+| `next`   | 68.2 MiB  | 73.8 MiB   | 5.6 MiB  | 9.7 MiB    | 83.5 MiB  | 34.0 MiB | 21.6 MiB |
+| PR #5587 | 68.2 MiB  | 75.7 MiB   | 7.5 MiB  | stubs      | 75.7 MiB  | 32.8 MiB | 20.8 MiB |
+
+## 2026-12-19 — Bun 1.5.0 makes the executable about 40–60% bigger
+
+Same code and release flags, stable Bun `1.4.5+a7733435c` → `1.5.0+9749a871a`, `size:report --all`. The CLI's own code does not change (5.4 MiB on every target); the Bun floor does.
+
+| Target          | Executable (MiB)     | Zip (MiB)          | .tar.xz (MiB)      |
+| --------------- | -------------------- | ------------------ | ------------------ |
+| darwin-aarch64  | 90.5 → 138.5 (+53%)  | 42.2 → 69.2 (+64%) | 27.2 → 44.7 (+64%) |
+| darwin-x64      | 99.1 → 149.1 (+50%)  | 45.2 → 73.0 (+62%) | 32.2 → 52.5 (+63%) |
+| linux-x64       | 109.6 → 159.1 (+45%) | 52.7 → 79.8 (+52%) | 38.8 → 58.5 (+51%) |
+| linux-aarch64   | 109.6 → 143.3 (+31%) | 52.5 → 76.4 (+46%) | 35.9 → 52.1 (+45%) |
+| windows-x64     | 115.4 → 160.4 (+39%) | 55.6 → 81.6 (+47%) | 41.2 → 59.9 (+45%) |
+| windows-aarch64 | 101.0 → 147.6 (+46%) | 50.5 → 77.7 (+54%) | 35.4 → 53.0 (+50%) |
+
+The release flags now include `--trim`: on darwin-arm64 the executable is 73.7 MiB (33.9 MiB zip, 21.6 MiB .tar.xz), smaller than with 1.4.5. With `bun build --compile`, `--trim` removes only the Bun command line, so user scripts keep every Bun API ([Bun docs](https://bun.com/docs/compiler/size)). `composio run` no longer re-executes the CLI as Bun (`BUN_BE_BUN`): it starts the CLI again with a hidden flag and imports the script.
+
 ## 2026-12-02 — PR #5587 stacked on the archive pilot
 
 With Bun `1.4.5+a7733435c` and depth-zero ESM bytecode on macOS ARM64, the packaged in-process CLI weighs 41.0 MiB as ZIP and 27.0 MiB as tar.xz. The compiled `run` contract passed 40/40. The stable 0.6.5 binary upgraded to the ZIP and the candidate reinstalled from tar.xz, then passed `--version` and `run`.

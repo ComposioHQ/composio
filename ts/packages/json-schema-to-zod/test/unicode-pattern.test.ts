@@ -30,16 +30,26 @@ const legacyCases: ReadonlyArray<{ pattern: string; matches: string[]; rejects: 
   { pattern: '^[\\w-.]+$', matches: ['a-b.c'], rejects: ['a b'] },
   { pattern: '^[.-\\d]$', matches: ['-', '5'], rejects: ['/'] },
   { pattern: '^[\\B]$', matches: ['B'], rejects: ['b'] },
+  { pattern: '^\\47$', matches: ["'"], rejects: ['47'] },
+  { pattern: '^a\\1', matches: ['a\x01'], rejects: ['a1'] },
+  { pattern: '^\\01$', matches: ['\x01'], rejects: ['01'] },
+  { pattern: '^a\\0$', matches: ['a\0'], rejects: ['a0'] },
+  { pattern: '^[^\\_]$', matches: ['a'], rejects: ['_'] },
+  { pattern: '^[a\\-z]$', matches: ['-', 'z'], rejects: ['b'] },
+  { pattern: '^\\cJ$', matches: ['\n'], rejects: ['cJ'] },
+  { pattern: '^\\x41\\u0042$', matches: ['AB'], rejects: ['x41u0042'] },
 ];
 
 describe('toUnicodePattern', () => {
   it.each(legacyCases)('gives $pattern its legacy meaning', ({ pattern, matches, rejects }) => {
     const unicode = toUnicodePattern(pattern);
+
     expect(unicode).toBeDefined();
 
     for (const value of [...matches, ...rejects]) {
       expect(new RegExp(unicode!, 'u').test(value), value).toBe(new RegExp(pattern).test(value));
     }
+
     expect(matches.every(value => new RegExp(pattern).test(value))).toBe(true);
     expect(rejects.some(value => new RegExp(pattern).test(value))).toBe(false);
   });
@@ -47,6 +57,11 @@ describe('toUnicodePattern', () => {
   it('keeps patterns that already mean the same in both grammars', () => {
     expect(toUnicodePattern('^[a-z]+(?:-[a-z]+)*$')).toBe('^[a-z]+(?:-[a-z]+)*$');
     expect(toUnicodePattern('^(?<year>\\d{4})-\\k<year>$')).toBe('^(?<year>\\d{4})-\\k<year>$');
+  });
+
+  it('returns undefined for a trailing backslash, which no grammar accepts', () => {
+    expect(compiles('a\\')).toBe(false);
+    expect(toUnicodePattern('a\\')).toBeUndefined();
   });
 
   it('returns undefined for a quantified lookahead, which has no Unicode spelling', () => {
@@ -73,9 +88,11 @@ describe('toUnicodePattern', () => {
     fc.assert(
       fc.property(pattern, fc.array(input, { maxLength: 8 }), (candidate, values) => {
         const unicode = toUnicodePattern(candidate);
+
         if (unicode === undefined) {
           return;
         }
+
         for (const value of values) {
           expect(new RegExp(unicode, 'u').test(value)).toBe(new RegExp(candidate).test(value));
         }

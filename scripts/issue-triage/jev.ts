@@ -32,7 +32,8 @@ export const QUESTIONS = {
   },
   new_toolkit: {
     type: 'noul',
-    instructions: 'Does `issue` ask Composio to add an app integration or toolkit that does not exist yet?',
+    instructions:
+      'Does `issue` ask Composio to add an app integration or toolkit that does not exist yet?',
   },
   is_bug: {
     type: 'noul',
@@ -134,21 +135,28 @@ export class Jev extends Context.Service<
             { state: { issue: { title, body } }, questions: QUESTIONS, model },
             timeout
           );
-          if (answer.status < 200 || answer.status >= 300) return yield* new HttpStatus({ status: answer.status });
+
+          if (answer.status < 200 || answer.status >= 300)
+            return yield* new HttpStatus({ status: answer.status });
+
           const { answers } = yield* decodeJson(JevResponse, answer);
           const { sdk_area, ...nouls } = answers;
+
           return { ...Record.map(nouls, ({ noul }) => noul), sdk_area: sdk_area.probabilities };
         },
         Effect.mapError(reason => new JevError({ reason })),
         Effect.provideService(HttpClient.HttpClient, client)
       );
+
       return Jev.of({ classify });
     });
 
   static readonly layerForModel = (model: string) =>
     Layer.effect(
       Jev,
-      Effect.flatMap(Config.option(Config.Redacted('TYPESAFE_API_KEY')), key => Jev.make(key, undefined, model))
+      Effect.flatMap(Config.option(Config.Redacted('TYPESAFE_API_KEY')), key =>
+        Jev.make(key, undefined, model)
+      )
     ).pipe(Layer.provide(FetchHttpClient.layer));
 
   static readonly layer = Jev.layerForModel(JEV_MODEL);

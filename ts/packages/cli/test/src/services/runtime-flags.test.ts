@@ -1,5 +1,5 @@
-import { afterEach, vi } from 'vitest';
-import { describe, expect, it, layer } from '@effect/vitest';
+import { stubEnv } from 'test/__utils__/test-state';
+import { describe, expect, it, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import {
   cliDebugFlagsLayer,
@@ -33,6 +33,7 @@ describe('debugFlagsToChildEnv', () => {
 describe('telemetry debug bootstrap', () => {
   it('reads an override without rewriting argv', () => {
     const argv = ['bun', 'composio', TELEMETRY_DEBUG_FLAG, 'whoami'];
+
     expect(readTelemetryDebugOverride(argv)).toBe(true);
     expect(argv).toEqual(['bun', 'composio', TELEMETRY_DEBUG_FLAG, 'whoami']);
   });
@@ -91,13 +92,9 @@ describe('debug flag precedence', () => {
 });
 
 describe('telemetry debug mode', () => {
-  afterEach(() => {
-    vi.unstubAllEnvs();
-  });
-
   it.effect('[Given] the bootstrap provided the flag [Then] it wins over the environment', () =>
     Effect.gen(function* () {
-      vi.stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', '');
+      stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', '');
 
       expect(yield* isTelemetryDebugEnabled).toBe(true);
     }).pipe(Effect.provide(telemetryDebugModeLayer(true)))
@@ -105,10 +102,10 @@ describe('telemetry debug mode', () => {
 
   it.effect('[Given] no bootstrap flag [Then] it falls back to COMPOSIO_CLI_TELEMETRY_DEBUG', () =>
     Effect.gen(function* () {
-      vi.stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', 'true');
+      stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', 'true');
       expect(yield* isTelemetryDebugEnabled).toBe(true);
 
-      vi.stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', '');
+      stubEnv('COMPOSIO_CLI_TELEMETRY_DEBUG', '');
       expect(yield* isTelemetryDebugEnabled).toBe(false);
     }).pipe(Effect.provide(ConfigProvider.layer(liveEnvConfigProvider)))
   );

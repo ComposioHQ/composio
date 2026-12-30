@@ -25,21 +25,33 @@ describe('question corpus', () => {
           ? provider.wrapTool(corpus.tools.find(entry => entry.tool.slug === tool)!.tool)
           : tool
       );
+
       expect(routingQuestion(tools)).toEqual(set.expected);
     }
   );
 });
 
 describe('wrapTools', () => {
-  it.each(['allOf', 'anyOf', 'oneOf'])(
+  const requiresTitle = { properties: { title: { type: 'string' } }, required: ['title'] };
+
+  it.each([
+    ['allOf', [requiresTitle]],
+    ['anyOf', [requiresTitle]],
+    ['oneOf', [requiresTitle]],
+    ['not', requiresTitle],
+    ['if', requiresTitle],
+    ['dependentSchemas', { enabled: requiresTitle }],
+  ] as const)(
     'rejects root %s instead of silently dropping required arguments',
-    keyword => {
+    (keyword, value) => {
       const tool = makeTool('COMPOSED', {}, [], {
         inputParameters: {
+          $schema: 'https://json-schema.org/draft/2020-12/schema',
           type: 'object',
-          [keyword]: [{ properties: { title: { type: 'string' } }, required: ['title'] }],
+          [keyword]: value,
         },
       });
+
       expect(() => provider.wrapTools([tool])).toThrow(TypesafeInvalidOptionsError);
       expect(() => provider.wrapTools([tool])).toThrow(
         `Tool "COMPOSED" uses unsupported root schema keyword "${keyword}".`
@@ -59,6 +71,7 @@ describe('wrapTools', () => {
       },
     } satisfies JSONSchemaProperty;
     const tool = makeTool('REFERENCED', {}, [], { inputParameters });
+
     expect(() => provider.wrapTool(tool)).toThrow(TypesafeInvalidOptionsError);
   });
 
@@ -76,11 +89,13 @@ describe('option keys', () => {
       fc.property(fc.uniqueArray(fc.string(), { minLength: 1, maxLength: 40 }), labels => {
         const options = buildOptions(labels);
         const keys = options.map(option => option.key);
+
         expect(new Set(keys).size).toBe(labels.length);
         expect(keys.some(key => key.startsWith('__'))).toBe(false);
         // Object key order is the declared order: no key looks numeric.
         expect(Object.keys(Object.fromEntries(keys.map(key => [key, ''])))).toEqual(keys);
         const restored = optionValues(options);
+
         expect(keys.map(key => restored.get(key))).toEqual(labels);
       })
     );

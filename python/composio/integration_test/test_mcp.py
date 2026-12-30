@@ -36,7 +36,7 @@ def generate_unique_name(prefix: str = "pytest") -> str:
 @pytest.fixture
 def composio_client():
     """Fixture providing Composio client instance."""
-    return Composio(api_key=API_KEY)
+    return Composio(api_key=API_KEY)  # ty: ignore[invalid-argument-type]
 
 
 @pytest.fixture

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { Cause, Deferred, Effect, Exit, Option } from 'effect';
 import { ChildProcessExited } from 'src/effects/child-process-exited';
 import { ReportedFailure } from 'src/effects/report-failure';
@@ -66,6 +66,7 @@ const fakePlatform = () => {
   const listeners = new Map<StopSignal, Set<() => void>>();
   const timers: Array<() => void> = [];
   const ended: Array<number> = [];
+
   let onEnd = () => {};
   const platform: RunnerPlatform = {
     on: (signal, listener) => {
@@ -83,6 +84,7 @@ const fakePlatform = () => {
       return () => timers.splice(timers.indexOf(f), 1);
     },
   };
+
   return {
     platform,
     ended,
@@ -101,6 +103,7 @@ const settle = () => new Promise(resolve => setTimeout(resolve, 20));
 
 const start = (controller: ShutdownController, program: Effect.Effect<unknown, unknown>) => {
   const fake = fakePlatform();
+
   makeCliRunMain(controller, fake.platform)(program, { disableErrorReporting: true });
   return fake;
 };
@@ -129,9 +132,11 @@ describe('makeCliRunMain', () => {
     const program = Effect.gen(function* () {
       yield* controller.service.cooperate({ signals: ['SIGINT', 'SIGTERM'] });
       const signal = yield* controller.service.requested;
+
       yield* Deferred.succeed(stopped, signal);
     }).pipe(Effect.scoped);
     const fake = start(controller, program);
+
     await settle();
 
     fake.send('SIGTERM');
@@ -147,6 +152,7 @@ describe('makeCliRunMain', () => {
       .cooperate({ signals: ['SIGINT', 'SIGTERM'] })
       .pipe(Effect.andThen(Effect.never), Effect.scoped);
     const fake = start(controller, program);
+
     await settle();
 
     fake.send('SIGHUP');
@@ -164,6 +170,7 @@ describe('makeCliRunMain', () => {
       yield* Deferred.await(release);
     }).pipe(Effect.scoped);
     const fake = start(controller, program);
+
     await settle();
 
     fake.send('SIGINT');
@@ -187,6 +194,7 @@ describe('makeCliRunMain', () => {
         Effect.scoped
       );
     const fake = start(controller, program);
+
     await settle();
 
     fake.send('SIGINT');
@@ -204,6 +212,7 @@ describe('makeCliRunMain', () => {
       .cooperate({ signals: ['SIGINT'] })
       .pipe(Effect.andThen(controller.service.requested), Effect.scoped);
     const fake = start(controller, program);
+
     await settle();
 
     fake.send('SIGINT');

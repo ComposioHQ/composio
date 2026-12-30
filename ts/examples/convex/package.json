@@ -1,0 +1,27 @@
+{
+  "name": "convex-example",
+  "private": true,
+  "version": "0.0.0",
+  "description": "Convex app that gives an @convex-dev/agent agent Composio tools through the @composio/convex component",
+  "scripts": {
+    "dev": "convex dev",
+    "start": "convex dev",
+    "client": "tsx --env-file-if-exists=.env.local src/index.ts",
+    "typecheck": "tsc --noEmit -p ./tsconfig.json"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "@ai-sdk/openai": "catalog:",
+    "@composio/convex": "workspace:^",
+    "@convex-dev/agent": "^0.7.11",
+    "ai": "catalog:",
+    "convex": "^1.51.1",
+    "convex-helpers": "^0.1.138"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.6",
+    "tsx": "catalog:",
+    "typescript": "catalog:"
+  },
+  "type": "module"
+}

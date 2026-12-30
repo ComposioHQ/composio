@@ -42,8 +42,11 @@ const warnOnUnknownStatuses = (
     const unknown = [
       ...new Set(items.map(item => item.status).filter(s => !isKnownConnectedAccountStatus(s))),
     ];
+
     if (unknown.length === 0) return;
+
     const ui = yield* TerminalUI;
+
     yield* ui.log.warn(
       `Server returned connected account status(es) this CLI does not ` +
         `recognize: ${unknown.join(', ')}. Run "composio upgrade" to pick up ` +

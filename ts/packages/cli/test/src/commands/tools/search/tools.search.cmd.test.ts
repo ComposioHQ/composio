@@ -1,4 +1,4 @@
-import { describe, expect, layer } from '@effect/vitest';
+import { describe, expect, layer } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect } from 'effect';
 import type {
   SessionCreateParams,
@@ -59,6 +59,7 @@ describe('CLI: composio search', () => {
     it.effect('returns the structured missing-query error', () =>
       Effect.gen(function* () {
         const failure = yield* cli(['search', '   ']).pipe(Effect.flip);
+
         expect(failure).toBeInstanceOf(CommandInputError);
         expect(failure).toMatchObject({
           option: '<query>',
@@ -756,6 +757,7 @@ describe('CLI: composio search', () => {
     it.effect('warns user to login', () =>
       Effect.gen(function* () {
         const error = yield* cli(['search', 'send', '--human']).pipe(Effect.flip);
+
         expect(error).toMatchObject({ _tag: 'commands/NotLoggedInError' });
       })
     );

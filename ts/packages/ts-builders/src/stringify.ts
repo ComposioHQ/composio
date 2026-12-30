@@ -15,6 +15,7 @@ export function stringify(
   { indentLevel = 0, newLine = 'none' }: StringifyOptions = {}
 ) {
   const str = new Writer(indentLevel, undefined).write(builder).toString();
+
   switch (newLine) {
     case 'none':
       return str;

@@ -1,4 +1,8 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { afterEach, describe, expect, it, vi, onTestFinished } from 'bun:test';
+import { stubGlobal } from 'test/__utils__/test-state';
 import { prepareRunProgram } from 'src/commands/run-source-transforms';
 import {
   runScriptProgram,
@@ -29,10 +33,7 @@ const fakeHelpers = (overrides: Partial<RunScriptHelpers> = {}): RunScriptHelper
   execute: unusedHelper,
   search: unusedHelper,
   proxy: unusedHelper,
-  proxySchema: { type: 'function' },
   removedSubAgentMessage: 'experimental_subAgent() was removed.',
-  runContext: { outputDir: '/tmp/out', logFilePath: '/tmp/out/run.log' },
-  consumerContext: { consumerUserId: 'user-1' },
   ...overrides,
 });
 
@@ -301,6 +302,22 @@ describe('runScriptProgram', () => {
       ]);
     });
 
+    it('[Given] process.loadEnvFile() [Then] it reads the file without replacing set variables', async () => {
+      const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'composio-run-env-'));
+      onTestFinished(() => fs.rmSync(directory, { recursive: true, force: true }));
+      const envFile = path.join(directory, '.env');
+      fs.writeFileSync(envFile, 'KEEP=file\nADDED="from file"\n');
+      const result = await runScript(
+        [
+          `process.loadEnvFile(${JSON.stringify(envFile)});`,
+          'console.log(process.env.KEEP, process.env.ADDED);',
+          'try { process.loadEnvFile("missing.env") } catch (error) { console.log(error.code) }',
+        ].join('\n'),
+        { env: { KEEP: 'shell' } }
+      );
+      expect(result.stdout).toBe('shell from file\nENOENT\n');
+    });
+
     it('[Given] a script that sets an environment variable [Then] it only changes its own view', async () => {
       const env = { KEEP: '1' };
       await runScript('process.env.KEEP = "2"; process.env.NEW = "3"', { env });
@@ -310,7 +327,7 @@ describe('runScriptProgram', () => {
 
   describe('helpers', () => {
     it('[Given] execute() [Then] it gets the slug, the data (default {}), and options, and returns a prompt-able result', async () => {
-      const execute = vi.fn(() =>
+      const execute = vi.fn((..._args: ReadonlyArray<unknown>) =>
         Promise.resolve({ successful: true, data: { login: 'octocat' } })
       );
       const result = await runScript(
@@ -379,19 +396,19 @@ describe('runScriptProgram', () => {
       const proxy = vi.fn(() => Promise.resolve(Object.assign(proxyFetch, { toolkit: 'github' })));
       const result = await runScript(
         [
-          'const gh = await proxy(" github ");',
+          'const gh = await proxy(" github ", { account: "work" });',
           'const response = await gh(new URL("https://api.github.com/user"), { method: "POST", body: "{}" });',
-          'console.log(gh.toolkit, response.status, response.ok, response.headers.get("content-type"), (await response.json()).login, typeof proxy.schema);',
+          'console.log(gh.toolkit, response.status, response.ok, response.headers.get("content-type"), (await response.json()).login);',
         ].join('\n'),
         { helpers: { proxy } }
       );
-      expect(proxy).toHaveBeenCalledWith(' github ', expect.any(AbortSignal));
+      expect(proxy).toHaveBeenCalledWith(' github ', { account: 'work' });
       expect(proxyFetch).toHaveBeenCalledWith(
         'https://api.github.com/user',
         { method: 'POST', body: '{}' },
         expect.any(AbortSignal)
       );
-      expect(result.stdout).toBe('github 201 true application/json octocat object\n');
+      expect(result.stdout).toBe('github 201 true application/json octocat\n');
     });
 
     it('[Given] a failed proxy call [Then] it rejects with its status and response', async () => {
@@ -439,18 +456,18 @@ describe('runScriptProgram', () => {
       );
     });
 
-    it('[Given] globalThis [Then] it exposes the injected helpers and the run context', async () => {
+    it('[Given] globalThis [Then] it exposes the injected helpers and no run or credential context', async () => {
       const result = await runScript(
-        '[typeof globalThis.execute, typeof globalThis.z.object, globalThis.__composioRunContext.logFilePath, __composioConsumerContext.consumerUserId].join(" ")'
+        '[typeof globalThis.execute, typeof globalThis.z.object, typeof globalThis.__composioRunContext, typeof globalThis.__composioConsumerContext, typeof __composioContext].join(" ")'
       );
-      expect(result.stdout).toBe('function function /tmp/out/run.log user-1\n');
+      expect(result.stdout).toBe('function function undefined undefined undefined\n');
     });
   });
 
   describe('fetch', () => {
     it('[Given] fetch() [Then] it reaches the network through the host and returns a readable response', async () => {
       const fetchMock = vi.fn(() => Promise.resolve(new Response('pong', { status: 200 })));
-      vi.stubGlobal('fetch', fetchMock);
+      stubGlobal('fetch', fetchMock);
       const result = await runScript(
         'const response = await fetch("https://example.test/ping", { method: "POST", headers: { "x-a": "1" } }); console.log(response.status, await response.text())'
       );
@@ -466,7 +483,7 @@ describe('runScriptProgram', () => {
       const fetchMock = vi.fn((_input: string, _init: RequestInit) =>
         Promise.resolve(new Response('ok'))
       );
-      vi.stubGlobal('fetch', fetchMock);
+      stubGlobal('fetch', fetchMock);
       await runScript(
         'await fetch("https://example.test/upload", { method: "POST", body: new Blob(["hello"], { type: "text/plain" }) })'
       );
@@ -648,24 +665,25 @@ describe('runScriptProgram', () => {
       expect(io.captured.stdout).toBe('');
     });
 
-    it('[Given] the caller aborts while proxy() sets up [Then] the setup request is aborted', async () => {
+    it('[Given] the caller aborts during a proxy() request [Then] the request is aborted', async () => {
       const controller = new AbortController();
-      let setupStarted!: (signal: AbortSignal) => void;
+      let requestStarted!: (signal: AbortSignal) => void;
       const started = new Promise<AbortSignal>(resolve => {
-        setupStarted = resolve;
+        requestStarted = resolve;
       });
-      const proxy = (_toolkit: string, signal: AbortSignal) => {
-        setupStarted(signal);
-        return new Promise<never>(() => {});
-      };
-      const run = runScript('await proxy("github")', {
+      const proxy = () =>
+        Promise.resolve((_input: unknown, _init: unknown, signal: AbortSignal) => {
+          requestStarted(signal);
+          return new Promise<never>(() => {});
+        });
+      const run = runScript('const gh = await proxy("github"); await gh("/user")', {
         helpers: { proxy },
         signal: controller.signal,
       });
-      const setupSignal = await started;
+      const requestSignal = await started;
       controller.abort(new Error('SIGINT'));
       await expect(run).rejects.toMatchObject({ name: 'AbortError' });
-      expect(setupSignal.aborted).toBe(true);
+      expect(requestSignal.aborted).toBe(true);
     });
 
     it('[Given] process.exit while the caller is aborting [Then] the abort wins', async () => {

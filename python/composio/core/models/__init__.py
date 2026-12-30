@@ -47,14 +47,20 @@ from .toolkits import Toolkits
 from .tools import Tools
 from .triggers import Triggers
 from .webhook_events import (
+    ConnectionActivatedEvent,
     ConnectionExpiredEvent,
     ConnectionState,
     ConnectionStatusEnum,
     SingleConnectedAccountDetailedResponse,
+    TriggerDisabledData,
+    TriggerDisabledEvent,
     WebhookConnectionMetadata,
     WebhookEvent,
     WebhookEventType,
+    WebhookProjectMetadata,
+    is_connection_activated_event,
     is_connection_expired_event,
+    is_trigger_disabled_event,
 )
 from .webhooks import (
     WebhookEndpoints,
@@ -67,6 +73,7 @@ from .webhooks import (
 __all__ = [
     "AuthConfigs",
     "ConnectedAccounts",
+    "ConnectionActivatedEvent",
     "ConnectionExpiredEvent",
     "ConnectionState",
     "ConnectionStatusEnum",
@@ -110,14 +117,19 @@ __all__ = [
     "ToolRouterSessionProxyExecuteBlocked",
     "Toolkits",
     "Tools",
+    "TriggerDisabledData",
+    "TriggerDisabledEvent",
     "Triggers",
     "WebhookConnectionMetadata",
     "WebhookEndpoints",
     "WebhookEvent",
     "WebhookEventType",
+    "WebhookProjectMetadata",
     "WebhookSubscription",
     "WebhookSubscriptions",
     "WebhookVersion",
     "Webhooks",
+    "is_connection_activated_event",
     "is_connection_expired_event",
+    "is_trigger_disabled_event",
 ]

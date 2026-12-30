@@ -26,6 +26,7 @@ export const MCPToolkitConfigsArraySchema = z
   .refine(configs => {
     const toolkits = configs.map(config => config.toolkit);
     const uniqueToolkits = new Set(toolkits);
+
     return uniqueToolkits.size === toolkits.length;
   }, 'Duplicate toolkits are not allowed. Each toolkit must be unique.');
 
@@ -50,6 +51,7 @@ export const MCPGetServerParamsSchema = z
       const hasUserId = !!data.userId;
       const hasConnectedAccountIds =
         !!data.connectedAccountIds && Object.keys(data.connectedAccountIds).length > 0;
+
       return hasUserId !== hasConnectedAccountIds; // XOR: exactly one should be true
     },
     {
@@ -170,8 +172,7 @@ export type MCPServerCreateResponse = z.infer<typeof MCPServerCreateResponseSche
  * Extends the API response with a getServer method for retrieving server instances
  */
 export type MCPCreateMethodResponse<T = GenerateURLResponseRaw> = (
-  | McpCreateResponseRaw
-  | CustomCreateResponseRaw
+  McpCreateResponseRaw | CustomCreateResponseRaw
 ) & {
   toolkits: string[];
   getServer: (params: MCPGetServerParams) => Promise<T>;

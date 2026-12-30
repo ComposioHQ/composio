@@ -15,6 +15,7 @@ function validateImportMetaUrl(url: string): void {
   if (!url) {
     throw new Error('e2e(): import.meta.url is required as first argument');
   }
+
   if (!url.startsWith('file://')) {
     throw new Error(
       `e2e(): import.meta.url must be a file:// URL, got: ${url}\n` +
@@ -31,6 +32,7 @@ function inferCwd(importMetaUrl: string, repoRoot: string): string {
   const callerPath = fileURLToPath(importMetaUrl);
   const callerDir = dirname(callerPath);
   const relativePath = relative(repoRoot, callerDir);
+
   // Normalize to forward slashes for Docker
   return relativePath.split(/[\\/]/).join('/');
 }

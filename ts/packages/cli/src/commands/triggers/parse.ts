@@ -2,6 +2,7 @@ import type { TriggerListenEvent } from './types';
 
 const toStringOrDefault = (value: unknown, defaultValue: string): string => {
   const str = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+
   return str.length > 0 ? str : defaultValue;
 };
 
@@ -17,6 +18,7 @@ export const parseTriggerListenEvent = (data: Record<string, unknown>): TriggerL
     data.metadata !== null
   ) {
     const metadata = asRecord(data.metadata);
+
     if (typeof metadata.trigger_slug === 'string') {
       const triggerSlug = metadata.trigger_slug;
       const toolkitSlug = triggerSlug.split('_')[0]?.toUpperCase() || 'UNKNOWN';
@@ -59,6 +61,7 @@ export const parseTriggerListenEvent = (data: Record<string, unknown>): TriggerL
     const triggerSlug = data.type.toUpperCase();
     const toolkitSlug = triggerSlug.split('_')[0] || 'UNKNOWN';
     const payload = { ...v2 };
+
     delete payload.connection_id;
     delete payload.connection_nano_id;
     delete payload.trigger_nano_id;
@@ -99,6 +102,7 @@ export const parseTriggerListenEvent = (data: Record<string, unknown>): TriggerL
   ) {
     const triggerSlug = data.trigger_name;
     const toolkitSlug = triggerSlug.split('_')[0]?.toUpperCase() || 'UNKNOWN';
+
     return {
       id: data.trigger_id,
       uuid: data.trigger_id,
@@ -134,6 +138,7 @@ export const parseTriggerListenEvent = (data: Record<string, unknown>): TriggerL
   ) {
     const metadata = asRecord(data.metadata);
     const connection = asRecord(metadata.connection);
+
     return {
       id: toStringOrDefault(metadata.nanoId, toStringOrDefault(metadata.id, 'unknown')),
       uuid: toStringOrDefault(metadata.id, toStringOrDefault(metadata.nanoId, 'unknown')),

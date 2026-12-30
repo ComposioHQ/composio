@@ -42,6 +42,7 @@ describe('BatchProcessor', () => {
 
   it('should batch items and defer callback when batch size is reached', async () => {
     const payloads = [createPayload(), createPayload(), createPayload()];
+
     payloads.forEach(p => processor.pushItem(p));
     expect(callback).not.toHaveBeenCalled();
 
@@ -54,6 +55,7 @@ describe('BatchProcessor', () => {
   it('should call callback after timeout if batch size not reached', async () => {
     vi.useFakeTimers();
     const payloads = [createPayload(), createPayload()];
+
     payloads.forEach(p => processor.pushItem(p));
     expect(callback).not.toHaveBeenCalled();
     vi.advanceTimersByTime(60);
@@ -65,6 +67,7 @@ describe('BatchProcessor', () => {
 
   it('should reset timer and batch after processing', () => {
     const payloads = [createPayload(), createPayload(), createPayload()];
+
     payloads.forEach(p => processor.pushItem(p));
     // After batch, timer should be null and batch empty
     // @ts-expect-error: private access for test
@@ -82,8 +85,8 @@ describe('BatchProcessor', () => {
         });
       });
       const asyncProcessor = new BatchProcessor(50, 2, asyncCallback);
-
       const payloads = [createPayload(), createPayload()];
+
       payloads.forEach(p => asyncProcessor.pushItem(p));
 
       await flushMicrotasks();
@@ -185,6 +188,7 @@ describe('BatchProcessor', () => {
       expect(callbackCompleted).toBe(false);
 
       const flushPromise = asyncProcessor.flush();
+
       expect(callbackCompleted).toBe(false);
 
       await flushMicrotasks();
@@ -217,6 +221,7 @@ describe('BatchProcessor', () => {
 
     it('should await all concurrent batches when flush is called', async () => {
       const completionOrder: number[] = [];
+
       let resolveFirst: () => void;
       let resolveSecond: () => void;
 
@@ -236,7 +241,6 @@ describe('BatchProcessor', () => {
             completionOrder.push(2);
           });
         });
-
       const asyncProcessor = new BatchProcessor(50, 2, asyncCallback);
 
       // Trigger first batch
@@ -279,6 +283,7 @@ describe('BatchProcessor', () => {
 
     it('should not lose earlier batches when new batches are started', async () => {
       const batchesProcessed: number[][] = [];
+
       let resolvers: (() => void)[] = [];
 
       const asyncCallback = vi.fn().mockImplementation((batch: unknown[]) => {
@@ -288,7 +293,6 @@ describe('BatchProcessor', () => {
           batchesProcessed.push(batch.map((_, i) => i));
         });
       });
-
       const asyncProcessor = new BatchProcessor(50, 1, asyncCallback); // batch size 1 for easier testing
 
       // Push 3 items, each triggers a batch immediately
@@ -344,18 +348,21 @@ describe('TelemetryTransport', () => {
   it('should send SDK_INITIALIZED metric on setup', () => {
     expect(sendMetricSpy).toHaveBeenCalled();
     const call = sendMetricSpy.mock.calls[0][0][0];
+
     expect(call.functionName).toBeDefined();
     expect(call.metadata?.provider).toBe('test');
   });
 
   it('should batch metrics and send via TelemetryService', async () => {
     const payload = createPayload();
+
     await transport.sendMetric([payload]);
     expect(sendMetricSpy).toHaveBeenCalledWith([payload]);
   });
 
   it('should send error telemetry immediately', async () => {
     const payload = createPayload({ error: { name: 'Error', message: 'fail', stack: 'stack' } });
+
     await transport.sendErrorTelemetry(payload);
     expect(sendErrorLogSpy).toHaveBeenCalledWith(payload);
   });
@@ -368,6 +375,7 @@ describe('TelemetryTransport', () => {
     }
     const instance = new TestClass();
     const instrumented = transport.instrument(instance);
+
     await instrumented.foo(21);
     // The batchProcessor will push the payload, but we can check sendMetric is eventually called
     await transport.sendMetric([]); // flush
@@ -385,6 +393,7 @@ describe('TelemetryTransport', () => {
     const functionNames = sendMetricSpy.mock.calls.flatMap(([payloads]) =>
       payloads.map((payload: TelemetryPayload) => payload.functionName)
     );
+
     expect(functionNames).toContain('PlainObject.double');
   });
 
@@ -396,6 +405,7 @@ describe('TelemetryTransport', () => {
     }
     const instance = new TestClass();
     const instrumented = transport.instrument(instance);
+
     await expect(instrumented.fail()).rejects.toThrow('fail!');
     await transport.flush();
     expect(sendErrorLogSpy).toHaveBeenCalled();
@@ -462,6 +472,7 @@ describe('TelemetryService network bounding', () => {
   it('bounds sendMetric with an abort signal and clears the timer once it responds', async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ ok: true }));
+
     vi.stubGlobal('fetch', fetchMock);
 
     await TelemetryService.sendMetric([createPayload()]);
@@ -478,6 +489,7 @@ describe('TelemetryService network bounding', () => {
   it('clears the timer when serializing the payload fails', async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn<typeof fetch>();
+
     vi.stubGlobal('fetch', fetchMock);
 
     const payload = createPayload({ props: { value: BigInt(1) } });
@@ -497,9 +509,11 @@ describe('TelemetryService network bounding', () => {
           });
         })
     );
+
     vi.stubGlobal('fetch', fetchMock);
 
     const send = TelemetryService.sendMetric([createPayload()]);
+
     await vi.advanceTimersByTimeAsync(3_000);
 
     await expect(send).resolves.toBeUndefined();
@@ -508,6 +522,7 @@ describe('TelemetryService network bounding', () => {
   it('bounds sendErrorLog with an abort signal and clears the timer once it responds', async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ ok: true }));
+
     vi.stubGlobal('fetch', fetchMock);
 
     await TelemetryService.sendErrorLog(createPayload());
@@ -529,9 +544,11 @@ describe('TelemetryService network bounding', () => {
           });
         })
     );
+
     vi.stubGlobal('fetch', fetchMock);
 
     const send = TelemetryService.sendErrorLog(createPayload());
+
     await vi.advanceTimersByTimeAsync(3_000);
 
     await expect(send).resolves.toBeUndefined();

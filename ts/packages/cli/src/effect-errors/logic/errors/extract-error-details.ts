@@ -18,6 +18,7 @@ interface ErrorDetails {
 
 const decodeErrorDetail = (error: DecodeError | OperationDecodingError): string => {
   const { message, hint } = describeDecodeError(error);
+
   return `${message}\n${hint}`;
 };
 
@@ -28,9 +29,11 @@ const clientApiErrorDetail = (error: ClientApiError): string => {
   if (isClientDecodeError(error)) {
     return decodeErrorDetail(error);
   }
+
   if (isClientConnectionError(error)) {
     return error.description ?? error.message;
   }
+
   return error.message;
 };
 
@@ -39,16 +42,19 @@ const clientApiErrorDetail = (error: ClientApiError): string => {
 // the rendered error is debuggable, not just the wrapper's summary line.
 const causeDetail = (cause: unknown): string | undefined => {
   const seen = new Set<unknown>();
+
   let current: unknown = cause;
   let detail: string | undefined;
 
   while (current !== undefined && current !== null) {
     if (typeof current === 'object') {
       if (seen.has(current)) break;
+
       seen.add(current);
     }
 
     if (isClientApiError(current)) return clientApiErrorDetail(current);
+
     // Its cause is the schema issues, which may quote the response.
     if (isOperationDecodingError(current)) return decodeErrorDetail(current);
 
@@ -70,7 +76,9 @@ const causeDetail = (cause: unknown): string | undefined => {
 
 const withCauseDetail = (message: string, cause: unknown): string => {
   const detail = causeDetail(cause);
+
   if (detail === undefined || detail === message) return message;
+
   return `${message}\nCaused by: ${detail}`;
 };
 
@@ -101,6 +109,7 @@ export const extractErrorDetails = (error: unknown): ErrorDetails => {
 
   const isTaggedErrorWithCause =
     error instanceof Error && hasProperty(error, 'cause') && hasProperty(error, '_tag');
+
   if (isTaggedErrorWithCause) {
     return {
       isPlainString: false,
@@ -110,6 +119,7 @@ export const extractErrorDetails = (error: unknown): ErrorDetails => {
   }
 
   const isTaggedErrorWithErrorCtor = error instanceof Error && hasProperty(error, 'error');
+
   if (isTaggedErrorWithErrorCtor) {
     return {
       isPlainString: false,
@@ -120,6 +130,7 @@ export const extractErrorDetails = (error: unknown): ErrorDetails => {
 
   const isPlainObjectsWithTagAttribute =
     hasProperty(error, '_tag') && hasProperty(error, 'message');
+
   if (isPlainObjectsWithTagAttribute) {
     return {
       isPlainString: false,
@@ -134,6 +145,7 @@ export const extractErrorDetails = (error: unknown): ErrorDetails => {
       isFunction(toString) &&
       toString !== Object.prototype.toString &&
       toString !== Array.prototype.toString;
+
     if (!isPlainObjectsWithToStringImpl) {
       return { message: `Error: ${JSON.stringify(error)}`, isPlainString: false };
     }

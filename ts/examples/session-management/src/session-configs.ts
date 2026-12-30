@@ -26,6 +26,7 @@ import { cleanupVerificationSessions, listAllSessionConfigs } from './session-co
 
 const required = ['COMPOSIO_API_KEY', 'SESSION_CONFIG_ID', 'ARCHIVED_SESSION_CONFIG_ID'] as const;
 const missing = required.filter(name => !process.env[name]);
+
 if (missing.length > 0) {
   console.error(`Missing required environment variables: ${missing.join(', ')}`);
   process.exit(1);
@@ -42,6 +43,7 @@ let failures = 0;
 
 async function createTrackedSession(config: ToolRouterCreateSessionConfig) {
   const session = await composio.sessions.create(userId, config);
+
   createdSessionIds.push(session.sessionId);
   return session;
 }
@@ -69,6 +71,7 @@ function statusOf(error: unknown): number | undefined {
 
 async function expectStatus(status: number, run: () => Promise<unknown>): Promise<void> {
   let result: unknown;
+
   try {
     result = await run();
   } catch (error) {
@@ -78,15 +81,20 @@ async function expectStatus(status: number, run: () => Promise<unknown>): Promis
     );
     return;
   }
+
   throw new Error(`expected ${status}, but the call succeeded with ${JSON.stringify(result)}`);
 }
 
 /** The saved policy uses enable/disable; the session snapshot uses enabled/disabled. */
 function toolkitsAsSnapshot(policy: SessionConfigPolicy): unknown {
   const toolkits = policy.toolkits;
+
   if (!toolkits) return undefined;
+
   if ('enable' in toolkits) return { enabled: toolkits.enable };
+
   if ('disable' in toolkits) return { disabled: toolkits.disable };
+
   // An approval-only policy filters no toolkit.
   return undefined;
 }
@@ -100,6 +108,7 @@ async function main(): Promise<void> {
 
   await check('list() returns the active config', async () => {
     const items = await listAllSessionConfigs(composio.sessionConfigs);
+
     assert(
       items.some(item => item.id === sessionConfigId),
       `${sessionConfigId} missing from active configs`
@@ -108,6 +117,7 @@ async function main(): Promise<void> {
 
   await check('list({ archived: true }) returns only archived configs', async () => {
     const items = await listAllSessionConfigs(composio.sessionConfigs, { archived: true });
+
     assert(
       items.some(item => item.id === archivedSessionConfigId),
       `${archivedSessionConfigId} missing`
@@ -121,6 +131,7 @@ async function main(): Promise<void> {
 
   await check('get() returns the policy', async () => {
     const sessionConfig = await composio.sessionConfigs.get(sessionConfigId);
+
     assert(sessionConfig.id === sessionConfigId, `got ${sessionConfig.id}`);
     policy = sessionConfig.config;
     console.log(`      policy: ${JSON.stringify(policy)}`);
@@ -130,6 +141,7 @@ async function main(): Promise<void> {
     const session = await createTrackedSession({
       experimental: { sessionConfigId },
     });
+
     assert(
       session.experimental.sourceSessionConfig?.id === sessionConfigId,
       `sourceSessionConfig is ${JSON.stringify(session.experimental.sourceSessionConfig)}`
@@ -140,6 +152,7 @@ async function main(): Promise<void> {
       `session toolkits ${JSON.stringify(session.config.toolkits)} do not match the policy`
     );
     const tools = await session.tools();
+
     console.log(`      tools(): ${tools.length} tools`);
   });
 
@@ -148,6 +161,7 @@ async function main(): Promise<void> {
     const session = await createTrackedSession({
       toolkits: ['github', 'gmail', 'slack', 'googlecalendar'],
     });
+
     await session.update({ experimental: { sessionConfigId } });
     narrowedSessionId = session.sessionId;
     assert(
@@ -180,10 +194,12 @@ async function main(): Promise<void> {
   await check('update() with an archived config fails with 404 and changes nothing', async () => {
     assert(narrowedSessionId, 'the narrowed session was not created');
     const before = await composio.sessions.use(narrowedSessionId);
+
     await expectStatus(404, () =>
       before.update({ experimental: { sessionConfigId: archivedSessionConfigId } })
     );
     const after = await composio.sessions.use(narrowedSessionId);
+
     assert(
       JSON.stringify(after.config) === JSON.stringify(before.config),
       'config changed after a failed update'

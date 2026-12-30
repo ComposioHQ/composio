@@ -1,5 +1,7 @@
 import ComposioClient from '@composio/client';
-import { PusherChannel, PusherClient, TChunkedTriggerData } from '../../types/pusher.types';
+import { leastRecentlyUsedCache } from 'knotkit/cache';
+import { z } from 'zod/v3';
+import type { PusherChannel, PusherClient, TChunkedTriggerData } from '../../types/pusher.types';
 import { InternalService } from '../internal/InternalService';
 import { SDKRealtimeCredentialsResponse } from '../internal/InternalService.types';
 import {
@@ -29,6 +31,7 @@ type TriggerConnection = {
   client: PusherClient;
   channel: PusherChannel;
   channelName: string;
+  chunkCleanups: Array<() => void>;
 };
 
 /**
@@ -39,6 +42,22 @@ type TriggerConnection = {
 type ConnectionAttempt = {
   controller: AbortController;
   ready: Promise<TriggerConnection>;
+};
+
+// Match the CLI listener's limits for the same chunked trigger protocol.
+const CHUNK_TTL_MS = 60_000;
+const MAX_PENDING_EVENTS = 100;
+const ChunkSchema = z.object({
+  id: z.string(),
+  index: z.number().int().min(0).max(1_000),
+  chunk: z.string(),
+  final: z.boolean(),
+}) satisfies z.ZodType<TChunkedTriggerData>;
+
+type PendingEvent = {
+  chunks: string[];
+  receivedCount: number;
+  receivedFinal: boolean;
 };
 
 /**
@@ -84,6 +103,7 @@ export class PusherService {
     const controller = new AbortController();
     const ready = this.openConnection(controller.signal);
     const attempt = { controller, ready };
+
     this.attempt = attempt;
     ready.catch(() => {
       if (this.attempt === attempt) this.attempt = undefined;
@@ -97,7 +117,9 @@ export class PusherService {
    */
   private async openConnection(signal: AbortSignal): Promise<TriggerConnection> {
     const internalService = new InternalService(this.composioClient);
+
     let sdkRealtimeCredentials: SDKRealtimeCredentialsResponse;
+
     try {
       sdkRealtimeCredentials = await internalService.getSDKRealtimeCredentials();
     } catch (error) {
@@ -113,6 +135,7 @@ export class PusherService {
     const channelName = `private-${projectId}_triggers`;
 
     let Pusher: (typeof import('pusher-js'))['default'];
+
     try {
       ({ default: Pusher } = await import('pusher-js'));
     } catch (error) {
@@ -132,6 +155,7 @@ export class PusherService {
     );
 
     let client: PusherClient;
+
     try {
       client = new Pusher(pusherKey, {
         cluster: pusherCluster,
@@ -148,84 +172,80 @@ export class PusherService {
     }
 
     logger.debug(`[PusherService] Subscribing to channel: ${channelName}`);
+
     try {
-      this.connection = { client, channel: client.subscribe(channelName), channelName };
+      this.connection = {
+        client,
+        channel: client.subscribe(channelName),
+        channelName,
+        chunkCleanups: [],
+      };
     } catch (error) {
       client.disconnect();
       throw error;
     }
+
     return this.connection;
   }
 
   /**
-   * Binds a chunked event to a Pusher client
-   *
-   *
-   * @param channel - The Pusher client to bind the event to
-   * @param event - The event to bind to
-   * @param callback - The function to call when the event is received
+   * Binds trigger delivery for a subscriber and returns the cleanup for its partial payloads.
    */
   private bindWithChunking(
     channel: PusherChannel,
-    event: string,
     callback: (data: Record<string, unknown>) => void
-  ): void {
-    try {
-      channel.bind(event, callback);
+  ): () => void {
+    const events = leastRecentlyUsedCache<string, PendingEvent>({
+      capacity: MAX_PENDING_EVENTS,
+      timeToLive: CHUNK_TTL_MS,
+      clock: Date.now,
+    });
 
-      // Now the chunked variation. Allows arbitrarily long messages.
-      const events: {
-        [key: string]: { chunks: string[]; receivedFinal: boolean };
-      } = {};
+    channel.bind('trigger_to_client', callback);
+    channel.bind('chunked-trigger_to_client', data => {
+      const parsed = ChunkSchema.safeParse(data);
 
-      channel.bind('chunked-' + event, data => {
+      if (!parsed.success) {
+        logger.error('Invalid chunked trigger data format');
+        return;
+      }
+
+      const { id, index, chunk, final } = parsed.data;
+
+      let event = events.get(id);
+
+      if (event === undefined) {
+        event = { chunks: [], receivedCount: 0, receivedFinal: false };
+        events.set(id, event);
+      }
+
+      if (!Object.hasOwn(event.chunks, index)) event.receivedCount += 1;
+
+      event.chunks[index] = chunk;
+
+      if (final) event.receivedFinal = true;
+
+      if (event.receivedFinal && event.receivedCount === event.chunks.length) {
+        events.delete(id);
+
         try {
-          const typedData = data as TChunkedTriggerData;
+          callback(JSON.parse(event.chunks.join('')));
+        } catch (error) {
+          const message = error instanceof Error ? error.message : String(error);
 
-          // Validate chunked data
-          if (
-            !typedData ||
-            typeof typedData.id !== 'string' ||
-            typeof typedData.index !== 'number'
-          ) {
-            throw new Error('Invalid chunked trigger data format');
-          }
-
-          if (!events.hasOwnProperty(typedData.id)) {
-            events[typedData.id] = { chunks: [], receivedFinal: false };
-          }
-
-          const ev = events[typedData.id];
-          ev.chunks[typedData.index] = typedData.chunk;
-
-          if (typedData.final) ev.receivedFinal = true;
-
-          if (ev.receivedFinal && ev.chunks.length === Object.keys(ev.chunks).length) {
-            try {
-              const parsedData = JSON.parse(ev.chunks.join(''));
-              callback(parsedData);
-            } catch (parseError: unknown) {
-              const errorMessage =
-                parseError instanceof Error ? parseError.message : String(parseError);
-              logger.error('Failed to parse chunked data:', errorMessage);
-            } finally {
-              delete events[typedData.id];
-            }
-          }
-        } catch (error: unknown) {
-          const errorMessage = error instanceof Error ? error.message : String(error);
-          logger.error('Error processing chunked trigger data:', errorMessage);
-          // Clean up the event data to prevent memory leaks
-          if (data && typeof data === 'object' && 'id' in data) {
-            delete events[data.id as string];
-          }
+          logger.error('Failed to parse chunked data:', message);
         }
-      });
-    } catch (error: unknown) {
-      const errorMessage = error instanceof Error ? error.message : String(error);
-      logger.error('Failed to bind chunked events:', error);
-      throw new Error(`Failed to bind chunked events: ${errorMessage}`);
-    }
+      }
+    });
+
+    // Cache reads expire entries lazily. Sweep during idle periods as well.
+    const cleanup = setInterval(events.deleteExpired, CHUNK_TTL_MS);
+
+    cleanup.unref?.();
+    return () => {
+      clearInterval(cleanup);
+      events.clear();
+    };
   }
 
   /**
@@ -245,7 +265,9 @@ export class PusherService {
     onSubscriptionError?: (data: Record<string, unknown>) => void
   ) {
     const attempt = this.connect();
+
     let connection: TriggerConnection;
+
     try {
       connection = await attempt.ready;
     } catch (error) {
@@ -253,6 +275,7 @@ export class PusherService {
         logger.debug('[PusherService] Subscribe cancelled by unsubscribe() before it connected');
         return;
       }
+
       throw new ComposioFailedToSubscribeToPusherChannelError(
         'Failed to subscribe to Pusher channel',
         {
@@ -260,6 +283,7 @@ export class PusherService {
         }
       );
     }
+
     // unsubscribe() ran after the client was created but before this call resumed.
     if (attempt.controller.signal.aborted) {
       logger.debug('[PusherService] Subscribe cancelled by unsubscribe() before it connected');
@@ -268,6 +292,7 @@ export class PusherService {
 
     try {
       const { channel } = connection;
+
       channel.bind('pusher:subscription_error', (data: Record<string, unknown>) => {
         logger.error('Trigger subscription error:', data);
 
@@ -288,7 +313,7 @@ export class PusherService {
         invokeUserCallback('❌ Error in trigger callback:', () => fn(data));
       };
 
-      this.bindWithChunking(channel, 'trigger_to_client', safeCallback);
+      connection.chunkCleanups.push(this.bindWithChunking(channel, safeCallback));
     } catch (error) {
       throw new ComposioFailedToSubscribeToPusherChannelError(
         'Failed to subscribe to Pusher channel',
@@ -308,6 +333,7 @@ export class PusherService {
    */
   async unsubscribe() {
     const { attempt, connection } = this;
+
     this.attempt = undefined;
     this.connection = undefined;
     attempt?.controller.abort();
@@ -318,6 +344,9 @@ export class PusherService {
     }
 
     logger.debug(`[PusherService] Unsubscribing from channel: ${connection.channelName}`);
+
+    for (const cleanup of connection.chunkCleanups) cleanup();
+
     try {
       // pusher-js keeps a reference to every client it creates, so release the handlers this
       // service bound and the user callbacks they hold.
@@ -333,6 +362,7 @@ export class PusherService {
     } finally {
       connection.client.disconnect();
     }
+
     logger.info(`✅ Unsubscribed from triggers.`);
   }
 }

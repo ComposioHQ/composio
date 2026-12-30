@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { ConfigProvider, Effect, Layer, Option } from 'effect';
 import { isUsageFailure } from 'src/commands/errors';
 import { runToolsInfo } from 'src/commands/tools/info/tools.info.handler';
@@ -35,13 +35,13 @@ const TOOLS: Tools = [
  * The `TestLive` stack with the tool catalog above and a terminal whose stdout data lands in
  * `outputs`; `runToolsInfo` is called without argv.
  */
-const toolsInfoTest = () => {
+const toolsInfoTest = (tools: Tools = TOOLS) => {
   const outputs: Array<string> = [];
   const layer = TestLive({
     baseConfigProvider: ConfigProvider.fromEnv({
       env: { COMPOSIO_USER_API_KEY: 'test_api_key' },
     }),
-    toolkitsData: { tools: TOOLS },
+    toolkitsData: { tools },
     terminalUI: TerminalUI.of({
       ...terminalUITestImpl,
       output: data =>
@@ -50,12 +50,14 @@ const toolsInfoTest = () => {
         }),
     }),
   });
+
   return { layer, outputs };
 };
 
 describe('runToolsInfo', () => {
   it.effect('[Given] no slug [Then] fails with a usage error before any request', () => {
     const { layer, outputs } = toolsInfoTest();
+
     return Effect.gen(function* () {
       const failure = yield* runToolsInfo({ slug: Option.none() }).pipe(
         // Every repository method dies, so reaching the API fails the test.
@@ -78,11 +80,13 @@ describe('runToolsInfo', () => {
 
   it.effect('[Given] a known slug [Then] prints the tool and its cached input schema', () => {
     const { layer, outputs } = toolsInfoTest();
+
     return Effect.gen(function* () {
       yield* runToolsInfo({ slug: Option.some('GMAIL_SEND_EMAIL') });
 
       expect(outputs).toHaveLength(1);
       const printed = JSON.parse(outputs[0] ?? '{}') as Record<string, unknown>;
+
       expect(Object.keys(printed)).toEqual([
         'slug',
         'name',
@@ -103,10 +107,37 @@ describe('runToolsInfo', () => {
     }).pipe(Effect.provide(layer));
   });
 
+  it.effect('omits unsafe catalog text from copyable tool suggestions', () => {
+    const { layer } = toolsInfoTest(TOOLS.map(tool => ({ ...tool, slug: 'GMAIL_SEND_$DRAFT' })));
+
+    return Effect.gen(function* () {
+      const exit = yield* Effect.exit(runToolsInfo({ slug: Option.some('GMAIL_SEND') }));
+      const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
+      expect(exitCodeOf(exit)).toBe(1);
+      expect(output).toContain(toolNotFoundMessage('GMAIL_SEND'));
+      expect(output).not.toContain('$DRAFT');
+    }).pipe(Effect.provide(layer));
+  });
+
+  it.effect('returns tool data without an execute hint for a nonstandard slug', () => {
+    const slug = 'GMAIL_SEND_$DRAFT';
+    const { layer, outputs } = toolsInfoTest(TOOLS.map(tool => ({ ...tool, slug })));
+
+    return Effect.gen(function* () {
+      yield* runToolsInfo({ slug: Option.some(slug) });
+      const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
+      expect(JSON.parse(outputs[0] ?? '{}')).toMatchObject({ slug });
+      expect(output).not.toContain('composio execute');
+    }).pipe(Effect.provide(layer));
+  });
+
   it.effect(
     '[Given] an unknown slug [Then] reports it with suggestions, prints nothing, and exits 1',
     () => {
       const { layer, outputs } = toolsInfoTest();
+
       return Effect.gen(function* () {
         const exit = yield* Effect.exit(runToolsInfo({ slug: Option.some('GMAIL_SEND') }));
         const output = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');

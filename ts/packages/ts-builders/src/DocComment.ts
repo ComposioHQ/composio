@@ -17,9 +17,11 @@ export class DocComment implements BasicBuilder {
 
   write(writer: Writer) {
     writer.writeLine('/**');
+
     for (const line of this.lines) {
       writer.writeLine(` * ${line.replaceAll('*/', '*\\/')}`);
     }
+
     writer.writeLine(' */');
     return writer;
   }
@@ -27,6 +29,7 @@ export class DocComment implements BasicBuilder {
 
 function docComment(strings: TemplateStringsArray, ...args: string[]): DocComment;
 function docComment(startingText?: string): DocComment;
+
 function docComment(
   firstParameter: string | TemplateStringsArray | undefined,
   ...args: string[]
@@ -34,6 +37,7 @@ function docComment(
   if (typeof firstParameter === 'string' || typeof firstParameter === 'undefined') {
     return new DocComment(firstParameter);
   }
+
   return docCommentTag(firstParameter, args);
 }
 
@@ -44,27 +48,34 @@ function docCommentTag(strings: TemplateStringsArray, args: string[]) {
       if (i < args.length) {
         return [str, args[i]];
       }
+
       return [str];
     })
     .join('');
   const lines = trimEmptyLines(fullText.split('\n'));
+
   if (lines.length === 0) {
     return docComment;
   }
+
   const indent = getIndent(lines[0]);
+
   for (const line of lines) {
     docComment.addText(line.slice(indent));
   }
+
   return docComment;
 }
 
 function trimEmptyLines(lines: string[]): string[] {
   const firstLine = findFirstNonEmptyLine(lines);
   const lastLine = findLastNonEmptyLine(lines);
+
   if (firstLine === -1 || lastLine === -1) {
     // all lines are empty
     return [];
   }
+
   return lines.slice(firstLine, lastLine + 1);
 }
 
@@ -74,9 +85,11 @@ function findFirstNonEmptyLine(lines: string[]) {
 
 function findLastNonEmptyLine(lines: string[]) {
   let i = lines.length - 1;
+
   while (i > 0 && isEmptyLine(lines[i])) {
     i--;
   }
+
   return i;
 }
 
@@ -86,9 +99,11 @@ function isEmptyLine(line: string) {
 
 function getIndent(line: string): number {
   let indent = 0;
+
   while (line[indent] === ' ') {
     indent++;
   }
+
   return indent;
 }
 

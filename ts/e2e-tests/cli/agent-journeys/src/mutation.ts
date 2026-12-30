@@ -79,6 +79,7 @@ const names = (checks: ReadonlyArray<Check>, ok: boolean) =>
 
 export const verdictOf = (unmutated: Graded, mutated: Graded): Verdict => {
   if (mutated.checks.some(check => !check.ok)) return 'needed';
+
   return mutated.outcome === unmutated.outcome ? 'unused' : 'check-too-weak';
 };
 
@@ -90,6 +91,7 @@ export const reportJourney = (input: {
   mutated: ReadonlyArray<{ command: string; graded: Graded }>;
 }): JourneyReport => {
   const failed = names(input.unmutated.checks, false);
+
   return {
     journey: input.journey,
     fixture: input.fixture,
@@ -144,30 +146,43 @@ const shorten = (command: string): string =>
 
 export const renderReports = (reports: ReadonlyArray<JourneyReport>): string => {
   const lines: string[] = [];
+
   for (const report of reports) {
     lines.push(`mutate: ${report.journey} (${report.fixture})`);
+
     if (!report.unmutated.ok) {
       lines.push('unmutated path  FAILED; no step was dropped');
+
       for (const name of report.unmutated.failed) lines.push(`  failed: ${name}`);
+
       lines.push('');
       continue;
     }
+
     lines.push('unmutated path  pass');
     lines.push(
       `${'step'.padEnd(5)}${'dropped command'.padEnd(COMMAND_WIDTH + 2)}${'verdict'.padEnd(16)}checks passed`
     );
+
     for (const step of report.steps) {
       const total = step.passed.length + step.failed.length;
+
       lines.push(
         `${String(step.step).padEnd(5)}${shorten(step.command).padEnd(COMMAND_WIDTH + 2)}${step.verdict.padEnd(16)}${step.passed.length}/${total}`
       );
+
       for (const name of step.failed) lines.push(`       failed: ${name}`);
     }
+
     lines.push('');
   }
+
   const steps = reports.flatMap(report => report.steps);
+
   const count = (verdict: Verdict) => steps.filter(step => step.verdict === verdict).length;
+
   const broken = reports.filter(report => !report.unmutated.ok).length;
+
   lines.push(
     `${steps.length} step(s): ${count('needed')} needed, ${count('unused')} unused, ${count('check-too-weak')} check-too-weak` +
       (broken > 0 ? `; ${broken} unmutated path(s) FAILED` : '')

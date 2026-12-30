@@ -41,9 +41,11 @@ function resolveEnumValue<T extends string>(
   fallback: T
 ): T {
   const resolved = value || fallback;
+
   if (!allowed.includes(resolved as T)) {
     throw new Error(`${name} must be one of: ${allowed.join(', ')} (got ${resolved})`);
   }
+
   return resolved as T;
 }
 
@@ -76,9 +78,11 @@ export function resolveInstallE2EConfig(): InstallE2EConfig {
     if (!releaseDir) {
       throw new Error('COMPOSIO_INSTALL_E2E_RELEASE_DIR is required in local mode');
     }
+
     if (!isAbsolute(releaseDir)) {
       throw new Error('COMPOSIO_INSTALL_E2E_RELEASE_DIR must be an absolute path');
     }
+
     if (version !== 'latest') {
       throw new Error('COMPOSIO_INSTALL_E2E_VERSION is only supported in prod mode');
     }
@@ -105,6 +109,7 @@ export function isCI(): boolean {
  */
 export function getRepoRoot(): string {
   const here = dirname(fileURLToPath(import.meta.url));
+
   // From _utils/src/ to repo root: src -> _utils -> e2e-tests -> ts -> composio
   return resolve(here, '../../../..');
 }
@@ -147,6 +152,7 @@ export function resolveNodeVersionMetaList(
         skip: computeSkipForVersion(envVersion, miseNodeVersion),
       };
     }
+
     return { kind: 'static', value: v, skip: computeSkipForVersion(envVersion, v) };
   });
 
@@ -194,9 +200,11 @@ export function getCliPackageVersion(): string {
   try {
     const pkg = readFileSync(resolve(getRepoRoot(), 'ts/packages/cli/package.json'), 'utf-8');
     const parsed = JSON.parse(pkg) as { version?: string };
+
     if (!parsed.version) {
       throw new Error('Missing version field');
     }
+
     return String(parsed.version).trim();
   } catch (err) {
     throw new Error(
@@ -259,6 +267,7 @@ export function resolveCliVersionMetaList(
         skip: computeSkipForCliVersion(envVersion, currentVersion),
       };
     }
+
     return { kind: 'static', value: v, skip: computeSkipForCliVersion(envVersion, v) };
   });
 

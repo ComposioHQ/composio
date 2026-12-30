@@ -127,11 +127,13 @@ export class ConnectedAccounts {
 
     if (query) {
       const parsedQuery = ConnectedAccountListParamsSchema.safeParse(query);
+
       if (!parsedQuery.success) {
         throw new ValidationError('Failed to parse connected account list query', {
           cause: parsedQuery.error,
         });
       }
+
       rawQuery = {
         auth_config_ids: parsedQuery.data.authConfigIds,
         cursor: parsedQuery.data.cursor?.toString(),
@@ -150,6 +152,7 @@ export class ConnectedAccounts {
       () => this.client.connectedAccounts.list(rawQuery, requestOptions),
       requestOptions?.signal
     );
+
     return transformConnectedAccountListResponse(result);
   }
 
@@ -247,6 +250,7 @@ export class ConnectedAccounts {
       },
       requestOptions
     );
+
     if (connectedAccount.items.length > 0 && !options?.allowMultiple) {
       throw new ComposioMultipleConnectedAccountsError(
         `Multiple connected accounts found for user ${userId} in auth config ${authConfigId}. Please use the allowMultiple option to allow multiple connected accounts.`
@@ -259,7 +263,6 @@ export class ConnectedAccounts {
 
     const state: ConnectionData | undefined = options?.config ?? undefined;
     // @TODO: Commenting this out. This is a temporary fix to allow api_key to be optional, in future ideally we should fix this from API side
-
     // if (options?.config) {
     //   const connectionDataParsed = ConnectionDataSchema.safeParse(options.config);
     //   if (!connectionDataParsed.success) {
@@ -269,7 +272,6 @@ export class ConnectedAccounts {
     //   }
     //   state = connectionDataParsed.data;
     // }
-
     const createParams: ConnectedAccountCreateParamsRaw = {
       auth_config: { id: authConfigId },
       connection: {
@@ -282,6 +284,7 @@ export class ConnectedAccounts {
 
     let response: ConnectedAccountCreateResponse;
     let httpResponse: Response | undefined;
+
     try {
       // Chain `.withResponse()` so we can read the SEC-339 `Deprecation`
       // header (RFC 9745) the apollo retiring branch sets — that header is
@@ -292,12 +295,14 @@ export class ConnectedAccounts {
       // an `auth_scheme`-only check produced for `link()`-unaffected callers.
       const apiCall: APIPromise<ConnectedAccountCreateResponse> =
         this.client.connectedAccounts.create(createParams, requestOptions);
+
       // Checked at runtime: test mocks may return a plain Promise.
       if (typeof apiCall.withResponse === 'function') {
         const resolved = await withCancellation(
           () => apiCall.withResponse(),
           requestOptions?.signal
         );
+
         response = resolved.data;
         httpResponse = resolved.response;
       } else {
@@ -312,6 +317,7 @@ export class ConnectedAccounts {
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       // When the server has flipped this org to the retired path, the legacy
       // endpoint returns 400 with a stable migration message. Surface it as
       // a typed error so callers get an actionable hint instead of a generic
@@ -326,6 +332,7 @@ export class ConnectedAccounts {
           cause: error,
         });
       }
+
       throw error;
     }
 
@@ -399,6 +406,7 @@ export class ConnectedAccounts {
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectionRequest> {
     const parsedLinkOptions = CreateConnectedAccountLinkOptionsSchema.safeParse(options || {});
+
     if (!parsedLinkOptions.success) {
       throw new ValidationError('Failed to parse create connected account link options', {
         cause: parsedLinkOptions.error,
@@ -406,7 +414,6 @@ export class ConnectedAccounts {
     }
 
     const opts = parsedLinkOptions.data;
-
     // Mirror initiate(): guard against silently creating extra connections on
     // the same auth config unless the caller explicitly opts in. The preflight
     // list call honors the caller's signal too — the whole composite is
@@ -419,6 +426,7 @@ export class ConnectedAccounts {
       },
       requestOptions
     );
+
     if (existing.items.length > 0 && !opts.allowMultiple) {
       throw new ComposioMultipleConnectedAccountsError(
         `Multiple connected accounts found for user ${userId} in auth config ${authConfigId}. Please use the allowMultiple option to allow multiple connected accounts.`
@@ -443,13 +451,13 @@ export class ConnectedAccounts {
         () => this.client.link.create(body, requestOptions),
         requestOptions?.signal
       );
-
       const connectionRequest = createConnectionRequest(
         this.client,
         response.connected_account_id,
         ConnectedAccountStatuses.INITIATED,
         response.redirect_url
       );
+
       return connectionRequest;
     } catch (error) {
       // Caller-initiated cancellation must surface as the typed error,
@@ -457,6 +465,7 @@ export class ConnectedAccounts {
       if (error instanceof ComposioRequestCancelledError) {
         throw error;
       }
+
       // The server rejects ACL on PRIVATE connections — surface that as a
       // typed error so callers can `instanceof` instead of grepping messages.
       if (
@@ -466,6 +475,7 @@ export class ConnectedAccounts {
       ) {
         throw new ComposioAclOnlyForSharedError(error.message, { cause: error });
       }
+
       throw new ComposioFailedToCreateConnectedAccountLink(
         'Failed to create connected account link',
         {
@@ -505,6 +515,7 @@ export class ConnectedAccounts {
     timeout: number = 60000
   ): Promise<ConnectedAccountRetrieveResponse> {
     const connectionRequest = createConnectionRequest(this.client, connectedAccountId);
+
     return connectionRequest.waitForConnection(timeout);
   }
 
@@ -534,6 +545,7 @@ export class ConnectedAccounts {
       () => this.client.connectedAccounts.retrieve(nanoid, requestOptions),
       requestOptions?.signal
     );
+
     return transformConnectedAccountResponse(response);
   }
 
@@ -593,6 +605,7 @@ export class ConnectedAccounts {
 
     if (options) {
       const parsedOptions = ConnectedAccountRefreshOptionsSchema.safeParse(options);
+
       if (!parsedOptions.success) {
         throw new ValidationError('Failed to parse connected account refresh options', {
           cause: parsedOptions.error,
@@ -645,6 +658,7 @@ export class ConnectedAccounts {
         () => this.client.connectedAccounts.revoke(nanoid, requestOptions),
         requestOptions?.signal
       );
+
       return transformConnectedAccountRevokeResponse(result);
     } catch (error) {
       if (error instanceof BadRequestError) {
@@ -653,12 +667,14 @@ export class ConnectedAccounts {
           { cause: error, meta: { nanoid } }
         );
       }
+
       if (error instanceof ConflictError) {
         throw new ComposioConnectedAccountNotRevokableError(
           `Connected account ${nanoid} is not in a revokable state: ${error.message}`,
           { cause: error, meta: { nanoid } }
         );
       }
+
       throw error;
     }
   }
@@ -700,11 +716,13 @@ export class ConnectedAccounts {
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectedAccountCompleteAuthResponse> {
     const parsedParams = ConnectedAccountCompleteAuthParamsSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse connected account completeAuth params', {
         cause: parsedParams.error,
       });
     }
+
     const result = await withCancellation(
       () =>
         this.client.connectedAccounts.completeAuth(
@@ -716,6 +734,7 @@ export class ConnectedAccounts {
         ),
       requestOptions?.signal
     );
+
     return transformConnectedAccountCompleteAuthResponse(result);
   }
 
@@ -890,6 +909,7 @@ export class ConnectedAccounts {
     requestOptions?: ComposioRequestOptions
   ): Promise<ConnectedAccountPatchResponse | ConnectedAccountUpdateStatusResponse> {
     const parsedParams = UpdateRequestSchema.safeParse(params);
+
     if (!parsedParams.success) {
       throw new ValidationError('Failed to parse connected account update params', {
         cause: parsedParams.error,
@@ -897,6 +917,7 @@ export class ConnectedAccounts {
     }
 
     const request = parsedParams.data;
+
     if (request.endpoint === 'status') {
       logger.warn(
         'connectedAccounts.update({ enabled }) is deprecated; use connectedAccounts.enable() or connectedAccounts.disable() instead.'

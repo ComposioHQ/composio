@@ -5,11 +5,13 @@
 import { Layer, Logger } from 'effect';
 import { CliConfig } from 'effect/cli';
 import { FetchHttpClient } from 'effect/http';
+import { Digest, SecureRandom } from 'effect/crypto';
 import * as BunServices from '@effect/platform-bun/BunServices';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { withoutClientNotices } from 'src/effects/without-client-notices';
 import { ComposioCliConfig } from 'src/cli-config';
+import { SelectedCommandState } from 'src/commands/registration';
 import {
   ComposioClientSingleton,
   ComposioSessionRepository,
@@ -19,9 +21,11 @@ import { ComposioToolkitsRepositoryCached } from 'src/services/composio-clients-
 import { NodeOs } from 'src/services/node-os';
 import { NodeProcess } from 'src/services/node-process';
 import { JsPackageManagerDetector } from 'src/services/js-package-manager-detector';
-import { ComposioCliUserConfigLive } from 'src/services/cli-user-config';
+import { CliUserConfigForParsing, ComposioCliUserConfigLive } from 'src/services/cli-user-config';
 import { ComposioUserContextLive as _ComposioUserContextLive } from 'src/services/user-context';
 import { UpgradeBinary } from 'src/services/upgrade-binary';
+import { ReleaseKeys } from 'src/services/release-signature';
+import { SignedReleaseVerifiers } from 'src/services/signed-release';
 import { TerminalUILive } from 'src/services/terminal-ui';
 import { TriggersRealtime } from 'src/services/triggers-realtime';
 import { ToolsExecutorLive as _ToolsExecutorLive } from 'src/services/tools-executor';
@@ -72,7 +76,7 @@ export const ComposioToolkitsRepositoryCachedLive = Layer.provide(
 
 export const UpgradeBinaryLive = Layer.provide(
   UpgradeBinary.Default,
-  Layer.mergeAll(BunFileSystem.layer, FetchHttpClient.layer, NodeOs.Default)
+  Layer.mergeAll(BunServices.layer, FetchHttpClient.layer, NodeOs.Default, ReleaseKeys.Default)
 ) satisfies RequiredLayer;
 
 export const TriggersRealtimeLive = Layer.provide(
@@ -143,11 +147,7 @@ export const PluginHintLive = Layer.provide(
   )
 ) satisfies RequiredLayer;
 
-export const InvocationLive = Layer.mergeAll(
-  CliConfigLive.pipe(Layer.provide(LogLevelFromConfigLive)),
-  NodeOs.Default,
-  NodeProcess.Default,
-  UpgradeBinaryLive,
+const commandStateLive = Layer.mergeAll(
   ComposioCliUserConfigLayer,
   ComposioUserContextLive,
   ComposioSessionRepositoryLive,
@@ -155,20 +155,37 @@ export const InvocationLive = Layer.mergeAll(
   ComposioToolkitsRepositoryCachedLive,
   ToolkitSlugCatalogLive,
   ToolsExecutorLive,
+  TriggersRealtimeLive,
+  BackendMismatchWarningLive
+) satisfies RequiredLayer;
+
+export type CommandStateError = Layer.Error<typeof commandStateLive>;
+
+export const InvocationLive = Layer.mergeAll(
+  CliConfigLive.pipe(Layer.provide(LogLevelFromConfigLive)),
+  NodeOs.Default,
+  NodeProcess.Default,
+  UpgradeBinaryLive,
+  SignedReleaseVerifiers.Default.pipe(Layer.provide(ReleaseKeys.Default)),
+  Layer.provide(
+    CliUserConfigForParsing,
+    Layer.mergeAll(BunFileSystem.layer, BunPath.layer, NodeOs.Default)
+  ),
+  Layer.succeed(SelectedCommandState, commandStateLive),
   JsPackageManagerDetector.Default,
   ProjectEnvironmentDetector.Default,
   CommandRunner.Default,
   SetupSkillInstallerLive,
-  TriggersRealtimeLive,
   ProjectContextLive,
   PendingLoginSessionLive,
   BunServices.layer,
+  SecureRandom.layerWebCrypto,
+  Digest.layerWebCrypto,
   BunFileSystem.layer,
   BunPath.layer,
   FetchHttpClient.layer,
   StdinLive,
   TerminalUILive,
-  BackendMismatchWarningLive,
   UpdateNoticeLive,
   BackgroundUpdateCheck.Default,
   PluginHintLive,

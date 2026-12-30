@@ -35,6 +35,7 @@ export function eligibleApproval(
 ) {
   const latest = [...new Map(reviews.map(review => [review.user, review])).values()];
   const writers = latest.filter(review => WRITE_PERMISSIONS.has(review.permission));
+
   return (
     !writers.some(review => review.state === 'CHANGES_REQUESTED') &&
     writers.some(
@@ -97,6 +98,7 @@ const reviewsWithPermissions = (number: number) =>
         { concurrency: CONTENT_CONCURRENCY }
       )
     );
+
     return decisions.map(
       review => ({ ...review, permission: permissions.get(review.user) ?? '' }) satisfies Review
     );
@@ -106,13 +108,17 @@ const reviewsWithPermissions = (number: number) =>
 export const readReleasePull = (number: number) =>
   Effect.gen(function* () {
     const pull = yield* request('GET', `${REPOSITORY_PATH}/pulls/${number}`, PullDetail);
+
     yield* ensure(
       pull.base.ref === 'next' && isReleasePull(pull),
       'Expected an SDK release PR into protected next'
     );
     const raw = yield* fileAt(BATCH_PATH, pull.head.sha);
+
     if (Option.isNone(raw)) return yield* fail('Missing committed release plan');
+
     const batch = yield* Schema.decodeUnknownEffect(Schema.fromJsonString(ReleaseBatch))(raw.value);
+
     yield* ensure(
       pull.head.ref === releaseBranch(batch.id),
       'Release branch and batch do not agree'
@@ -141,6 +147,7 @@ export const isReleaseAppCommit = (sha: string, batch: ReleaseBatch, appSlug: st
       Schema.Array(BranchActivity)
     );
     const lastSet = activity.find(entry => entry.after !== ZERO_SHA);
+
     return (
       head.author?.login === `${appSlug}[bot]` &&
       head.commit.verification.verified &&
@@ -163,7 +170,9 @@ export const mergeCommitOf = (number: number) =>
       paginateArray(`${REPOSITORY_PATH}/issues/${number}/events`, IssueEvent)
     );
     const sha = events.findLast(event => event.event === 'merged')?.commit_id;
+
     if (!sha) return yield* fail('The merged release PR has no merge commit');
+
     return sha;
   });
 
@@ -191,6 +200,7 @@ export const verifyReleaseGate = (pull: PullDetail, batch: ReleaseBatch, appSlug
       'The release PR head must be the release App commit on the planned source; request a new release instead of pushing to its branch'
     );
     const reviews = yield* reviewsWithPermissions(pull.number);
+
     yield* ensure(
       eligibleApproval(reviews, pull.user?.login ?? '', batch.requestedBy, pull.head.sha),
       'Final release head lacks an approval from a writer other than the author; requesters must have repository admin permission'
@@ -205,6 +215,7 @@ export const verifyReleaseGate = (pull: PullDetail, batch: ReleaseBatch, appSlug
     );
     // A re-run adds a newer check run under the same name; only the newest one counts.
     const latest = new Map<string, (typeof checks)[number]>();
+
     for (const check of checks)
       if (
         check.head_sha === pull.head.sha &&
@@ -212,10 +223,13 @@ export const verifyReleaseGate = (pull: PullDetail, batch: ReleaseBatch, appSlug
         check.id > (latest.get(check.name)?.id ?? 0)
       )
         latest.set(check.name, check);
+
     const passed = (name: string) => latest.get(name)?.conclusion === 'success';
+
     for (const language of batchLanguages(batch))
       for (const check of [`SDK candidate (${language})`, `SDK candidate smoke (${language})`])
         yield* ensure(passed(check), `Missing green final-head check: ${check}`);
+
     for (const check of channelOf(batch).extraChecks)
       yield* ensure(passed(check), `Missing green final-head check: ${check}`);
   });

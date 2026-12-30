@@ -161,8 +161,8 @@ class TestComposioSDK:
 
         # execute_tool is a functools.partial over Tools.execute; each provider
         # must stay bound to the Tools of the instance that created it.
-        assert sdk_a.provider.execute_tool.func.__self__ is sdk_a.tools
-        assert sdk_b.provider.execute_tool.func.__self__ is sdk_b.tools
+        assert sdk_a.provider.execute_tool.func.__self__ is sdk_a.tools  # ty: ignore[missing-attribute]
+        assert sdk_b.provider.execute_tool.func.__self__ is sdk_b.tools  # ty: ignore[missing-attribute]
 
     def test_explicit_provider_is_used_unchanged(self):
         """An explicitly passed provider instance is used as-is."""

@@ -37,6 +37,7 @@ function assertSuccess(result: ExecResult): void {
       `Install container exited ${result.exitCode}\n\nstdout:\n${result.stdout}\n\nstderr:\n${result.stderr}`
     );
   }
+
   expect(result.exitCode).toBe(0);
 }
 
@@ -66,9 +67,11 @@ async function run(script: string): Promise<ExecResult> {
   if (!image) {
     throw new Error('Install image is not ready');
   }
+
   // The test scripts are POSIX sh, which fish cannot interpret: drive fish legs
   // from bash and let the assertions invoke fish login shells explicitly.
   const scriptShell = config.shell === 'fish' ? 'bash' : config.shell;
+
   return runInstallContainer({
     ...image,
     shell: config.shell,
@@ -79,6 +82,7 @@ async function run(script: string): Promise<ExecResult> {
 
 beforeAll(async () => {
   const docker = await checkDocker({ repoRoot });
+
   if (docker.exitCode !== 0) {
     throw new Error(`Docker is required for install e2e tests: ${docker.stderr || docker.stdout}`);
   }
@@ -89,6 +93,7 @@ beforeAll(async () => {
       releaseDir: config.releaseDir!,
     });
   }
+
   image = await ensureInstallImage(config.shell, {
     repoRoot,
     platform: releaseServer?.platform,
@@ -125,6 +130,7 @@ test "$(bash -lc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(bash -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(bash -ilc 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -149,6 +155,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.bash_profile")" = 1
 test "$(grep -Fc '# Composio CLI' "$HOME/.bashrc")" = 1
 grep -Fx 'export PROFILE_TRAP=1' "$HOME/.bash_profile"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -165,6 +172,7 @@ test "$(bash -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(bash -ilc 'composio --version')" = 98.0.0
 test "$(grep -Fc '# Composio CLI' "$HOME/.bashrc")" = 1
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -189,6 +197,7 @@ assert_no_marker_block "$HOME/.bashrc"
 assert_no_marker_block "$HOME/.profile"
 printf '%s\n' "$output" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -213,6 +222,7 @@ assert_no_marker_block "$HOME/.bashrc"
 assert_no_marker_block "$HOME/.profile"
 printf '%s\n' "$output" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -239,6 +249,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.zshrc")" = 1
 test "$(zsh -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(zsh -ilc 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -256,6 +267,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.zshrc")" = 1
 test "$(zsh -ilc 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(zsh -ilc 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -276,6 +288,7 @@ test -L "$HOME/.local/bin/composio"
 printf '%s\n' "$combined" | grep -i 'warning'
 printf '%s\n' "$combined" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -300,6 +313,7 @@ test "$(grep -Fc '# Composio CLI' "$HOME/.config/fish/config.fish")" = 1
 test "$(fish -l -c 'command -v composio')" = "$HOME/.local/bin/composio"
 test "$(fish -l -c 'composio --version')" = 98.0.0
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -321,6 +335,7 @@ fi
 printf '%s\n' "$output" | grep -F 'Checksum mismatch'
 test ! -e "$HOME/.local/bin/composio"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -339,6 +354,7 @@ printf '%s\n' "$output" | grep -Fi 'download'
 test ! -e "$HOME/.local/bin/composio"
 test ! -e "$HOME/.composio/composio"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -362,6 +378,7 @@ printf '%s\n' "$output" | grep -Fi 'download'
 test ! -e "$HOME/.local/bin/composio"
 test ! -e "$HOME/.composio/composio"
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -380,6 +397,7 @@ test ! -e "$HOME/.composio/composio"
         printf '%s\n' "$output" | grep -F 'Failed to extract archive'
         test ! -e "$HOME/.local/bin/composio"
         `);
+
         assertSuccess(result);
       },
       timeout
@@ -397,6 +415,7 @@ if (config.mode === 'prod' && config.version === 'latest') {
         // route until they ship.
         const loginShell = (script: string) =>
           config.shell === 'fish' ? `fish -l -c '${script}'` : `${config.shell} -ilc '${script}'`;
+
         const result = await run(`
 set -eu
 test ! -d "$HOME/.local/bin"
@@ -406,6 +425,7 @@ test -L "$HOME/.local/bin/composio"
 test "$(${loginShell('command -v composio')})" = "$HOME/.local/bin/composio"
 ${loginShell('composio --version')}
 `);
+
         assertSuccess(result);
       },
       timeout
@@ -431,6 +451,7 @@ test -L "$HOME/.local/bin/composio"
 printf '%s\n' "$combined" | grep -i 'warning'
 printf '%s\n' "$combined" | grep -F "$HOME/.composio/composio login"
 `);
+
         assertSuccess(result);
       },
       timeout

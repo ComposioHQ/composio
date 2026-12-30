@@ -43,7 +43,7 @@ test('providers are semantic linked lists in server HTML and processed Markdown'
     expect(links.get(`/docs/providers/${slug}`)).toContain(name);
     expect(providerSection).toContain(`[${name}](/docs/providers/${slug})`);
   }
-  for (const slug of ['pi', 'eve']) {
+  for (const slug of ['pi', 'eve', 'tanstack-ai']) {
     expect(links.get(`/docs/providers/${slug}`)).toContain('Experimental');
     expect(providerSection).toContain(`](/docs/providers/${slug}) (TypeScript; experimental)`);
   }

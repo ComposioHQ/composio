@@ -11,6 +11,7 @@ describe('redactSensitiveText', () => {
     const out = redactSensitiveText(
       'Failed to PUT https://s3.amazonaws.com/bucket/key?X-Amz-Signature=deadbeef&token=abc'
     );
+
     expect(out).toContain('https://s3.amazonaws.com/bucket/key?[REDACTED]');
     expect(out).not.toContain('deadbeef');
     expect(out).not.toContain('token=abc');
@@ -18,6 +19,7 @@ describe('redactSensitiveText', () => {
 
   it('redacts Authorization bearer/basic credentials', () => {
     const auth = redactSensitiveText('Authorization: Bearer sk-live-1234567890')!;
+
     expect(auth).toContain('[REDACTED]');
     expect(auth).not.toContain('sk-live-1234567890');
     expect(redactSensitiveText('used Basic dXNlcjpwYXNz here')).toBe('used Basic [REDACTED] here');
@@ -33,6 +35,7 @@ describe('redactSensitiveText', () => {
       'auth=app_key:pusher_signature',
     ]) {
       const out = redactSensitiveText(sample)!;
+
       expect(out, sample).toContain('[REDACTED]');
       expect(out, sample).not.toMatch(/ck_abcdef123456|ck_secretvalue|topsecret|hunter2|ya29/);
     }
@@ -61,6 +64,7 @@ describe('redactSensitiveText', () => {
       [`{'client_secret': 'multi word secret'}`, 'multi word secret'],
     ] as const) {
       const out = redactSensitiveText(sample)!;
+
       expect(out, sample).toContain('[REDACTED]');
       expect(out, sample).not.toContain(secret);
     }
@@ -71,6 +75,7 @@ describe('redactSensitiveText', () => {
       'Error executing tool: request body was rejected: ' +
         '{"toolkit": "GMAIL", "arguments": {"api_key": "ck_live_CUSTOMER", "to": "x@y.z"}}'
     )!;
+
     expect(out).not.toContain('ck_live_CUSTOMER');
     expect(out).toContain('GMAIL');
   });
@@ -85,6 +90,7 @@ describe('redactSensitiveText', () => {
   it('redacts escaped quoted secrets in serialized messages', () => {
     const source = JSON.stringify({ error: 'password: "secret"' });
     const expected = JSON.stringify({ error: 'password: "[REDACTED]"' });
+
     expect(redactSensitiveText(source)).toBe(expected);
     expect(redactSensitiveText("password: \\'secret\\'")).toBe("password: \\'[REDACTED]\\'");
 
@@ -92,6 +98,7 @@ describe('redactSensitiveText', () => {
     const doubleEncodedExpected = JSON.stringify({
       body: JSON.stringify({ api_key: '[REDACTED]' }),
     });
+
     expect(redactSensitiveText(doubleEncoded)).toBe(doubleEncodedExpected);
   });
 
@@ -101,6 +108,7 @@ describe('redactSensitiveText', () => {
       'quoted"key': 'safe',
       'path\\key': 'safe',
     });
+
     expect(redactSensitiveText(source)).toBe(source);
   });
 
@@ -114,6 +122,7 @@ describe('redactSensitiveText', () => {
       ' '
     );
     const expected = Array.from({ length: 1_000 }, () => 'password: "[REDACTED]"').join(' ');
+
     expect(redactSensitiveText(source)).toBe(expected);
   });
 
@@ -128,6 +137,7 @@ describe('redactSensitiveText', () => {
 
   it('leaves benign error text untouched', () => {
     const benign = 'TypeError: cannot read property foo of undefined at Object.<anonymous>';
+
     expect(redactSensitiveText(benign)).toBe(benign);
   });
 
@@ -139,6 +149,7 @@ describe('redactSensitiveText', () => {
       ['export COMPOSIO_API_KEY="sk_live_9f3c"', 'sk_live_9f3c'],
     ] as const) {
       const out = redactSensitiveText(sample)!;
+
       expect(out, sample).toContain('[REDACTED]');
       expect(out, sample).not.toContain(secret);
     }
@@ -181,6 +192,7 @@ describe('redactSensitiveText', () => {
       ['api_key: ",abc"', ',abc'],
     ] as const) {
       const out = redactSensitiveText(sample)!;
+
       expect(out, sample).toContain('[REDACTED]');
       expect(out, sample).not.toContain(secret);
     }

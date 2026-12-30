@@ -9,6 +9,7 @@ const REMOTE_CUSTOM_PREFIX = 'CUSTOM_';
  */
 export const isRemoteCustomToolkitSlug = (slug: string): boolean => {
   const normalized = slug.toUpperCase();
+
   return (
     normalized.startsWith(REMOTE_CUSTOM_PREFIX) && normalized.length > REMOTE_CUSTOM_PREFIX.length
   );

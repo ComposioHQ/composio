@@ -36,6 +36,7 @@ export class Writer<ContextType = undefined> {
     } else {
       value.write(this);
     }
+
     return this;
   }
 
@@ -54,12 +55,15 @@ export class Writer<ContextType = undefined> {
     writeItem: (item: T, writer: this) => void = (item, w) => w.write(item)
   ): this {
     const last = values.length - 1;
+
     for (let i = 0; i < values.length; i++) {
       writeItem(values[i], this);
+
       if (i !== last) {
         this.write(separator);
       }
     }
+
     return this;
   }
 
@@ -82,6 +86,7 @@ export class Writer<ContextType = undefined> {
     this.marginSymbol = undefined;
 
     const afterNextNewLineCallback = this.afterNextNewLineCallback;
+
     this.afterNextNewLineCallback = undefined;
     afterNextNewLineCallback?.();
     return this;
@@ -142,6 +147,7 @@ export class Writer<ContextType = undefined> {
     if (this.currentIndent > 0) {
       this.currentIndent--;
     }
+
     return this;
   }
 
@@ -171,9 +177,11 @@ export class Writer<ContextType = undefined> {
     const line = this.currentLine.padStart(
       this.currentLine.length + INDENT_SIZE * this.currentIndent
     );
+
     if (this.marginSymbol) {
       return this.marginSymbol + line.slice(1);
     }
+
     return line;
   }
 }

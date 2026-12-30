@@ -29,13 +29,25 @@
  * `results/<batch>/` (git-ignored). See HILLCLIMB.md for how to use them.
  */
 
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
-import { parseArgs } from 'node:util';
 import { startJourneyContainer } from '@e2e-tests/utils';
-import { z } from 'zod';
+import {
+  Config,
+  Console,
+  Effect,
+  FileSystem,
+  Option,
+  Path,
+  Result,
+  Schema,
+  Stdio,
+  Stream,
+} from 'effect';
+import { Argument, Command, Flag } from 'effect/cli';
+import { run } from '../../../../scripts/lib/command';
+import { attempt, fail, fromPromise, ReportedFailure } from '../../../../scripts/lib/errors';
+import { appendFile, sha256Hex } from '../../../../scripts/lib/files';
+import { onSignals } from '../../../../scripts/lib/platform';
+import { requireSubcommand, runCommand } from '../../../../scripts/lib/runtime';
 import { anthropicAdapter } from './src/anthropic-adapter';
 import {
   AGENTS,
@@ -46,7 +58,6 @@ import {
   renderComparison,
   renderSummary,
   treeHash,
-  type AgentName,
   type Arm,
   type BatchInfo,
   type RunRecord,
@@ -54,13 +65,11 @@ import {
 import { CLAUDE_CODE_VERSION, claudeCodeDriver, ensureClaudeCodeBinary } from './src/claude-code';
 import { MAX_OUTPUT_TOKENS } from './src/adapters';
 import { JOURNEYS, type Journey, type JourneyRun } from './src/journeys';
-import { ALLOWED_MODELS, startModelProxy, type ModelProxy } from './src/model-proxy';
+import { ALLOWED_MODELS, startModelProxy } from './src/model-proxy';
 import { loopDriver, runJourneyWith, type Driver } from './src/run-journey';
 import { buildSkill } from './src/skill';
 
 const HERE = import.meta.dir;
-const RESULTS = join(HERE, 'results');
-const REPO_TS = resolve(HERE, '..', '..', '..');
 /**
  * What drives and grades a run: the journeys and their checks, the person,
  * the agents, and the fake backend. A change here makes earlier results
@@ -83,172 +92,135 @@ const HARNESS_PATHS = [
 const RUN_DEADLINE_MS = 6 * 60_000;
 /** Shell commands one run may start. The longest recorded run used eleven. */
 const MAX_COMMANDS = 40;
+const NAME_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
 
-const fail = (message: string): never => {
-  console.error(message);
-  process.exit(2);
+/** Prints why the invocation cannot go on and exits 2. */
+/** A harness or provider failure says nothing about the agent; otherwise every check decides. */
+const runOutcome = (
+  infra: boolean,
+  checks: ReadonlyArray<{ readonly ok: boolean }>
+): RunRecord['outcome'] => {
+  if (infra) return 'infra';
+
+  return checks.every(check => check.ok) ? 'passed' : 'failed';
 };
 
-const git = (...args: string[]): string =>
-  execFileSync('git', args, { cwd: HERE, encoding: 'utf8' }).trim();
+const usageError = (message: string) =>
+  Console.error(message).pipe(Effect.andThen(Effect.fail(new ReportedFailure({ exitCode: 2 }))));
+
+const writeStdout = (text: string) =>
+  Effect.flatMap(Stdio.Stdio, stdio => Stream.run(Stream.make(text), stdio.stdout()));
+
+const git = (...args: string[]) =>
+  run('git', args, { cwd: HERE }).pipe(Effect.map(output => output.trim()));
+
+const paths = Effect.map(Path.Path, path => ({
+  path,
+  results: path.join(HERE, 'results'),
+  repoTs: path.resolve(HERE, '..', '..', '..'),
+}));
 
 /** A batch id under `results/`, or the path of a batch directory kept elsewhere (`evals/`). */
-const batchDirectory = (name: string): string =>
-  existsSync(join(name, 'batch.json')) ? resolve(name) : resolve(RESULTS, name);
+const batchDirectory = Effect.fnUntraced(function* (name: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const { path, results } = yield* paths;
 
-const [command, ...rest] = process.argv.slice(2);
+  return (yield* fs.exists(path.join(name, 'batch.json')))
+    ? path.resolve(name)
+    : path.resolve(results, name);
+});
 
-if (command === 'report') {
-  const [batch] = rest;
-  if (!batch) fail('Usage: bun run eval.ts report <batch>');
-  const { info, runs } = readBatch(batchDirectory(batch!));
-  process.stdout.write(renderSummary(info, runs));
-  process.exit(0);
-}
+const readBatchAt = (name: string) =>
+  Effect.flatMap(batchDirectory(name), directory => attempt(() => readBatch(directory)));
 
-if (command === 'keep') {
-  const [batch, decision] = rest;
-  if (!batch || !decision || !/^[a-z0-9][a-z0-9-]*$/.test(decision)) {
-    fail('Usage: bun run eval.ts keep <batch> <decision-name>');
+const report = Effect.fnUntraced(function* (batch: string) {
+  const { info, runs } = yield* readBatchAt(batch);
+
+  yield* writeStdout(renderSummary(info, runs));
+});
+
+const keep = Effect.fnUntraced(function* (batch: string, decision: string) {
+  const fs = yield* FileSystem.FileSystem;
+  const { path } = yield* paths;
+
+  if (!NAME_PATTERN.test(decision)) {
+    return yield* usageError('Usage: bun run eval.ts keep <batch> <decision-name>');
   }
-  const source = batchDirectory(batch!);
-  const { info } = readBatch(source);
-  const target = join(HERE, 'evals', decision!, info.id);
-  mkdirSync(target, { recursive: true });
+
+  const source = yield* batchDirectory(batch);
+  const { info } = yield* attempt(() => readBatch(source));
+  const target = path.join(HERE, 'evals', decision, info.id);
+
+  yield* fs.makeDirectory(target, { recursive: true });
+
   // The records and the summary, not the logs: they are large and hold every command's output.
   for (const name of ['batch.json', 'runs.jsonl', 'summary.md']) {
-    const text = readFileSync(join(source, name), 'utf8');
-    if (/sk-ant-|sk-journey-/.test(text)) fail(`${name} holds a key or a proxy token; not kept.`);
-    writeFileSync(join(target, name), text);
-  }
-  console.log(`kept      ${relative(process.cwd(), target)}`);
-  process.exit(0);
-}
+    const text = yield* fs.readFileString(path.join(source, name));
 
-if (command === 'compare') {
-  const { values, positionals } = parseArgs({
-    args: rest,
-    allowPositionals: true,
-    options: {
-      arm: { type: 'string', default: 'skill' },
-      'allow-harness-change': { type: 'boolean', default: false },
-    },
-  });
-  const [baseline, candidate] = positionals;
-  const arm = z.enum(ARMS).safeParse(values.arm);
-  if (!baseline || !candidate || !arm.success) {
-    fail(
+    if (/sk-ant-|sk-journey-/.test(text)) {
+      return yield* usageError(`${name} holds a key or a proxy token; not kept.`);
+    }
+
+    yield* fs.writeFileString(path.join(target, name), text);
+  }
+
+  yield* Console.log(`kept      ${path.relative(path.resolve('.'), target)}`);
+});
+
+const compare = Effect.fnUntraced(function* (options: {
+  readonly baseline: string;
+  readonly candidate: string;
+  readonly arm: string;
+  readonly allowHarnessChange: boolean;
+}) {
+  const arm = Schema.decodeUnknownOption(Schema.Literals(ARMS))(options.arm);
+
+  if (Option.isNone(arm)) {
+    return yield* usageError(
       'Usage: bun run eval.ts compare <baseline batch> <candidate batch> [--arm skill|no-skill]'
     );
   }
-  process.stdout.write(
-    renderComparison(readBatch(batchDirectory(baseline!)), readBatch(batchDirectory(candidate!)), {
-      arm: arm.data!,
-      allowHarnessChange: values['allow-harness-change'] ?? false,
+
+  yield* writeStdout(
+    renderComparison(yield* readBatchAt(options.baseline), yield* readBatchAt(options.candidate), {
+      arm: arm.value,
+      allowHarnessChange: options.allowHarnessChange,
     })
   );
-  process.exit(0);
+});
+
+const Positive = Schema.NumberFromString.check(Schema.isGreaterThan(0));
+const IntBetween = (minimum: number, maximum: number) =>
+  Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum, maximum }));
+
+/** The `run` options, from their command-line text. */
+export const RunOptions = Schema.Struct({
+  model: Schema.Literals(ALLOWED_MODELS),
+  agent: Schema.Literals(AGENTS),
+  runs: IntBetween(1, 20),
+  arms: Schema.Array(Schema.Literals(ARMS)).check(Schema.isMinLength(1)),
+  split: Schema.Literals(['train', 'holdout', 'all']),
+  maxCostUsd: Positive,
+  runBudgetUsd: Positive,
+  concurrency: IntBetween(1, 8),
+  label: Schema.optional(Schema.String.check(Schema.isPattern(NAME_PATTERN))),
+});
+
+interface RunFlags {
+  readonly model: Option.Option<string>;
+  readonly agent: string;
+  readonly runs: string;
+  readonly arms: string;
+  readonly split: string;
+  readonly maxCostUsd: string;
+  readonly runBudgetUsd: string;
+  readonly concurrency: string;
+  readonly journeys: Option.Option<string>;
+  readonly label: Option.Option<string>;
+  readonly force: boolean;
+  readonly dry: boolean;
+  readonly smoke: boolean;
 }
-
-if (command !== 'run') {
-  fail('Usage: bun run eval.ts run|report|compare|keep … (see the header of eval.ts)');
-}
-
-const { values } = parseArgs({
-  args: rest,
-  options: {
-    model: { type: 'string' },
-    agent: { type: 'string', default: 'claude-code' },
-    runs: { type: 'string', default: '3' },
-    arms: { type: 'string', default: 'skill' },
-    split: { type: 'string', default: 'all' },
-    journeys: { type: 'string' },
-    'max-cost-usd': { type: 'string', default: '2' },
-    'run-budget-usd': { type: 'string', default: '0.5' },
-    concurrency: { type: 'string', default: '2' },
-    label: { type: 'string' },
-    force: { type: 'boolean', default: false },
-    dry: { type: 'boolean', default: false },
-    smoke: { type: 'boolean', default: false },
-  },
-});
-
-const Options = z.object({
-  model: z.enum(ALLOWED_MODELS),
-  agent: z.enum(AGENTS),
-  runs: z.coerce.number().int().min(1).max(20),
-  arms: z.array(z.enum(ARMS)).min(1),
-  split: z.enum(['train', 'holdout', 'all']),
-  maxCostUsd: z.coerce.number().positive(),
-  runBudgetUsd: z.coerce.number().positive(),
-  concurrency: z.coerce.number().int().min(1).max(8),
-  label: z
-    .string()
-    .regex(/^[a-z0-9][a-z0-9-]*$/)
-    .optional(),
-});
-const parsed = Options.safeParse({
-  model: values.model,
-  agent: values.agent,
-  runs: values.smoke ? '1' : values.runs,
-  arms: values.arms?.split(',').map(arm => arm.trim()),
-  split: values.split,
-  maxCostUsd: values['max-cost-usd'],
-  runBudgetUsd: values['run-budget-usd'],
-  concurrency: values.concurrency,
-  label: values.label,
-});
-if (!parsed.success) {
-  fail(`${z.prettifyError(parsed.error)}\n\nModels: ${ALLOWED_MODELS.join(', ')}`);
-}
-const options = parsed.data!;
-
-const named = values.journeys?.split(',').map(id => id.trim());
-const unknown = named?.filter(id => !JOURNEYS.some(journey => journey.id === id)) ?? [];
-if (unknown.length > 0) fail(`Unknown journeys: ${unknown.join(', ')}`);
-let journeys: ReadonlyArray<Journey> = JOURNEYS.filter(
-  journey =>
-    (named === undefined || named.includes(journey.id)) &&
-    (options.split === 'all' || journey.split === options.split)
-);
-if (values.smoke) journeys = journeys.slice(0, 1);
-if (journeys.length === 0) fail('No journey matches.');
-
-const apiKey = process.env.ANTHROPIC_API_KEY;
-if (!apiKey && !values.dry) fail('ANTHROPIC_API_KEY is not set; nothing was started.');
-
-// What the batch measures. The CLI is the binary a journey container would
-// run now: starting one builds the image when the checkout changed. The
-// binary is hashed, not the image, which also holds the test sources.
-const probe = await startJourneyContainer({ label: 'eval-probe' });
-const binaries = await probe.exec('cd /usr/local/bin && sha256sum composio *.mjs | sha256sum', {
-  cwd: '/',
-});
-await probe.stop();
-if (binaries.exitCode !== 0) fail(`Could not hash the CLI binary: ${binaries.stderr}`);
-const cliSha256 = binaries.stdout.split(' ')[0]!.trim();
-
-const agentVersion = options.agent === 'claude-code' ? CLAUDE_CODE_VERSION : 'loop';
-const skillSha256 = createHash('sha256').update(JSON.stringify(buildSkill())).digest('hex');
-const harnessSha256 = treeHash(REPO_TS, HARNESS_PATHS);
-const startedAt = new Date();
-const batchId = `${startedAt.toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${options.agent}-${options.model}${options.label ? `-${options.label}` : ''}`;
-const info: BatchInfo = {
-  id: batchId,
-  startedAt: startedAt.toISOString(),
-  agent: options.agent,
-  agentVersion,
-  model: options.model,
-  runs: options.runs,
-  arms: options.arms,
-  journeys: journeys.map(journey => journey.id),
-  revision: git('rev-parse', '--short', 'HEAD'),
-  dirty: git('status', '--porcelain', '--', ':/ts/packages/cli', ':/ts/e2e-tests/cli') !== '',
-  skillSha256,
-  harnessSha256,
-  cliSha256,
-  maxCostUsd: options.maxCostUsd,
-};
 
 interface Planned {
   readonly journey: Journey;
@@ -257,193 +229,458 @@ interface Planned {
   readonly fingerprint: string;
 }
 
-const earlier = values.force ? new Map<string, RunRecord[]>() : previousRuns(RESULTS);
-const reused: RunRecord[] = [];
-const planned: Planned[] = [];
-for (const journey of journeys) {
-  for (const arm of options.arms) {
-    const print = fingerprint({
-      journey: journey.id,
-      arm,
-      agent: options.agent,
-      agentVersion,
-      model: options.model,
-      skillSha256,
-      harnessSha256,
-      cliSha256,
-    });
-    const available = (earlier.get(print) ?? []).slice(-options.runs);
-    reused.push(...available.map((run, index) => ({ ...run, attempt: index + 1 })));
-    for (let attempt = available.length + 1; attempt <= options.runs; attempt += 1) {
-      planned.push({ journey, arm, attempt, fingerprint: print });
+const runBatch = Effect.fnUntraced(function* (flags: RunFlags) {
+  const fs = yield* FileSystem.FileSystem;
+  const { path, results, repoTs } = yield* paths;
+  const decoded = yield* Schema.decodeUnknownEffect(RunOptions)({
+    model: Option.getOrUndefined(flags.model),
+    agent: flags.agent,
+    runs: flags.smoke ? '1' : flags.runs,
+    arms: flags.arms.split(',').map(arm => arm.trim()),
+    split: flags.split,
+    maxCostUsd: flags.maxCostUsd,
+    runBudgetUsd: flags.runBudgetUsd,
+    concurrency: flags.concurrency,
+    label: Option.getOrUndefined(flags.label),
+  }).pipe(Effect.result);
+
+  if (Result.isFailure(decoded)) {
+    return yield* usageError(`${decoded.failure.message}\n\nModels: ${ALLOWED_MODELS.join(', ')}`);
+  }
+
+  const options = decoded.success;
+  const named = Option.getOrUndefined(flags.journeys)
+    ?.split(',')
+    .map(id => id.trim());
+  const unknown = named?.filter(id => !JOURNEYS.some(journey => journey.id === id)) ?? [];
+
+  if (unknown.length > 0) return yield* usageError(`Unknown journeys: ${unknown.join(', ')}`);
+
+  let journeys: ReadonlyArray<Journey> = JOURNEYS.filter(
+    journey =>
+      (named === undefined || named.includes(journey.id)) &&
+      (options.split === 'all' || journey.split === options.split)
+  );
+
+  if (flags.smoke) journeys = journeys.slice(0, 1);
+
+  if (journeys.length === 0) return yield* usageError('No journey matches.');
+
+  const apiKey = Option.getOrUndefined(
+    Option.filter(yield* Config.option(Config.String('ANTHROPIC_API_KEY')), key => key !== '')
+  );
+
+  if (!apiKey && !flags.dry) {
+    return yield* usageError('ANTHROPIC_API_KEY is not set; nothing was started.');
+  }
+
+  // What the batch measures. The CLI is the binary a journey container would
+  // run now: starting one builds the image when the checkout changed. The
+  // binary is hashed, not the image, which also holds the test sources.
+  const binaries = yield* Effect.acquireUseRelease(
+    fromPromise(() => startJourneyContainer({ label: 'eval-probe' })),
+    probe =>
+      fromPromise(() =>
+        probe.exec('cd /usr/local/bin && sha256sum composio *.mjs | sha256sum', { cwd: '/' })
+      ),
+    probe => Effect.promise(() => probe.stop())
+  );
+
+  if (binaries.exitCode !== 0) {
+    return yield* usageError(`Could not hash the CLI binary: ${binaries.stderr}`);
+  }
+
+  const cliSha256 = binaries.stdout.split(' ')[0]!.trim();
+  const agentVersion = options.agent === 'claude-code' ? CLAUDE_CODE_VERSION : 'loop';
+  const skillSha256 = yield* sha256Hex(JSON.stringify(buildSkill()));
+  const harnessSha256 = yield* attempt(() => treeHash(repoTs, HARNESS_PATHS));
+  const startedAt = new Date();
+  const batchId = `${startedAt.toISOString().replace(/[:.]/g, '-').slice(0, 19)}-${options.agent}-${options.model}${options.label ? `-${options.label}` : ''}`;
+  const info: BatchInfo = {
+    id: batchId,
+    startedAt: startedAt.toISOString(),
+    agent: options.agent,
+    agentVersion,
+    model: options.model,
+    runs: options.runs,
+    arms: [...options.arms],
+    journeys: journeys.map(journey => journey.id),
+    revision: yield* git('rev-parse', '--short', 'HEAD'),
+    dirty:
+      (yield* git('status', '--porcelain', '--', ':/ts/packages/cli', ':/ts/e2e-tests/cli')) !== '',
+    skillSha256,
+    harnessSha256,
+    cliSha256,
+    maxCostUsd: options.maxCostUsd,
+  };
+  const earlier = flags.force
+    ? new Map<string, RunRecord[]>()
+    : yield* attempt(() => previousRuns(results));
+  const reused: RunRecord[] = [];
+  const planned: Planned[] = [];
+
+  for (const journey of journeys) {
+    for (const arm of options.arms) {
+      const print = fingerprint({
+        journey: journey.id,
+        arm,
+        agent: options.agent,
+        agentVersion,
+        model: options.model,
+        skillSha256,
+        harnessSha256,
+        cliSha256,
+      });
+      const available = (earlier.get(print) ?? []).slice(-options.runs);
+
+      reused.push(...available.map((run, index) => ({ ...run, attempt: index + 1 })));
+
+      for (let attempt = available.length + 1; attempt <= options.runs; attempt += 1) {
+        planned.push({ journey, arm, attempt, fingerprint: print });
+      }
     }
   }
-}
 
-console.log(`batch     ${batchId}`);
-console.log(`agent     ${options.agent} ${agentVersion}, ${options.model}`);
-console.log(`journeys  ${journeys.map(journey => `${journey.id} (${journey.split})`).join(', ')}`);
-console.log(`arms      ${options.arms.join(', ')}; ${options.runs} run(s) each`);
-console.log(
-  `runs      ${planned.length} new, ${reused.length} reused; budget $${options.maxCostUsd}`
-);
-if (values.dry) {
-  for (const run of planned)
-    console.log(`  would run ${run.journey.id} ${run.arm} #${run.attempt}`);
-  process.exit(0);
-}
+  yield* Console.log(`batch     ${batchId}`);
+  yield* Console.log(`agent     ${options.agent} ${agentVersion}, ${options.model}`);
+  yield* Console.log(
+    `journeys  ${journeys.map(journey => `${journey.id} (${journey.split})`).join(', ')}`
+  );
+  yield* Console.log(`arms      ${options.arms.join(', ')}; ${options.runs} run(s) each`);
+  yield* Console.log(
+    `runs      ${planned.length} new, ${reused.length} reused; budget $${options.maxCostUsd}`
+  );
 
-const directory = join(RESULTS, batchId);
-mkdirSync(join(directory, 'logs'), { recursive: true });
-writeFileSync(join(directory, 'batch.json'), `${JSON.stringify(info, null, 2)}\n`);
-const record = (run: RunRecord) =>
-  appendFileSync(join(directory, 'runs.jsonl'), `${JSON.stringify(run)}\n`);
-for (const run of reused) record(run);
+  if (flags.dry) {
+    for (const run of planned) {
+      yield* Console.log(`  would run ${run.journey.id} ${run.arm} #${run.attempt}`);
+    }
 
-const proxy: ModelProxy = await startModelProxy({ apiKey: apiKey! });
-const binary = options.agent === 'claude-code' ? ensureClaudeCodeBinary() : undefined;
-let spent = 0;
-let interrupted = false;
-process.on('SIGINT', () => {
-  interrupted = true;
-  console.log('\ninterrupted: finishing the runs in flight, starting no more');
-});
-
-/** Nothing that could carry a credential is written. */
-const redact = (text: string): string => {
-  const cleaned = text.replaceAll(proxy.token, '<proxy-token>');
-  if (cleaned.includes(apiKey!) || /sk-ant-/.test(cleaned)) {
-    throw new Error('Refusing to write a log that contains an API key.');
-  }
-  return cleaned;
-};
-
-const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => void): Driver =>
-  options.agent === 'claude-code'
-    ? claudeCodeDriver({
-        model: options.model,
-        proxy,
-        binary: binary!,
-        withSkill: arm === 'skill',
-        budgetUsd,
-        deadlineMs: RUN_DEADLINE_MS,
-        maxCommands: MAX_COMMANDS,
-        onEvent,
-      })
-    : loopDriver(
-        inputs =>
-          anthropicAdapter({
-            baseURL: 'https://api.anthropic.com',
-            apiKey: apiKey!,
-            model: options.model,
-            maxTokens: MAX_OUTPUT_TOKENS,
-            ...inputs,
-          }),
-        { skill: arm === 'skill' ? 'system-prompt' : 'none', scrubbed: false }
-      );
-
-const runOne = async (plan: Planned): Promise<void> => {
-  const name = `${plan.journey.id}.${plan.arm}.${plan.attempt}`;
-  const remaining = options.maxCostUsd - spent;
-  if (interrupted || remaining <= 0) {
-    console.log(`  skipped ${name}: ${interrupted ? 'interrupted' : 'budget spent'}`);
     return;
   }
-  const events: unknown[] = [];
-  const started = Date.now();
-  const refusedBefore = proxy.refused().length;
-  let run: JourneyRun | undefined;
-  try {
-    run = await runJourneyWith(
-      plan.journey,
-      driverFor(plan.arm, Math.min(options.runBudgetUsd, remaining), event => events.push(event))
-    );
-    const checks = plan.journey.checks(run);
-    const detours = (plan.journey.detours?.(run) ?? []).filter(detour => !detour.ok);
-    const stop =
-      typeof run.transcript.stop === 'string' ? run.transcript.stop : run.transcript.stop.provider;
-    // A harness or provider failure says nothing about the agent.
-    const refused = proxy.refused().slice(refusedBefore);
-    const infra = stop.startsWith('exited ') || refused.length > 0;
-    const costUsd = run.usage?.costUsd ?? 0;
-    spent += costUsd;
-    const result: RunRecord = {
-      journey: plan.journey.id,
-      split: plan.journey.split,
-      arm: plan.arm,
-      attempt: plan.attempt,
-      fingerprint: plan.fingerprint,
-      outcome: infra ? 'infra' : checks.every(check => check.ok) ? 'passed' : 'failed',
-      checks: checks.map(check => ({
-        name: check.name,
-        ok: check.ok,
-        ...(check.ok ? {} : { seen: JSON.stringify(check.seen ?? null).slice(0, 500) }),
-      })),
-      detours: detours.map(detour => ({
-        name: detour.name,
-        ok: false,
-        seen: JSON.stringify(detour.seen ?? null).slice(0, 500),
-      })),
-      stop,
-      modelTurns: run.transcript.modelTurns,
-      commands: run.transcript.commands.map(item => ({
-        command: item.command,
-        exitCode: item.exitCode,
-      })),
-      costUsd,
-      durationMs: Date.now() - started,
-      ...(infra ? { error: `stop: ${stop}; proxy refused: ${refused.join('; ')}` } : {}),
-    };
-    writeFileSync(
-      join(directory, 'logs', `${name}.json`),
-      redact(
-        JSON.stringify(
-          { ...result, transcript: run.transcript, requests: run.requests, events },
-          null,
-          2
-        )
-      )
-    );
-    record(result);
-    console.log(
-      `  ${result.outcome.padEnd(6)} ${name}  $${costUsd.toFixed(3)}  ${result.commands.length} cmd  ${detours.length} detour(s)`
-    );
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    record({
-      journey: plan.journey.id,
-      split: plan.journey.split,
-      arm: plan.arm,
-      attempt: plan.attempt,
-      fingerprint: plan.fingerprint,
-      outcome: 'infra',
-      checks: [],
-      detours: [],
-      stop: 'error',
-      modelTurns: 0,
-      commands: [],
-      costUsd: 0,
-      durationMs: Date.now() - started,
-      error: redact(message).slice(0, 1000),
-    });
-    console.log(`  infra  ${name}  ${message.slice(0, 200)}`);
-  } finally {
-    await run?.rig.stop();
-  }
-};
 
-try {
-  const queue = [...planned];
-  await Promise.all(
-    Array.from({ length: Math.min(options.concurrency, queue.length) }, async () => {
-      for (let next = queue.shift(); next !== undefined; next = queue.shift()) await runOne(next);
+  // Checked above: only a dry run goes on without a key.
+  if (apiKey === undefined)
+    return yield* usageError('ANTHROPIC_API_KEY is not set; nothing was started.');
+
+  const key = apiKey;
+  const directory = path.join(results, batchId);
+
+  yield* fs.makeDirectory(path.join(directory, 'logs'), { recursive: true });
+  yield* fs.writeFileString(
+    path.join(directory, 'batch.json'),
+    `${JSON.stringify(info, null, 2)}\n`
+  );
+
+  const record = (run: RunRecord) =>
+    appendFile(path.join(directory, 'runs.jsonl'), `${JSON.stringify(run)}\n`);
+
+  for (const run of reused) yield* record(run);
+
+  yield* Effect.scoped(
+    Effect.gen(function* () {
+      const proxy = yield* Effect.acquireRelease(
+        fromPromise(() => startModelProxy({ apiKey: key })),
+        proxy => Effect.promise(() => proxy.close())
+      );
+      const binary =
+        options.agent === 'claude-code' ? yield* attempt(ensureClaudeCodeBinary) : undefined;
+
+      let spent = 0;
+      let interrupted = false;
+
+      yield* Effect.acquireRelease(
+        Effect.sync(() =>
+          onSignals(['SIGINT'], () => {
+            interrupted = true;
+            Effect.runSync(
+              Console.log('\ninterrupted: finishing the runs in flight, starting no more')
+            );
+          })
+        ),
+        restore => Effect.sync(restore)
+      );
+
+      /** Nothing that could carry a credential is written. */
+      const redact = (text: string) => {
+        const cleaned = text.replaceAll(proxy.token, '<proxy-token>');
+
+        return cleaned.includes(key) || /sk-ant-/.test(cleaned)
+          ? fail('Refusing to write a log that contains an API key.')
+          : Effect.succeed(cleaned);
+      };
+
+      const driverFor = (arm: Arm, budgetUsd: number, onEvent: (event: unknown) => void): Driver =>
+        // The Claude Code binary exists exactly when the batch runs Claude Code.
+        binary !== undefined
+          ? claudeCodeDriver({
+              model: options.model,
+              proxy,
+              binary,
+              withSkill: arm === 'skill',
+              budgetUsd,
+              deadlineMs: RUN_DEADLINE_MS,
+              maxCommands: MAX_COMMANDS,
+              onEvent,
+            })
+          : loopDriver(
+              inputs =>
+                anthropicAdapter({
+                  baseURL: 'https://api.anthropic.com',
+                  apiKey: key,
+                  model: options.model,
+                  maxTokens: MAX_OUTPUT_TOKENS,
+                  ...inputs,
+                }),
+              { skill: arm === 'skill' ? 'system-prompt' : 'none', scrubbed: false }
+            );
+
+      const runOne = Effect.fnUntraced(function* (plan: Planned) {
+        const name = `${plan.journey.id}.${plan.arm}.${plan.attempt}`;
+        const remaining = options.maxCostUsd - spent;
+
+        if (interrupted || remaining <= 0) {
+          yield* Console.log(`  skipped ${name}: ${interrupted ? 'interrupted' : 'budget spent'}`);
+          return;
+        }
+
+        const events: unknown[] = [];
+        const started = Date.now();
+        const refusedBefore = proxy.refused().length;
+
+        let run: JourneyRun | undefined;
+
+        yield* Effect.gen(function* () {
+          const finished = yield* fromPromise(() =>
+            runJourneyWith(
+              plan.journey,
+              driverFor(plan.arm, Math.min(options.runBudgetUsd, remaining), event =>
+                events.push(event)
+              )
+            )
+          );
+
+          run = finished;
+          const { result, detours, costUsd } = yield* attempt(() => {
+            const checks = plan.journey.checks(finished);
+            const detours = (plan.journey.detours?.(finished) ?? []).filter(detour => !detour.ok);
+            const stop =
+              typeof finished.transcript.stop === 'string'
+                ? finished.transcript.stop
+                : finished.transcript.stop.provider;
+            // A harness or provider failure says nothing about the agent.
+            const refused = proxy.refused().slice(refusedBefore);
+            const infra = stop.startsWith('exited ') || refused.length > 0;
+            const costUsd = finished.usage?.costUsd ?? 0;
+            const result: RunRecord = {
+              journey: plan.journey.id,
+              split: plan.journey.split,
+              arm: plan.arm,
+              attempt: plan.attempt,
+              fingerprint: plan.fingerprint,
+              outcome: runOutcome(infra, checks),
+              checks: checks.map(check => ({
+                name: check.name,
+                ok: check.ok,
+                // JSON leaves out an undefined `seen`, so a passing check records none.
+                seen: check.ok ? undefined : JSON.stringify(check.seen ?? null).slice(0, 500),
+              })),
+              detours: detours.map(detour => ({
+                name: detour.name,
+                ok: false,
+                seen: JSON.stringify(detour.seen ?? null).slice(0, 500),
+              })),
+              stop,
+              modelTurns: finished.transcript.modelTurns,
+              commands: finished.transcript.commands.map(item => ({
+                command: item.command,
+                exitCode: item.exitCode,
+              })),
+              costUsd,
+              durationMs: Date.now() - started,
+              error: infra ? `stop: ${stop}; proxy refused: ${refused.join('; ')}` : undefined,
+            };
+
+            return { result, detours, costUsd };
+          });
+
+          spent += costUsd;
+          yield* fs.writeFileString(
+            path.join(directory, 'logs', `${name}.json`),
+            yield* redact(
+              JSON.stringify(
+                {
+                  ...result,
+                  transcript: finished.transcript,
+                  requests: finished.requests,
+                  events,
+                },
+                null,
+                2
+              )
+            )
+          );
+          yield* record(result);
+          yield* Console.log(
+            `  ${result.outcome.padEnd(6)} ${name}  $${costUsd.toFixed(3)}  ${result.commands.length} cmd  ${detours.length} detour(s)`
+          );
+        }).pipe(
+          Effect.catch(error =>
+            Effect.gen(function* () {
+              const message = error.message;
+
+              yield* record({
+                journey: plan.journey.id,
+                split: plan.journey.split,
+                arm: plan.arm,
+                attempt: plan.attempt,
+                fingerprint: plan.fingerprint,
+                outcome: 'infra',
+                checks: [],
+                detours: [],
+                stop: 'error',
+                modelTurns: 0,
+                commands: [],
+                costUsd: 0,
+                durationMs: Date.now() - started,
+                error: (yield* redact(message)).slice(0, 1000),
+              });
+              yield* Console.log(`  infra  ${name}  ${message.slice(0, 200)}`);
+            })
+          ),
+          Effect.ensuring(
+            Effect.suspend(() => {
+              const finished = run;
+
+              return finished === undefined
+                ? Effect.void
+                : Effect.promise(() => finished.rig.stop());
+            })
+          )
+        );
+      });
+
+      yield* Effect.forEach(planned, runOne, {
+        concurrency: options.concurrency,
+        discard: true,
+      });
     })
   );
-} finally {
-  await proxy.close();
-}
 
-const summary = renderSummary(info, readBatch(directory).runs);
-writeFileSync(join(directory, 'summary.md'), summary);
-process.stdout.write(`\n${summary}`);
-console.log(`results   ${directory}`);
+  const summary = renderSummary(info, (yield* attempt(() => readBatch(directory))).runs);
+
+  yield* fs.writeFileString(path.join(directory, 'summary.md'), summary);
+  yield* writeStdout(`\n${summary}`);
+  yield* Console.log(`results   ${directory}`);
+});
+
+const runCommandDefinition = Command.make(
+  'run',
+  {
+    model: Flag.String('model').pipe(
+      Flag.withDescription(`The model the agent runs with: ${ALLOWED_MODELS.join(', ')}.`),
+      Flag.optional
+    ),
+    agent: Flag.String('agent').pipe(
+      Flag.withDescription(
+        'claude-code: Claude Code with the skill installed; loop: the minimal loop with the skill as system prompt.'
+      ),
+      Flag.withDefault('claude-code')
+    ),
+    runs: Flag.String('runs').pipe(
+      Flag.withDescription('Runs per journey and arm.'),
+      Flag.withDefault('3')
+    ),
+    arms: Flag.String('arms').pipe(
+      Flag.withDescription('Which arms to run: skill, no-skill, or both separated by a comma.'),
+      Flag.withDefault('skill')
+    ),
+    split: Flag.String('split').pipe(
+      Flag.withDescription('Which journeys: train, holdout or all.'),
+      Flag.withDefault('all')
+    ),
+    journeys: Flag.String('journeys').pipe(
+      Flag.withDescription('Exactly these journeys, by comma-separated id.'),
+      Flag.optional
+    ),
+    maxCostUsd: Flag.String('max-cost-usd').pipe(
+      Flag.withDescription('Stop starting runs once this much is spent, in USD.'),
+      Flag.withDefault('2')
+    ),
+    runBudgetUsd: Flag.String('run-budget-usd').pipe(
+      Flag.withDescription('Claude Code stops a single run at this cost, in USD.'),
+      Flag.withDefault('0.5')
+    ),
+    concurrency: Flag.String('concurrency').pipe(
+      Flag.withDescription('Runs at once.'),
+      Flag.withDefault('2')
+    ),
+    label: Flag.String('label').pipe(
+      Flag.withDescription('Appended to the batch id.'),
+      Flag.optional
+    ),
+    force: Flag.Boolean('force').pipe(
+      Flag.withDescription('Run everything, reusing no earlier run.'),
+      Flag.withDefault(false)
+    ),
+    dry: Flag.Boolean('dry').pipe(
+      Flag.withDescription('Print the plan; start nothing, spend nothing.'),
+      Flag.withDefault(false)
+    ),
+    smoke: Flag.Boolean('smoke').pipe(
+      Flag.withDescription('One journey, one run, to check the setup.'),
+      Flag.withDefault(false)
+    ),
+  },
+  runBatch
+).pipe(Command.withDescription('Run the journeys live, repeatedly, and record a batch.'));
+
+const batchArgument = (name: string, description: string) =>
+  Argument.String(name).pipe(Argument.withDescription(description));
+const BATCH_DESCRIPTION = 'A batch id under results/, or the path of a kept batch directory.';
+
+const reportCommand = Command.make(
+  'report',
+  { batch: batchArgument('batch', BATCH_DESCRIPTION) },
+  ({ batch }) => report(batch)
+).pipe(Command.withDescription("Print a batch's summary."));
+
+const compareCommand = Command.make(
+  'compare',
+  {
+    baseline: batchArgument('baseline', `The baseline batch. ${BATCH_DESCRIPTION}`),
+    candidate: batchArgument('candidate', `The candidate batch. ${BATCH_DESCRIPTION}`),
+    arm: Flag.String('arm').pipe(
+      Flag.withDescription('The arm to compare: skill or no-skill.'),
+      Flag.withDefault('skill')
+    ),
+    allowHarnessChange: Flag.Boolean('allow-harness-change').pipe(
+      Flag.withDescription('Compare batches whose harness differs.'),
+      Flag.withDefault(false)
+    ),
+  },
+  compare
+).pipe(Command.withDescription('Compare a candidate batch with a baseline batch.'));
+
+const keepCommand = Command.make(
+  'keep',
+  {
+    batch: batchArgument('batch', BATCH_DESCRIPTION),
+    decision: Argument.String('decision-name').pipe(
+      Argument.withDescription(
+        'The decision the batch supports; its records go to evals/<decision-name>/.'
+      )
+    ),
+  },
+  ({ batch, decision }) => keep(batch, decision)
+).pipe(Command.withDescription("Copy a batch's records and summary into evals/<decision-name>/."));
+
+const command = Command.make('eval', {}, () => requireSubcommand('eval')).pipe(
+  Command.withDescription(
+    'Live, repeated journey runs: the measurement a skill change is judged by.'
+  ),
+  Command.withSubcommands([runCommandDefinition, reportCommand, compareCommand, keepCommand])
+);
+
+// A SIGINT during `run` lets the runs in flight finish, so the runner does not interrupt on it.
+if (import.meta.main) runCommand(command, { interruptOnSignal: false });

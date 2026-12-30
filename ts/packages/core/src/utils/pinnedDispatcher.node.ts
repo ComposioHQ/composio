@@ -57,16 +57,23 @@ const lookupPinnedAddresses = (
   }
 
   const [address] = addresses;
+
   callback(null, address, isIP(address));
 };
 
 const knownBodyLength = (body: BodyInit | null | undefined): number | undefined => {
   if (body === null || body === undefined) return undefined;
+
   if (typeof body === 'string') return new TextEncoder().encode(body).byteLength;
+
   if (body instanceof URLSearchParams) return new TextEncoder().encode(body.toString()).byteLength;
+
   if (body instanceof ArrayBuffer) return body.byteLength;
+
   if (ArrayBuffer.isView(body)) return body.byteLength;
+
   if (body instanceof Blob) return body.size;
+
   return undefined;
 };
 
@@ -129,6 +136,7 @@ export const pinnedHttpFetch = async (
   const request = url.protocol === 'https:' ? httpsRequest : httpRequest;
   const headers = new Headers(normalized.headers);
   const bodyLength = knownBodyLength(init.body);
+
   if (bodyLength !== undefined && !headers.has('content-length')) {
     headers.set('content-length', String(bodyLength));
   }
@@ -145,6 +153,7 @@ export const pinnedHttpFetch = async (
       },
       incoming => {
         const headers = new Headers();
+
         for (let index = 0; index < incoming.rawHeaders.length; index += 2) {
           headers.append(incoming.rawHeaders[index], incoming.rawHeaders[index + 1]);
         }
@@ -153,6 +162,7 @@ export const pinnedHttpFetch = async (
         const body = [101, 103, 204, 205, 304].includes(status)
           ? null
           : (Readable.toWeb(incoming) as ReadableStream<Uint8Array>);
+
         resolve(
           new Response(body, {
             status,
@@ -169,14 +179,18 @@ export const pinnedHttpFetch = async (
       try {
         if (normalized.body) {
           const reader = normalized.body.getReader();
+
           while (true) {
             const { done, value } = await reader.read();
+
             if (done) break;
+
             if (!outgoing.write(value)) {
               await new Promise<void>(resolveDrain => outgoing.once('drain', resolveDrain));
             }
           }
         }
+
         outgoing.end();
       } catch (error) {
         outgoing.destroy(error instanceof Error ? error : new Error(String(error)));

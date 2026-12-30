@@ -40,8 +40,11 @@ const dockerArchitecture = (): 'arm64' | 'x64' => {
   const reported = execFileSync('docker', ['info', '--format', '{{.Architecture}}'], {
     encoding: 'utf8',
   }).trim();
+
   if (reported === 'aarch64' || reported === 'arm64') return 'arm64';
+
   if (reported === 'x86_64' || reported === 'amd64') return 'x64';
+
   throw new Error(`Unsupported Docker architecture: ${reported}`);
 };
 
@@ -60,9 +63,11 @@ export const ensureClaudeCodeBinary = (): string => {
     `${CLAUDE_CODE_VERSION}-linux-${architecture}`
   );
   const binary = join(directory, 'claude');
+
   if (existsSync(binary)) return binary;
 
   const scratch = mkdtempSync(join(tmpdir(), 'composio-e2e-claude-code-'));
+
   try {
     const packageName = `@anthropic-ai/claude-code-linux-${architecture}@${CLAUDE_CODE_VERSION}`;
     const tarball = execFileSync(
@@ -73,7 +78,9 @@ export const ensureClaudeCodeBinary = (): string => {
       .trim()
       .split('\n')
       .at(-1);
+
     if (!tarball) throw new Error(`npm pack ${packageName} printed no file name`);
+
     execFileSync('tar', ['xzf', join(scratch, tarball), '-C', scratch]);
     mkdirSync(directory, { recursive: true });
     renameSync(join(scratch, 'package', 'claude'), binary);
@@ -121,10 +128,13 @@ const TextPart = z.looseObject({ type: z.literal('text'), text: z.string() });
 /** A tool result's text, whether Claude Code sent a string or text blocks. */
 const resultText = (content: unknown): string => {
   if (typeof content === 'string') return content;
+
   if (!Array.isArray(content)) return '';
+
   return content
     .flatMap(part => {
       const parsed = TextPart.safeParse(part);
+
       return parsed.success ? [parsed.data.text] : [];
     })
     .join('\n');
@@ -203,6 +213,7 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
     const replies: Array<{ afterModelTurn: number; text: string }> = [];
     /** Bash calls that have started, by tool-use id, with the journal position at their start. */
     const running = new Map<string, { command: string; mark: number }>();
+
     let usage: Usage = ZERO_USAGE;
     let modelTurns = 0;
     let stop: StopReason | undefined;
@@ -210,8 +221,10 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
 
     const cutOff = (reason: string) => {
       if (stop === undefined) stop = { provider: reason };
+
       child.kill();
     };
+
     const send = async (text: string) => {
       try {
         await child.stdin.write(userMessage(text));
@@ -220,8 +233,11 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
         cutOff('stdin write failed');
       }
     };
+
     const deadline = setTimeout(() => cutOff('deadline'), options.deadlineMs);
+
     let ending: ReturnType<typeof setTimeout> | undefined;
+
     /**
      * Closing stdin ends the session, but a command the agent left running in
      * the background keeps Claude Code alive. The run is over once the agent
@@ -229,6 +245,7 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
      */
     const end = async () => {
       ending ??= setTimeout(() => child.kill(), END_GRACE_MS);
+
       try {
         await child.stdin.end();
       } catch {
@@ -239,34 +256,46 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
     const handle = async (event: z.infer<typeof StreamEvent>) => {
       const content = event.message?.content;
       const blocks = Array.isArray(content) ? content : [];
+
       if (event.type === 'assistant') {
         const text = blocks
           .filter(block => block.type === 'text' && block.text !== undefined)
           .map(block => block.text)
           .join('\n');
+
         if (text !== '') {
           messages.push(text);
           // The person reads what the agent writes as it writes it.
           person.hear(text, false);
         }
+
         for (const block of blocks) {
           if (block.type !== 'tool_use' || block.name !== 'Bash' || block.id === undefined)
             continue;
+
           const input = BashInput.safeParse(block.input);
+
           if (!input.success) continue;
+
           running.set(block.id, { command: input.data.command, mark: rig.fake.journal.mark() });
+
           if (running.size + commands.length > options.maxCommands) cutOff('command-limit');
         }
       }
+
       if (event.type === 'user') {
         for (const block of blocks) {
           if (block.type !== 'tool_result' || block.tool_use_id === undefined) continue;
+
           const started = running.get(block.tool_use_id);
+
           if (!started) continue;
+
           running.delete(block.tool_use_id);
           const payload = resultText(block.content);
           const exitCode = block.is_error ? Number(/^Exit code (\d+)/.exec(payload)?.[1] ?? 1) : 0;
           const output = BashResult.safeParse(event.tool_use_result);
+
           commands.push({
             command: started.command,
             exitCode,
@@ -278,6 +307,7 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
           commandRequests.push(rig.fake.journal.since(started.mark));
         }
       }
+
       if (event.type === 'result') {
         modelTurns += event.num_turns ?? 0;
         usage = {
@@ -290,17 +320,21 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
           // Claude Code reports the session's running total.
           costUsd: event.total_cost_usd ?? usage.costUsd,
         };
+
         if (event.subtype !== 'success') {
           stop = { provider: event.subtype ?? 'error' };
           await end();
           return;
         }
+
         const reply = person.hear(event.result ?? '', true);
+
         if (reply === undefined) {
           finished = true;
           await end();
           return;
         }
+
         replies.push({ afterModelTurn: modelTurns, text: reply });
         await send(reply);
       }
@@ -308,23 +342,34 @@ export const claudeCodeDriver = (options: ClaudeCodeOptions): Driver => ({
 
     await send(journey.prompt);
     const decoder = new TextDecoder();
+
     let buffer = '';
+
     for await (const chunk of child.stdout) {
       buffer += decoder.decode(chunk, { stream: true });
+
       for (let newline = buffer.indexOf('\n'); newline >= 0; newline = buffer.indexOf('\n')) {
         const line = buffer.slice(0, newline).trim();
+
         buffer = buffer.slice(newline + 1);
+
         if (line === '') continue;
+
         const raw: unknown = JSON.parse(line);
+
         options.onEvent?.(raw);
         const event = StreamEvent.safeParse(raw);
+
         if (event.success) await handle(event.data);
       }
     }
+
     const stderr = await new Response(child.stderr).text();
+
     await child.exited;
     clearTimeout(deadline);
     clearTimeout(ending);
+
     if (stop === undefined && !finished) {
       stop = { provider: `exited ${child.exitCode}: ${stderr.trim().slice(-300)}` };
     }

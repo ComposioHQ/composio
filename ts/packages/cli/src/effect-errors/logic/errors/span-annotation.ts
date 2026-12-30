@@ -27,6 +27,7 @@ import type { ErrorSpan } from 'effect-errors/types';
 // populated for both `Effect.fail` and `Effect.die`.
 export const extractSpanStackFrames = (reason: Reason<unknown>): ReadonlyArray<ErrorSpan> => {
   const frames: ErrorSpan[] = [];
+
   let frame = getOrUndefined(reasonAnnotations(reason), StackTrace);
 
   while (frame !== undefined) {

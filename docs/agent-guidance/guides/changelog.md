@@ -59,7 +59,7 @@ The release PR also regenerates `docs/content/reference/sdk-reference/` from the
 
 ## CLI release entries
 
-After stable publication, the CLI changelog workflow moves the shipped notes from `ts/packages/cli/CHANGELOG.md` into a version section and publishes the same notes to `docs/content/changelog/` in one PR. Write `Unreleased` notes as Markdown that can render in MDX. Use code spans for prose type syntax such as `Array<Tool>`.
+After stable publication, the CLI changelog workflow files the CLI changesets (`.changeset/cli-*.md`) that the release shipped under a version section in `ts/packages/cli/CHANGELOG.md`, publishes the same notes to `docs/content/changelog/`, and deletes the consumed changesets, in one PR. Write CLI changesets as Markdown that can render in MDX. Use code spans for prose type syntax such as `Array<Tool>`.
 
 ## Rules
 

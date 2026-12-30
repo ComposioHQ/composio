@@ -10,8 +10,13 @@
  * It runs outside the Effect runtime, so it works with promises, and writes the script's output to
  * the streams it is given (`scriptOutputStreams` in production).
  */
-import { formatWithOptions } from 'node:util';
+// eslint-disable-next-line no-restricted-imports -- sync read for the script's process.loadEnvFile(), outside the Effect runtime
+import { readFileSync } from 'node:fs';
+// eslint-disable-next-line no-restricted-imports -- resolves the script's process.loadEnvFile() path outside the Effect runtime
+import * as path from 'node:path';
+import { formatWithOptions, parseEnv } from 'node:util';
 import process from 'node:process';
+import { Result } from 'effect';
 import { Host, Runtime, StreamingResponse } from 'psychoscript';
 import { SourceMapConsumer } from 'source-map-js';
 import { makeZodBridge } from './zod-bridge';
@@ -35,13 +40,9 @@ export type RunScriptHelpers = {
   readonly search: (query: string, options: unknown, signal: AbortSignal) => Promise<unknown>;
   readonly proxy: (
     toolkit: string,
-    signal: AbortSignal
+    options: unknown
   ) => Promise<(input: unknown, init: unknown, signal: AbortSignal) => Promise<Response>>;
-  /** A plain JSON description of `proxy()`, exposed as `proxy.schema`. */
-  readonly proxySchema: unknown;
   readonly removedSubAgentMessage: string;
-  readonly runContext: unknown;
-  readonly consumerContext: unknown;
 };
 
 export type RunScriptIo = {
@@ -98,6 +99,12 @@ const settle = (run: () => Promise<unknown>) =>
     value => ({ ok: true as const, value }),
     (error: unknown) => ({ ok: false as const, error: errorData(error) })
   );
+
+const settleSync = (run: () => unknown) =>
+  Result.match(Result.try(run), {
+    onSuccess: value => ({ ok: true as const, value }),
+    onFailure: error => ({ ok: false as const, error: errorData(error) }),
+  });
 
 const BLOB_KEY = '__composioBlob';
 
@@ -384,11 +391,11 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
         stdoutIsTTY: io.stdoutIsTTY,
         stderrIsTTY: io.stderrIsTTY,
       },
-      __composioContext: {
-        run: helpers.runContext ?? null,
-        consumer: helpers.consumerContext ?? null,
-      },
-      __composioProxySchema: helpers.proxySchema ?? null,
+      __composioLoadEnvFile: Host.fn(([file]) =>
+        settleSync(() =>
+          parseEnv(readFileSync(path.resolve(params.cwd, String(file ?? '.env')), 'utf8'))
+        )
+      ),
       __composioRemovedSubAgentMessage: helpers.removedSubAgentMessage,
       __composioWrite: Host.fn(([stream, chunk]) => {
         write(stream === 'stderr' ? 'stderr' : 'stdout', String(chunk));
@@ -460,7 +467,7 @@ export const runScriptProgram = async (params: RunScriptParams): Promise<RunScri
                 case 'search':
                   return helpers.search(String(first), second, call.signal);
                 case 'proxy': {
-                  const proxyFetch = await helpers.proxy(String(first), call.signal);
+                  const proxyFetch = await helpers.proxy(String(first), second);
                   proxyFetches.push(proxyFetch);
                   const toolkit: unknown = Reflect.get(proxyFetch, 'toolkit');
                   return {

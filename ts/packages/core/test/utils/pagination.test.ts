@@ -12,7 +12,6 @@ describe('pagination', () => {
         items: [{ id: 1, name: 'Item 1' }],
         next_cursor: null,
       });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([{ id: 1, name: 'Item 1' }]);
@@ -37,7 +36,6 @@ describe('pagination', () => {
           items: [{ id: 3, name: 'Item 3' }],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([
@@ -64,7 +62,6 @@ describe('pagination', () => {
         items: [],
         next_cursor: null,
       });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([]);
@@ -76,7 +73,6 @@ describe('pagination', () => {
         items: [{ id: 1, name: 'Item 1' }],
         next_cursor: undefined,
       });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([{ id: 1, name: 'Item 1' }]);
@@ -94,7 +90,6 @@ describe('pagination', () => {
           items: [{ id: 2 }],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([{ id: 1 }, { id: 2 }]);
@@ -112,7 +107,6 @@ describe('pagination', () => {
           items: [{ id: 2 }],
           next_cursor: undefined,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([{ id: 1 }, { id: 2 }]);
@@ -197,7 +191,6 @@ describe('pagination', () => {
           items: [{ id: 5 }, { id: 6 }, { id: 7 }, { id: 8 }, { id: 9 }],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toHaveLength(9);
@@ -213,6 +206,7 @@ describe('pagination', () => {
       await getAllPages(mockFetch);
 
       const firstCall = mockFetch.mock.calls[0][0];
+
       expect(firstCall).not.toHaveProperty('cursor');
       expect(firstCall).toEqual({ limit: 100 });
     });
@@ -232,6 +226,7 @@ describe('pagination', () => {
       await getAllPages(mockFetch);
 
       const secondCall = mockFetch.mock.calls[1][0];
+
       expect(secondCall).toHaveProperty('cursor', 'cursor-1');
       expect(secondCall).toHaveProperty('limit', 100);
     });
@@ -272,7 +267,6 @@ describe('pagination', () => {
           ],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toHaveLength(2);
@@ -308,7 +302,6 @@ describe('pagination', () => {
           items: [{ id: 1 }],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([{ id: 1 }]);
@@ -330,7 +323,6 @@ describe('pagination', () => {
           items: [],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([]);
@@ -349,7 +341,6 @@ describe('pagination', () => {
           items: [{ id: 2 }],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([{ id: 1 }, { id: 2 }]);
@@ -371,7 +362,6 @@ describe('pagination', () => {
           items: [{ id: 2 }],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result).toEqual([{ id: 1 }, { id: 2 }]);
@@ -407,7 +397,6 @@ describe('pagination', () => {
           items: [{ id: 6 }, { id: 7 }, { id: 8 }],
           next_cursor: null,
         });
-
       const result = await getAllPages(mockFetch);
 
       expect(result.map(item => item.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);

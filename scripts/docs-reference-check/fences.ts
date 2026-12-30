@@ -20,17 +20,22 @@ export const decodeFenceOptions = (
   meta: string | null | undefined
 ): Effect.Effect<FenceMode, FenceOptionError> => {
   const text = meta?.trim() ?? '';
+
   if (text === '') return Effect.succeed(CHECKED);
+
   if (text === 'signature') return Effect.succeed(SIGNATURE);
+
   const nocheck = NOCHECK.exec(text);
+
   if (nocheck !== null) {
     const reason = nocheck[1] ?? '';
+
     if (!/\S/.test(reason)) {
       return Effect.fail(optionError(text, 'nocheck needs a non-empty reason'));
     }
+
     return Effect.succeed({ _tag: 'OptedOut', reason });
   }
-  return Effect.fail(
-    optionError(text, 'expected `signature` or `nocheck="<non-empty reason>"`')
-  );
+
+  return Effect.fail(optionError(text, 'expected `signature` or `nocheck="<non-empty reason>"`'));
 };

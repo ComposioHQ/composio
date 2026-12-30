@@ -34,13 +34,17 @@ export class ConstDeclaration implements BasicBuilder {
     if (this.docComment) {
       writer.write(this.docComment);
     }
+
     if (this.isDeclared) {
       writer.write('declare ');
     }
+
     writer.write('const ').write(this.name);
+
     if (this.type) {
       writer.write(': ').write(this.type);
     }
+
     if (this.value) {
       writer.write(' = ').write(this.value);
     }

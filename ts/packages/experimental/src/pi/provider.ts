@@ -57,12 +57,14 @@ export class PiProvider extends BaseAgenticProvider<
         try {
           const args = normalizeToolArguments(params, composioTool.slug);
           const result = await executeTool(composioTool.slug, args);
+
           return toPiResult(result, formatter, {
             slug: composioTool.slug,
             error: (result as ToolExecuteResponse | undefined)?.error,
           });
         } catch (error) {
           if (!catchErrors) throw error;
+
           return toPiErrorResult(error, formatter, { slug: composioTool.slug });
         }
       },

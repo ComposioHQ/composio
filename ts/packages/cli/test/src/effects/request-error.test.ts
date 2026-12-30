@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect } from 'effect';
 import { extractErrorDetails } from 'src/effect-errors/logic/errors/extract-error-details';
 import { failedWith, requestError } from 'src/effects/request-error';
@@ -27,7 +27,6 @@ describe('failedWith', () => {
   it.effect('replaces a failure with the error, keeping the failure as its cause', () =>
     Effect.gen(function* () {
       const cause = new TypeError('fetch failed');
-
       const error = yield* Effect.fail(cause).pipe(
         failedWith(WidgetsRequestError, 'Failed to list widgets.'),
         Effect.flip

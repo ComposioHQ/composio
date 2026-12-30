@@ -10,6 +10,7 @@ async function sessionExecuteMeta(): Promise<void> {
     'COMPOSIO_SEARCH_TOOLS',
     { queries: [{ use_case: 'send an email' }] }
   );
+
   void result;
   await session.executeMeta('COMPOSIO_MANAGE_CONNECTIONS');
   await session.executeMeta(
@@ -31,9 +32,11 @@ async function sessionExecuteMeta(): Promise<void> {
   await session.executeMeta('GMAIL_SEND_EMAIL');
 
   const withMcp = await composio.create('user_123', { mcp: true });
+
   await withMcp.executeMeta('COMPOSIO_SEARCH_TOOLS');
 
   const reused = await composio.use('session_123');
+
   await reused.executeMeta('COMPOSIO_SEARCH_TOOLS');
 }
 

@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@effect/vitest';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import { Effect, Option } from 'effect';
 import {
   buildAuthConfigCreateRequest,
@@ -103,7 +103,7 @@ describe('buildAuthConfigCreateRequest', () => {
       },
     },
   ])('[Given] $name [Then] builds the matching request', ({ input, expected }) => {
-    expect(buildAuthConfigCreateRequest(input)).toStrictEqual(expected);
+    expect<unknown>(buildAuthConfigCreateRequest(input)).toStrictEqual(expected);
   });
 });
 
@@ -112,11 +112,13 @@ describe('runAuthConfigsCreate', () => {
     const { layer, outputs } = AuthConfigsHandlerTest({
       authConfigsData: { createResponse },
     });
+
     return Effect.gen(function* () {
       yield* runAuthConfigsCreate(params);
 
       expect(outputs).toEqual([JSON.stringify(createResponse, null, 2)]);
       const decoration = (yield* MockConsole.getLines({ stripAnsi: true })).join('\n');
+
       expect(decoration).toContain('Auth config created.');
       expect(decoration).toContain('[New Auth Config]');
     }).pipe(Effect.provide(layer));
@@ -131,6 +133,7 @@ describe('runAuthConfigsCreate', () => {
       const { layer, outputs } = AuthConfigsHandlerTest({
         repository: { createAuthConfig: () => Effect.die('createAuthConfig must not be called') },
       });
+
       return Effect.gen(function* () {
         const failure = yield* runAuthConfigsCreate({
           ...params,
@@ -138,14 +141,16 @@ describe('runAuthConfigsCreate', () => {
           customCredentials: Option.some(customCredentials),
         }).pipe(Effect.flip);
 
-        expect(failure).toMatchObject({
-          _tag: 'commands/CommandInputError',
-          command: 'dev auth-configs create',
-          option: '--custom-credentials',
-          message: expect.stringMatching(
-            /^Invalid JSON in --custom-credentials\. Please provide valid JSON\.\nExample:\n> composio dev auth-configs create /
-          ),
-        });
+        expect<unknown>(failure).toEqual(
+          expect.objectContaining({
+            _tag: 'commands/CommandInputError',
+            command: 'dev auth-configs create',
+            option: '--custom-credentials',
+            message: expect.stringMatching(
+              /^Invalid JSON in --custom-credentials\. Please provide valid JSON\.\nExample:\n> composio dev auth-configs create /
+            ),
+          })
+        );
         // The invocation prints a usage failure on stderr and exits 1.
         expect(isUsageFailure(failure)).toBe(true);
         expect(yield* MockConsole.getLines()).toEqual([]);
@@ -160,12 +165,13 @@ describe('runAuthConfigsCreate', () => {
         createAuthConfig: () => Effect.fail(notFoundError('Toolkit not found')),
       },
     });
+
     return Effect.gen(function* () {
       const exit = yield* Effect.exit(runAuthConfigsCreate({ ...params, toolkit: 'nope' }));
-
       const stderr = (yield* MockConsole.getLines({ stream: 'stderr', stripAnsi: true })).join(
         '\n'
       );
+
       expect(stderr).toContain('Failed to create auth config.');
       expect(stderr).toContain(
         'Check available auth schemes for "nope":\n> composio dev toolkits info "nope"'

@@ -11,7 +11,7 @@ class TestToolkitVersion:
 
     def test_get_toolkit_version_with_string(self):
         """Test get_toolkit_version with string parameter."""
-        result = get_toolkit_version("github", "v1.0.0")
+        result = get_toolkit_version("github", "v1.0.0")  # ty: ignore[invalid-argument-type]
         assert result == "v1.0.0"
 
     def test_get_toolkit_version_with_dict(self):
@@ -33,7 +33,7 @@ class TestToolkitVersion:
 
     def test_get_toolkit_versions_with_string(self):
         """Test get_toolkit_versions with string parameter."""
-        result = get_toolkit_versions("v1.0.0")
+        result = get_toolkit_versions("v1.0.0")  # ty: ignore[invalid-argument-type]
         assert result == "v1.0.0"
 
     def test_get_toolkit_versions_with_dict(self):
@@ -102,10 +102,10 @@ class TestToolkitVersion:
             result = get_toolkit_versions(None)
 
             # Should be normalized to lowercase
-            assert "github" in result
-            assert "openai" in result
-            assert result["github"] == "v1.0.0"
-            assert result["openai"] == "v2.0.0"
+            assert "github" in result  # ty: ignore[unsupported-operator]
+            assert "openai" in result  # ty: ignore[unsupported-operator]
+            assert result["github"] == "v1.0.0"  # ty: ignore[invalid-argument-type, not-subscriptable]
+            assert result["openai"] == "v2.0.0"  # ty: ignore[invalid-argument-type, not-subscriptable]
 
     def test_user_dict_case_normalization(self):
         """Test that user-provided dictionary keys are normalized to lowercase."""
@@ -141,7 +141,7 @@ class TestToolkitVersion:
         with pytest.MonkeyPatch().context() as m:
             # Test 1: String global version overrides everything
             m.setenv("COMPOSIO_TOOLKIT_VERSION_GITHUB", "env_version")
-            result = get_toolkit_version("github", "global_version")
+            result = get_toolkit_version("github", "global_version")  # ty: ignore[invalid-argument-type]
             assert result == "global_version"
 
             # Test 2: User dict overrides env vars

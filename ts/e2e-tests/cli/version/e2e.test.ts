@@ -21,6 +21,7 @@ e2e(import.meta.url, {
   },
   defineTests: ({ runCmd }) => {
     const expectedVersion = String(cliPkg.version ?? '').trim();
+
     let versionResult: E2ETestResult;
     let updateAvailableResult: E2ETestResult;
     let unknownStatusResult: E2ETestResult;

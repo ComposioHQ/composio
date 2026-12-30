@@ -77,15 +77,21 @@ export interface RequestIdentity {
 
 const classifyKey = (key: string): KeyClass => {
   if (key.startsWith('uk_') || key.startsWith('uak_')) return 'user';
+
   if (key.startsWith('ak_')) return 'project';
+
   if (key.startsWith('cak_')) return 'agent';
+
   return 'unrecognized';
 };
 
 const bearerToken = (headers: Headers): string | null => {
   const value = headers.get('authorization');
+
   if (!value) return null;
+
   const match = /^Bearer\s+(.+)$/i.exec(value);
+
   return match?.[1] ?? null;
 };
 
@@ -100,8 +106,10 @@ export const identify = (headers: Headers, world: World): RequestIdentity => {
   }
 
   const keyClass = classifyKey(key);
+
   if (keyClass === 'project') {
     const project = world.projectForApiKey(key);
+
     return {
       keyClass,
       key,
@@ -125,6 +133,7 @@ export class Journal {
 
   record(entry: Omit<JournalEntry, 'seq'>): JournalEntry {
     const recorded = { ...entry, seq: this.log.length + 1 };
+
     this.log.push(recorded);
     return recorded;
   }

@@ -1,7 +1,7 @@
-import { Config, Option, Schema } from 'effect';
+import { Config, Option, Predicate, Schema } from 'effect';
 import * as constants from 'src/constants';
 import type { EnvBackend } from './backend';
-import { flag, optionalLogLevel, optionalString } from './env';
+import { developerOverride, flag, optionalFlag, optionalLogLevel, optionalString } from './env';
 
 const ENVIRONMENT = optionalString('COMPOSIO_ENVIRONMENT');
 
@@ -83,6 +83,12 @@ export const APP_CONFIG = {
   // Override the Composio agents service URL
   AGENTS_BASE_URL: optionalString('COMPOSIO_AGENTS_BASE_URL'),
 
+  // Install skills from another manifest, in a development build only
+  SKILL_MANIFEST_URL: developerOverride('COMPOSIO_SKILL_MANIFEST_URL'),
+
+  // Pick a variant of the skill from the manifest instead of the assigned one
+  SKILL_VARIANT: optionalString('COMPOSIO_SKILL_VARIANT'),
+
   // Sign forwarded trigger payloads with this secret
   WEBHOOK_SECRET: optionalString('COMPOSIO_WEBHOOK_SECRET'),
 
@@ -92,6 +98,19 @@ export const APP_CONFIG = {
   RUN_OUTPUT_DIR: optionalString('COMPOSIO_RUN_OUTPUT_DIR'),
   // Staged file path -> name and MIME type, for the Files a `composio run` script passed to `execute()`
   RUN_STAGED_FILES_FILE: optionalString('COMPOSIO_RUN_STAGED_FILES_FILE'),
+
+  // Whether the CLI may update itself in the background (`src/services/auto-update.ts`).
+  // COMPOSIO_NO_AUTO_UPDATE turns it off; `0` turns it on in CI and containers, which skip it by
+  // default. Kubernetes sets KUBERNETES_SERVICE_HOST in every pod, and Podman, systemd-nspawn and
+  // others set `container`.
+  AUTO_UPDATE_ENV: Config.all({
+    noAutoUpdate: optionalFlag('COMPOSIO_NO_AUTO_UPDATE'),
+    ci: flag('CI'),
+    kubernetes: optionalString('KUBERNETES_SERVICE_HOST').pipe(
+      Config.map(Predicate.isNotUndefined)
+    ),
+    containerVariable: optionalString('container').pipe(Config.map(Predicate.isNotUndefined)),
+  }),
 
   // Disable connected account cache (defaults to true — cache is off by default)
   DISABLE_CONNECTED_ACCOUNT_CACHE: flag('COMPOSIO_DISABLE_CONNECTED_ACCOUNT_CACHE', true),

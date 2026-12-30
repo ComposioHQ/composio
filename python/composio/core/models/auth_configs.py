@@ -121,14 +121,14 @@ class AuthConfigs(Resource):
         """
         return self._client.auth_configs.update(
             nanoid=nanoid,
-            type=options["type"],  # type: ignore
-            credentials=options.get("credentials", self._client.not_given),
+            type=options["type"],
+            credentials=options.get("credentials", self._client.not_given),  # ty: ignore[invalid-argument-type]
             is_enabled_for_tool_router=options.get(
                 "is_enabled_for_tool_router", self._client.not_given
-            ),
+            ),  # ty: ignore[invalid-argument-type]
             tool_access_config=options.get(
                 "tool_access_config", self._client.not_given
-            ),
+            ),  # ty: ignore[invalid-argument-type]
         )
 
     def delete(

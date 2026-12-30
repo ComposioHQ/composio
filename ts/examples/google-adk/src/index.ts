@@ -42,6 +42,7 @@ for await (const event of runner.runAsync({
   for (const part of event.content?.parts ?? []) {
     if (part.functionCall) console.log(`Calling ${part.functionCall.name}`);
   }
+
   if (isFinalResponse(event) && event.content?.parts?.[0]?.text) {
     console.log(event.content.parts[0].text);
   }

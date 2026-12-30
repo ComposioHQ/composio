@@ -13,6 +13,7 @@ export const buildCliReleaseVersionDefineArgs = (
   if (!releaseTag?.trim()) return [];
 
   const releaseVersion = extractCliReleaseVersion(releaseTag);
+
   if (!releaseVersion) {
     throw new Error(`Invalid Composio CLI release tag: ${releaseTag}`);
   }

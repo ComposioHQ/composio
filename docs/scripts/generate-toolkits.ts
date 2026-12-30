@@ -329,6 +329,33 @@ export function transformToolkit(raw: unknown): Toolkit {
   };
 }
 
+/**
+ * Light entry for public/data/toolkits-list.json (landing page + public
+ * catalog). `managedAuth` is true when Composio offers managed auth for at
+ * least one of the toolkit's auth schemes.
+ */
+export function toToolkitListItem({
+  slug,
+  name,
+  logo,
+  category,
+  toolCount,
+  triggerCount,
+  composioManagedAuthSchemes,
+  instant,
+}: Toolkit) {
+  return {
+    slug,
+    name,
+    logo,
+    category,
+    toolCount,
+    triggerCount,
+    managedAuth: (composioManagedAuthSchemes?.length ?? 0) > 0,
+    ...(instant ? { instant } : {}),
+  };
+}
+
 export function shouldPublishToolkit(raw: unknown): boolean {
   return isPublicToolkitSlug(transformToolkit(raw).slug);
 }
@@ -396,15 +423,7 @@ async function main() {
 
   // Write light file (for landing page - imported in client component)
   // Excludes tools and triggers arrays to keep bundle size small
-  const toolkitsLight = toolkits.map(({ slug, name, logo, category, toolCount, triggerCount, instant }) => ({
-    slug,
-    name,
-    logo,
-    category,
-    toolCount,
-    triggerCount,
-    ...(instant ? { instant } : {}),
-  }));
+  const toolkitsLight = toolkits.map(toToolkitListItem);
   await writeFile(join(OUTPUT_DIR, 'toolkits-list.json'), JSON.stringify(toolkitsLight, null, 2));
 
   const fullSizeKB = Math.round(JSON.stringify(toolkits).length / 1024);

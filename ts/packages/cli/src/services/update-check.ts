@@ -7,10 +7,23 @@ import semver from 'semver';
 import { bold, cyanBright, dim } from 'src/ui/colors';
 import { GITHUB_CONFIG } from 'src/config';
 import { captureServices } from 'src/effects/capture-services';
+import {
+  CLI_RELEASE_METADATA_URL,
+  isOfficialReleaseSource,
+  parseLatestStableReleaseMetadata,
+  releaseAssetDownloadUrl,
+  releasesApiUrl,
+  type GitHubRepoConfig,
+} from 'src/effects/resolve-cli-release';
+import { VERIFY_CERTIFICATES } from 'src/effects/verify-certificates';
 import { APP_VERSION } from '../constants';
+import { queueAutoUpdate, runningInstallation } from './auto-update';
+import { showOutcomeNotice } from './auto-update-outcome';
+import { type CommandIdentity, commandPathOf } from 'src/invocation/command-identity';
 import type { InvocationHookShape } from './invocation-hook';
 import { NodeOs } from './node-os';
 import { resolveBinaryAssetName, resolveRunningCliVersion } from './run-companion-modules';
+import { isSkillRefreshInvocation, queueSkillRefresh } from './skill-refresh';
 import { TerminalUI } from './terminal-ui';
 
 /**
@@ -20,12 +33,15 @@ import { TerminalUI } from './terminal-ui';
  * block or fail. A command opts out of either in its `CommandMeta` (`src/commands/index.ts`):
  *
  *   UpdateNotice             — reads a tiny cached JSON file (~1 ms)
- *   BackgroundUpdateCheck    — fire-and-forget fetch, no await
+ *   BackgroundUpdateCheck    — fire-and-forget fetch, then the detached updater when behind
  *
  * Strategy:
- *   Uses GitHub's releases API and only considers stable @composio/cli releases
- *   that include the binary asset for the current platform. The result is cached
- *   to ~/.composio/update-check.json and refreshed at most once every 24 hours.
+ *   Only considers stable @composio/cli releases that include the binary asset for the
+ *   current platform. For the official source, reads the latest stable tag from the
+ *   `cli-release-metadata` branch and checks its binary with a HEAD request, neither of which
+ *   spends GitHub's REST API rate limit; otherwise, or when that fails, uses GitHub's releases
+ *   API. The result is cached to ~/.composio/update-check.json and refreshed at most once
+ *   every 24 hours.
  */
 
 const CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000; // 24 hours
@@ -57,7 +73,9 @@ const toCheckStatus = (params: {
   readonly versionsKnown: boolean;
 }): UpdateStatus['checkStatus'] => {
   if (params.updateAvailable) return 'update-available';
+
   if (!params.versionsKnown) return 'unknown';
+
   return 'up-to-date';
 };
 
@@ -90,11 +108,36 @@ export interface UpdateCheckConfig {
   readonly binaryAssetName: string | undefined;
   readonly accessToken: string | undefined;
   readonly fetchFn: (url: string, init?: RequestInit) => Promise<Response>;
+  /**
+   * Set for the official source: where the latest stable tag is published, and the download
+   * URL of a release asset, tried before `releasesUrl`.
+   */
+  readonly stableReleaseMetadata?:
+    | {
+        readonly latestTagUrl: string;
+        readonly assetUrl: (tag: string, assetName: string) => string;
+      }
+    | undefined;
 }
+
+/**
+ * The metadata branch and download path for the official source, which publishes them; none
+ * for a custom `COMPOSIO_GITHUB_API_BASE_URL`, which stays on the releases API.
+ */
+export const stableReleaseMetadataFor = (
+  github: GitHubRepoConfig
+): UpdateCheckConfig['stableReleaseMetadata'] =>
+  isOfficialReleaseSource(github)
+    ? {
+        latestTagUrl: CLI_RELEASE_METADATA_URL,
+        assetUrl: (tag, assetName) => releaseAssetDownloadUrl({ assetName, tag }),
+      }
+    : undefined;
 
 const defaultStateFile = Effect.gen(function* () {
   const path = yield* Path.Path;
   const os = yield* NodeOs;
+
   return path.join(os.homedir, '.composio', 'update-check.json');
 });
 
@@ -103,23 +146,34 @@ const defaultConfig = (stateFile: string) =>
     const os = yield* NodeOs;
     const currentVersion = yield* resolveRunningCliVersion(process.execPath, APP_VERSION);
     const github = yield* Effect.orDie(GITHUB_CONFIG);
+
     return {
       stateFile,
       currentVersion,
       checkIntervalMs: CHECK_INTERVAL_MS,
-      releasesUrl: `${github.apiBaseUrl}/repos/${github.owner}/${github.repo}/releases?per_page=100`,
+      releasesUrl: `${releasesApiUrl(github)}?per_page=100`,
       binaryAssetName: resolveBinaryAssetName({ platform: os.platform, arch: os.arch }),
       accessToken: github.accessToken,
-      fetchFn: fetch,
+      fetchFn: (url, init) => fetch(url, { ...init, ...VERIFY_CERTIFICATES }),
+      stableReleaseMetadata: stableReleaseMetadataFor(github),
     } satisfies UpdateCheckConfig;
   });
 
 const attemptFileFor = (stateFile: string) => `${stateFile}.attempt`;
 
+const readUpdateCheckState = (stateFile: string) =>
+  Effect.gen(function* () {
+    const fs = yield* FileSystem.FileSystem;
+    const raw = yield* fs.readFileString(stateFile);
+
+    return yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(raw);
+  });
+
 const writeJsonFile = (file: string, value: unknown) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     yield* fs.makeDirectory(path.dirname(file), { recursive: true });
     yield* fs.writeFileString(file, JSON.stringify(value, null, 2));
   });
@@ -144,23 +198,30 @@ export function parseLatestVersionFromReleases(
   if (!binaryAssetName || !Array.isArray(releases)) return undefined;
 
   let latest: string | undefined;
+
   for (const release of releases) {
     if (!Predicate.isObject(release)) continue;
 
     const candidate = release;
+
     if (typeof candidate.tag_name !== 'string') continue;
+
     if (candidate.prerelease === true || candidate.draft === true) continue;
+
     if (!Array.isArray(candidate.assets)) continue;
 
     const hasRequiredBinary = candidate.assets.some(
       asset => Predicate.hasProperty(asset, 'name') && asset.name === binaryAssetName
     );
+
     if (!hasRequiredBinary) continue;
 
     const match = CLI_RELEASE_TAG_RE.exec(candidate.tag_name);
+
     if (!match) continue;
 
     const version = match[1];
+
     if (!latest || semver.gt(version, latest)) {
       latest = version;
     }
@@ -173,37 +234,42 @@ export function parseLatestVersionFromReleases(
 
 export function createUpdateChecker(config: UpdateCheckConfig) {
   const attemptFile = attemptFileFor(config.stateFile);
-
-  const readState = Effect.gen(function* () {
-    const fs = yield* FileSystem.FileSystem;
-    const rawState = yield* fs.readFileString(config.stateFile);
-    return yield* Schema.decodeUnknownEffect(UpdateCheckStateSchema)(rawState);
-  });
-
+  const readState = readUpdateCheckState(config.stateFile);
   const readAttempt = Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const rawAttempt = yield* fs.readFileString(attemptFile);
+
     return yield* Schema.decodeUnknownEffect(UpdateCheckAttemptSchema)(rawAttempt);
   });
 
   /**
-   * If a cached newer version is known, print a one-line hint to stderr.
-   * Reads a tiny JSON file and does a semver compare.
+   * Print the cached upgrade hint to stderr. The version command also asks for it
+   * under capture, where agents can read a plain line alongside the version on stdout.
    */
-  function showUpdateNotice(terminal: Pick<TerminalUI, 'capabilities' | 'error'>) {
+  function showUpdateNotice(
+    terminal: Pick<TerminalUI, 'capabilities' | 'error'>,
+    { showWhenCaptured = false } = {}
+  ) {
     return Effect.gen(function* () {
-      // `terminal.error` writes even when stderr is redirected, so gate this
-      // advisory notice explicitly while leaving stdout out of the decision.
       const { canDecorate } = yield* terminal.capabilities;
-      if (!canDecorate) return;
+
+      if (!canDecorate && !showWhenCaptured) return;
 
       const state = yield* readState;
       const latestVersion = semver.valid(state.latestVersion);
       const currentVersion = semver.valid(config.currentVersion);
+
       if (!latestVersion || !currentVersion || latestVersion === currentVersion) return;
 
       // Only show when the cached version is strictly newer.
       if (!semver.gt(latestVersion, currentVersion)) return;
+
+      if (!canDecorate) {
+        yield* terminal.error(
+          `Update available: ${currentVersion} -> ${latestVersion}. Run composio upgrade to update.`
+        );
+        return;
+      }
 
       const msg =
         `  ${dim('Update available:')} ${dim(config.currentVersion)} ${dim('→')} ${bold(cyanBright(latestVersion))}\n` +
@@ -223,8 +289,10 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
   const checkForUpdate = Effect.gen(function* () {
     const checkStartedAt = new Date();
     const checkStartedAtMs = checkStartedAt.getTime();
+
     const parseTimestamp = (value: string): number | undefined => {
       const timestamp = new Date(value).getTime();
+
       return Number.isFinite(timestamp) ? timestamp : undefined;
     };
 
@@ -234,13 +302,16 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
     const lastCheckedAt = Option.getOrUndefined(
       Option.map(cachedState, state => parseTimestamp(state.lastChecked))
     );
+
     if (lastCheckedAt !== undefined && checkStartedAtMs - lastCheckedAt < config.checkIntervalMs) {
       return { state: cachedState, refreshFailed: false } as const;
     }
+
     const failedAttempt = yield* Effect.option(readAttempt);
     const lastAttemptedAt = Option.getOrUndefined(
       Option.map(failedAttempt, attempt => parseTimestamp(attempt.lastAttempted))
     );
+
     if (
       lastAttemptedAt !== undefined &&
       (lastCheckedAt === undefined || lastAttemptedAt > lastCheckedAt) &&
@@ -248,10 +319,10 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
     ) {
       return { state: cachedState, refreshFailed: true } as const;
     }
+
     const previousLatestVersion = Option.getOrUndefined(
       Option.map(cachedState, state => state.latestVersion)
     );
-
     const headers: Record<string, string> = {
       Accept: 'application/vnd.github.v3+json',
       'User-Agent': `composio-cli/${config.currentVersion}`,
@@ -261,18 +332,63 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
       headers.Authorization = `Bearer ${config.accessToken}`;
     }
 
-    const fetchLatestVersion = Effect.gen(function* () {
+    /**
+     * The latest stable version from the metadata branch, once a HEAD request finds its
+     * binary for this platform. None when either is unavailable, to fall back to the API.
+     */
+    const fetchLatestVersionFromMetadata = Effect.gen(function* () {
+      const metadata = config.stableReleaseMetadata;
+      const assetName = config.binaryAssetName;
+
+      if (!metadata || !assetName) return Option.none<string>();
+
+      const response = yield* Effect.tryPromise(() =>
+        config.fetchFn(metadata.latestTagUrl, {
+          headers: { 'User-Agent': headers['User-Agent'] },
+          signal: AbortSignal.timeout(10_000),
+        })
+      );
+
+      if (!response.ok) return Option.none<string>();
+
+      const tag = parseLatestStableReleaseMetadata(yield* Effect.tryPromise(() => response.text()));
+
+      if (Option.isNone(tag)) return Option.none<string>();
+
+      const probe = yield* Effect.tryPromise(() =>
+        config.fetchFn(metadata.assetUrl(tag.value, assetName), {
+          method: 'HEAD',
+          headers: { 'User-Agent': headers['User-Agent'] },
+          signal: AbortSignal.timeout(10_000),
+        })
+      );
+
+      return probe.ok
+        ? Option.fromNullishOr(CLI_RELEASE_TAG_RE.exec(tag.value)?.[1])
+        : Option.none<string>();
+    }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
+    const fetchLatestVersionFromApi = Effect.gen(function* () {
       const response = yield* Effect.tryPromise(() =>
         config.fetchFn(config.releasesUrl, { headers, signal: AbortSignal.timeout(10_000) })
       );
+
       if (!response.ok) {
         return yield* new UpdateCheckHttpError({ status: response.status });
       }
+
       const releases: unknown = yield* Effect.tryPromise(() => response.json());
+
       return parseLatestVersionFromReleases(releases, config.binaryAssetName);
     });
-
+    const fetchLatestVersion = Effect.flatMap(
+      fetchLatestVersionFromMetadata,
+      Option.match({
+        onSome: version => Effect.succeed<string | undefined>(version),
+        onNone: () => fetchLatestVersionFromApi,
+      })
+    );
     const latestVersion = yield* Effect.option(fetchLatestVersion);
+
     if (Option.isNone(latestVersion)) {
       yield* Effect.ignore(
         writeJsonFile(attemptFile, {
@@ -286,10 +402,10 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
       lastChecked: new Date().toISOString(),
       latestVersion: latestVersion.value ?? previousLatestVersion ?? config.currentVersion,
     };
+
     yield* writeState(config.stateFile, state).pipe(Effect.ignore);
     return { state: Option.some(state), refreshFailed: false } as const;
   });
-
   /**
    * Refresh the release cache (self-throttled to the check interval) and
    * report a machine-readable status. Unlike the notice, this ignores the
@@ -298,7 +414,6 @@ export function createUpdateChecker(config: UpdateCheckConfig) {
   const getUpdateStatus: Effect.Effect<UpdateStatus, never, FileSystem.FileSystem | Path.Path> =
     Effect.gen(function* () {
       const { state, refreshFailed } = yield* checkForUpdate;
-
       const cachedLatest = Option.getOrUndefined(Option.map(state, s => s.latestVersion));
       const validLatest = cachedLatest ? semver.valid(cachedLatest) : null;
       const validCurrent = semver.valid(config.currentVersion);
@@ -331,7 +446,8 @@ const DefaultConfigLayers = Layer.mergeAll(BunPath.layer, NodeOs.Default, BunFil
 export type UpdateNoticeShape = InvocationHookShape;
 
 /**
- * Prints the upgrade hint to stderr if a newer version is cached. Reads the cache under the home
+ * Prints, once, what the background updater last did, when stderr is a terminal. Then prints the
+ * upgrade hint to stderr if a newer version is cached. Reads the cache under the home
  * directory `NodeOs` reports; never fetches. `composio upgrade` turns it off: it resolves the
  * latest release live, so a cached hint could only repeat that answer or contradict it.
  */
@@ -347,12 +463,20 @@ export class UpdateNotice extends Context.Service<UpdateNotice, UpdateNoticeShap
     Effect.gen(function* () {
       const terminal = yield* TerminalUI;
       const services = yield* captureServices(FileSystem.FileSystem, Path.Path, NodeOs);
+
       return UpdateNotice.of({
-        run: () =>
+        run: ({ identity }) =>
           Effect.gen(function* () {
+            const path = yield* Path.Path;
+
+            yield* showOutcomeNotice(path.dirname(runningInstallation().execPath), terminal);
+
             const stateFile = yield* defaultStateFile;
             const config = yield* defaultConfig(stateFile);
-            yield* createUpdateChecker(config).showUpdateNotice(terminal);
+
+            yield* createUpdateChecker(config).showUpdateNotice(terminal, {
+              showWhenCaptured: commandPathOf(identity) === 'version',
+            });
           }).pipe(Effect.provideContext(services)),
       });
     })
@@ -368,15 +492,56 @@ export class UpdateNotice extends Context.Service<UpdateNotice, UpdateNoticeShap
 const refreshReleaseCache = Effect.gen(function* () {
   const stateFile = yield* defaultStateFile;
   const config = yield* defaultConfig(stateFile);
+
   yield* createUpdateChecker(config).checkForUpdate;
+}).pipe(Effect.provide(DefaultConfigLayers));
+
+const updateFromReleaseCache = Effect.gen(function* () {
+  const current = yield* resolveRunningCliVersion(process.execPath, APP_VERSION);
+
+  if (Option.isSome(yield* readCachedStableUpgrade(current))) yield* queueAutoUpdate();
 }).pipe(Effect.provide(DefaultConfigLayers));
 
 export type BackgroundUpdateCheckShape = InvocationHookShape;
 
+export interface BackgroundUpdateSteps {
+  readonly refreshReleaseCache: Effect.Effect<void>;
+  readonly updateFromReleaseCache: Effect.Effect<void>;
+  readonly refreshSkills: Effect.Effect<void>;
+}
+
+const BACKGROUND_UPDATE_STEPS: BackgroundUpdateSteps = {
+  refreshReleaseCache,
+  updateFromReleaseCache,
+  refreshSkills: queueSkillRefresh().pipe(Effect.provide(DefaultConfigLayers)),
+};
+
 /**
- * Starts refreshing the release cache in the background (at most once per check interval) and
- * returns at once. `composio upgrade` and `composio version --check` turn it off: they resolve
- * releases themselves.
+ * What `BackgroundUpdateCheck` starts for a command: the release-cache refresh, then the automatic
+ * update, and the skill refresh for the commands that use skills.
+ */
+export const backgroundUpdateWork = (
+  identity: CommandIdentity,
+  steps: BackgroundUpdateSteps = BACKGROUND_UPDATE_STEPS
+) =>
+  Effect.all(
+    [
+      // A script keeps the version it started with: `composio run` itself and the commands its
+      // script calls skip the update.
+      steps.refreshReleaseCache.pipe(
+        Effect.andThen(
+          commandPathOf(identity) === 'run' ? Effect.void : steps.updateFromReleaseCache
+        )
+      ),
+      isSkillRefreshInvocation(identity.path) ? steps.refreshSkills : Effect.void,
+    ],
+    { concurrency: 'unbounded', discard: true }
+  );
+
+/**
+ * Starts refreshing the release cache in the background (at most once per check interval), then
+ * the automatic update (`./auto-update.ts`) if this install is behind, and returns at once.
+ * `composio upgrade` and `composio version --check` turn it off: they resolve releases themselves.
  */
 export class BackgroundUpdateCheck extends Context.Service<
   BackgroundUpdateCheck,
@@ -384,7 +549,9 @@ export class BackgroundUpdateCheck extends Context.Service<
 >()('services/BackgroundUpdateCheck') {
   static readonly Default: Layer.Layer<BackgroundUpdateCheck> = Layer.succeed(
     BackgroundUpdateCheck,
-    BackgroundUpdateCheck.of({ run: () => Effect.asVoid(Effect.forkDetach(refreshReleaseCache)) })
+    BackgroundUpdateCheck.of({
+      run: ({ identity }) => Effect.forkDetach(backgroundUpdateWork(identity)).pipe(Effect.asVoid),
+    })
   );
 }
 
@@ -400,10 +567,26 @@ export const recordLatestStableRelease = (releaseTag: string) =>
       onSome: latestVersion =>
         Effect.gen(function* () {
           const stateFile = yield* defaultStateFile;
+
           yield* writeState(stateFile, { lastChecked: new Date().toISOString(), latestVersion });
         }).pipe(Effect.ignore),
     })
   );
+
+/** Reads the upgrade nudge from the local cache. */
+export const readCachedStableUpgrade = (current: string) =>
+  Effect.gen(function* () {
+    const currentVersion = semver.valid(current);
+
+    if (currentVersion === null || semver.prerelease(currentVersion)) return Option.none<string>();
+
+    const { latestVersion } = yield* readUpdateCheckState(yield* defaultStateFile);
+
+    return Option.filter(
+      Option.fromNullishOr(semver.valid(latestVersion)),
+      latest => semver.prerelease(latest) === null && semver.gt(latest, currentVersion)
+    );
+  }).pipe(Effect.orElseSucceed(() => Option.none<string>()));
 
 /**
  * Refresh the release cache if stale and return a machine-readable status.
@@ -412,5 +595,6 @@ export const recordLatestStableRelease = (releaseTag: string) =>
 export const getUpdateStatus: Effect.Effect<UpdateStatus> = Effect.gen(function* () {
   const stateFile = yield* defaultStateFile;
   const config = yield* defaultConfig(stateFile);
+
   return yield* createUpdateChecker(config).getUpdateStatus;
 }).pipe(Effect.provide(DefaultConfigLayers));

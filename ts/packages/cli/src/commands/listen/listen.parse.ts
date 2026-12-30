@@ -20,8 +20,10 @@ export const parseStreamPath = (expression: string) =>
   Effect.gen(function* () {
     const trimmed = expression.trim();
     const pathTokens: Array<string | number> = [];
+
     // An empty --stream streams the whole event.
     if (trimmed.length === 0) return pathTokens;
+
     if (!trimmed.startsWith('.')) {
       return yield* Effect.fail(
         invalidOptionValue(
@@ -32,6 +34,7 @@ export const parseStreamPath = (expression: string) =>
     }
 
     const tokenPattern = /(?:\.([A-Za-z0-9_-]+))|(?:\[(\d+)\])/g;
+
     let lastIndex = 0;
 
     for (const match of trimmed.matchAll(tokenPattern)) {
@@ -45,7 +48,9 @@ export const parseStreamPath = (expression: string) =>
       }
 
       if (match[1]) pathTokens.push(match[1]);
+
       if (match[2]) pathTokens.push(Number(match[2]));
+
       lastIndex += match[0].length;
     }
 
@@ -66,11 +71,13 @@ export const applyStreamPath = (
   pathTokens: ReadonlyArray<string | number>
 ): unknown => {
   let current = value;
+
   for (const token of pathTokens) {
     if (typeof token === 'number') {
       if (!Array.isArray(current) || token < 0 || token >= current.length) {
         return undefined;
       }
+
       current = current[token];
       continue;
     }
@@ -116,6 +123,7 @@ export const parseTimeoutMs = (value: string) =>
     const amount = Number(match?.[1]);
     const unit = match?.[2];
     const unitMs = unit === undefined ? undefined : TIMEOUT_UNITS_MS[unit];
+
     if (!match || !Number.isFinite(amount) || amount <= 0 || unitMs === undefined) {
       return yield* Effect.fail(
         invalidOptionValue(

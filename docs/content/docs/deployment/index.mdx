@@ -1,14 +1,14 @@
 ---
 title: Deployment options
 description: Where Composio runs, who operates it, and where your credentials are stored, compared for Composio Cloud and BYOC.
-keywords: [deployment, deployment options, self-hosting, self-hosted, BYOC, bring your own cloud, private deployment, VPC, data residency, customer-managed keys, on-premises]
+keywords: [deployment, deployment options, self-hosting, self-hosted, BYOC, bring your own cloud, private deployment, VPC, data residency, EU region, customer-managed keys, on-premises]
 ---
 
 Composio runs either in Composio's cloud or in a cloud account you own. Composio operates the services in both cases.
 
 | | Composio Cloud | BYOC |
 | --- | --- | --- |
-| Where it runs | Composio's cloud in the United States | Your AWS, Google Cloud, or Azure account, in a region you choose |
+| Where it runs | Composio's cloud, in the US region or the [EU region](/docs/deployment/eu-region) | Your AWS, Google Cloud, or Azure account, in a region you choose |
 | Who operates it | Composio | Composio, through access you approve |
 | Where credentials are stored | Encrypted in Composio's database | Encrypted in a database in your account |
 | Who approves releases | Composio | Your team approves each release |
@@ -21,6 +21,8 @@ Composio runs either in Composio's cloud or in a cloud account you own. Composio
 
 Composio Cloud is the default. Composio stores credentials and runs tool calls in its own infrastructure, and your application calls the hosted API. [Token custody and credential isolation](/docs/security/token-custody) explains how Composio protects stored credentials and keeps each user's accounts separate.
 
+Composio Cloud has two regions, one in the United States and one in the EU. Each region is a separate deployment with its own API, dashboard, organizations, and API keys. To keep credentials, tool calls, and logs in the EU, create your organization in the [EU region](/docs/deployment/eu-region).
+
 If your encryption keys must stay in your own key management service, Composio can set up a customer-managed key deployment with you. A proxy in your cloud decrypts credentials with keys in AWS KMS, Google Cloud KMS, or HashiCorp Vault Transit. Composio doesn't hold the key material.
 
 ## BYOC
@@ -30,7 +32,7 @@ With BYOC, Composio runs its services in a cloud account you own. Tool calls run
 Choose BYOC when:
 
 - Your security or compliance rules require credentials and tool data to stay in your own cloud account.
-- You need Composio in a specific region, such as one in the EU.
+- You need Composio in a cloud region that Composio Cloud doesn't offer.
 - Your applications must reach Composio only over private networking.
 
 ## Self-hosted installations

@@ -44,55 +44,55 @@ class TestAuthScheme:
         scheme = AuthScheme()
         options = {"access_token": "test_token", "refresh_token": "test_refresh"}
 
-        state = scheme.oauth2(options)
+        state = scheme.oauth2(options)  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH2"
-        assert state["val"]["access_token"] == "test_token"
-        assert state["val"]["refresh_token"] == "test_refresh"
+        assert state["val"]["access_token"] == "test_token"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["refresh_token"] == "test_refresh"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "ACTIVE"
 
     def test_oauth2_without_access_token_sets_initializing_status(self):
         scheme = AuthScheme()
         options = {"client_id": "id", "client_secret": "secret"}
 
-        state = scheme.oauth2(options)
+        state = scheme.oauth2(options)  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH2"
-        assert state["val"]["client_id"] == "id"
-        assert state["val"]["client_secret"] == "secret"
+        assert state["val"]["client_id"] == "id"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["client_secret"] == "secret"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth2_with_empty_access_token_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth2({"access_token": ""})
+        state = scheme.oauth2({"access_token": ""})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth2_honors_explicit_status_override(self):
         scheme = AuthScheme()
-        state = scheme.oauth2({"access_token": "test_token", "status": "INITIALIZING"})
+        state = scheme.oauth2({"access_token": "test_token", "status": "INITIALIZING"})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth1_with_both_tokens_sets_active_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "tok", "oauth_token_secret": "secret"})
+        state = scheme.oauth1({"oauth_token": "tok", "oauth_token_secret": "secret"})  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH1"
-        assert state["val"]["oauth_token"] == "tok"
-        assert state["val"]["oauth_token_secret"] == "secret"
+        assert state["val"]["oauth_token"] == "tok"  # ty: ignore[invalid-typed-dict-key]
+        assert state["val"]["oauth_token_secret"] == "secret"  # ty: ignore[invalid-typed-dict-key]
         assert state["val"]["status"] == "ACTIVE"
 
     def test_oauth1_without_secret_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "tok"})
+        state = scheme.oauth1({"oauth_token": "tok"})  # ty: ignore[invalid-argument-type]
 
         assert state["auth_scheme"] == "OAUTH1"
         assert state["val"]["status"] == "INITIALIZING"
 
     def test_oauth1_with_empty_token_sets_initializing_status(self):
         scheme = AuthScheme()
-        state = scheme.oauth1({"oauth_token": "", "oauth_token_secret": "secret"})
+        state = scheme.oauth1({"oauth_token": "", "oauth_token_secret": "secret"})  # ty: ignore[invalid-argument-type]
 
         assert state["val"]["status"] == "INITIALIZING"
 
@@ -103,7 +103,7 @@ class TestAuthScheme:
                 "oauth_token": "tok",
                 "oauth_token_secret": "secret",
                 "status": "INITIALIZING",
-            }
+            }  # ty: ignore[invalid-argument-type]
         )
 
         assert state["val"]["status"] == "INITIALIZING"
@@ -140,8 +140,9 @@ class TestConnectionRequestPolling:
 
     @staticmethod
     def _clock(monkeypatch):
-        clock = {"now": 0.0}
-        monkeypatch.setattr(time, "time", lambda: clock["now"])
+        clock = {"now": 0.0, "wall_offset": 0.0}
+        monkeypatch.setattr(time, "monotonic", lambda: clock["now"])
+        monkeypatch.setattr(time, "time", lambda: clock["now"] + clock["wall_offset"])
         monkeypatch.setattr(
             time, "sleep", lambda s: clock.__setitem__("now", clock["now"] + s)
         )
@@ -184,6 +185,22 @@ class TestConnectionRequestPolling:
 
     def test_polls_one_last_time_at_the_deadline(self, monkeypatch):
         assert self._poll_times(monkeypatch, 3.0) == [0.0, 1.0, 2.5, 3.0]
+
+    @pytest.mark.parametrize("jump", [-60.0, 60.0])
+    def test_a_system_clock_jump_does_not_change_the_timeout(self, monkeypatch, jump):
+        clock = self._clock(monkeypatch)
+        client = Mock()
+
+        def retrieve(nanoid):
+            if clock["now"] > 0:
+                clock["wall_offset"] = jump
+            return Mock(status="PENDING")
+
+        client.connected_accounts.retrieve.side_effect = retrieve
+        with pytest.raises(exceptions.ComposioSDKTimeoutError):
+            self._request(client).wait_for_connection(timeout=3.0)
+
+        assert clock["now"] == 3.0
 
     def test_waits_as_long_as_a_429_asks_then_keeps_polling(self, monkeypatch):
         clock = self._clock(monkeypatch)
@@ -327,7 +344,7 @@ class TestConnectionRequest:
         )
 
         # Control time to avoid real sleep. Use a monotonic counter instead of a
-        # finite list, because other code (e.g. tracing) may also call time.time().
+        # finite list, because other code (e.g. tracing) may also call time.monotonic().
         current_time = {"value": 0.0}
 
         def fake_time():
@@ -335,7 +352,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         result = req.wait_for_connection(timeout=1.0)
@@ -359,7 +376,7 @@ class TestConnectionRequest:
         )
 
         # Simulate time moving forward until the timeout is exceeded. Again, use
-        # a monotonic counter so extra calls to time.time() do not exhaust test
+        # a monotonic counter so extra calls to time.monotonic() do not exhaust test
         # data.
         current_time = {"value": 0.0}
 
@@ -368,7 +385,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.6
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         with pytest.raises(exceptions.ComposioSDKTimeoutError) as excinfo:
@@ -392,7 +409,7 @@ class TestConnectionRequest:
             client=mock_client,
         )
 
-        # Patch `time.time` defensively — matches sibling tests.
+        # Patch `time.monotonic` defensively — matches sibling tests.
         current_time = {"value": 0.0}
 
         def fake_time():
@@ -400,7 +417,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         with pytest.raises(exceptions.SDKError) as excinfo:
@@ -433,7 +450,7 @@ class TestConnectionRequest:
             current_time["value"] += 0.1
             return value
 
-        monkeypatch.setattr(time, "time", fake_time)
+        monkeypatch.setattr(time, "monotonic", fake_time)
         monkeypatch.setattr(time, "sleep", lambda *_args, **_kwargs: None)
 
         result = req.wait_for_connection(timeout=1.0)
@@ -476,13 +493,19 @@ class TestConnectedAccounts:
     def connected_accounts(self, mock_client):
         return ConnectedAccounts(client=mock_client)
 
-    def test_constructor_binds_methods(self, connected_accounts, mock_client):
-        assert connected_accounts.get is mock_client.connected_accounts.retrieve
-        assert connected_accounts.list is mock_client.connected_accounts.list
-        assert connected_accounts.delete is mock_client.connected_accounts.delete
-        assert (
-            connected_accounts.update_status
-            is mock_client.connected_accounts.update_status
+    def test_methods_delegate_to_client(self, connected_accounts, mock_client):
+        connected_accounts.get("ca_1")
+        connected_accounts.list(user_ids=["user-1"])
+        connected_accounts.delete("ca_2", revoke_on_delete=True)
+        connected_accounts.update_status("ca_3", enabled=False)
+
+        mock_client.connected_accounts.retrieve.assert_called_once_with("ca_1")
+        mock_client.connected_accounts.list.assert_called_once_with(user_ids=["user-1"])
+        mock_client.connected_accounts.delete.assert_called_once_with(
+            "ca_2", revoke_on_delete=True
+        )
+        mock_client.connected_accounts.update_status.assert_called_once_with(
+            "ca_3", enabled=False
         )
 
     def test_refresh_is_deprecated_and_delegates(self, connected_accounts, mock_client):
@@ -770,7 +793,7 @@ class TestConnectedAccounts:
 
         scheme = AuthScheme()
         config = scheme.oauth2(
-            {"access_token": "tok", "refresh_token": "ref", "expires_in": 3600}
+            {"access_token": "tok", "refresh_token": "ref", "expires_in": 3600}  # ty: ignore[invalid-argument-type]
         )
 
         result = connected_accounts.initiate(

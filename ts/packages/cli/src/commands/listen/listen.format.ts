@@ -10,6 +10,7 @@ import { escapeTerminalText } from 'src/ui/escape-terminal-text';
 export const emitStreamLine = (line: string, ui: TerminalUI) =>
   Effect.gen(function* () {
     const record = escapeTerminalText(line);
+
     yield* ui.log.message(record);
     yield* ui.output(record, { force: true });
   });
@@ -17,7 +18,9 @@ export const emitStreamLine = (line: string, ui: TerminalUI) =>
 /** The text of a `stream:` value: strings as they are, anything else as compact JSON. */
 export const formatStreamValue = (value: unknown): string => {
   if (value === undefined) return 'null';
+
   if (typeof value === 'string') return value;
+
   return JSON.stringify(value);
 };
 
@@ -27,6 +30,7 @@ export const formatStopMessage = (params: {
   temporaryTriggerDisabled: boolean;
 }): string => {
   const eventLabel = `event${params.matchingEvents === 1 ? '' : 's'}`;
+
   if (params.timedOut) {
     return params.temporaryTriggerDisabled
       ? `Stopped after timeout with ${params.matchingEvents} matching ${eventLabel}. Temporary trigger disabled.`

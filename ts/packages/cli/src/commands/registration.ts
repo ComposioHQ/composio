@@ -9,7 +9,7 @@
  * its whole dispatch, and `CommandInvocation.begin` wraps only handlers: a leaf's when its group
  * registers it, a group's own one when the group registers its subcommands.
  */
-import { Effect, Option } from 'effect';
+import { Context, Effect, Layer, Option } from 'effect';
 import { Command } from 'effect/cli';
 import type { CommandInputError, NotLoggedInError } from 'src/commands/errors';
 import { type CommandSurface, rejectUnsupportedSharedFlags } from 'src/commands/surface';
@@ -19,7 +19,22 @@ import {
   CommandInvocation,
   CommandRegistration,
 } from 'src/invocation/command-identity';
+import type { CommandStateError } from 'src/invocation/live';
 import type { ComposioUserContext } from 'src/services/user-context';
+
+/** The binary supplies these services after selection. Test callers supply their own services. */
+export const SelectedCommandState = Context.Reference<Layer.Layer<never, CommandStateError>>(
+  'commands/SelectedCommandState',
+  { defaultValue: () => Layer.empty }
+);
+
+const selectedCommandLayer = Layer.unwrap(
+  Effect.gen(function* () {
+    const identity = yield* CommandRegistration;
+
+    return identity.meta.initializeState ? yield* SelectedCommandState : Layer.empty;
+  })
+);
 
 /**
  * Records the running registration as the command this invocation runs, with the input
@@ -32,8 +47,10 @@ const beginSelected = (input: Option.Option<unknown>) =>
   Effect.gen(function* () {
     const identity = yield* CommandRegistration;
     const invocation = yield* CommandInvocation;
+
     yield* invocation.begin(identity, input);
     yield* rejectUnsupportedSharedFlags(identity);
+
     if (identity.meta.requiresLogin) {
       yield* assertLoggedIn;
     }
@@ -49,7 +66,7 @@ export type Registered<C> =
         Name,
         Input,
         ContextInput,
-        E | NotLoggedInError | CommandInputError,
+        E | NotLoggedInError | CommandInputError | CommandStateError,
         R | ComposioUserContext | CommandSurface
       >
     : never;
@@ -62,14 +79,19 @@ const registerSubcommand = <C extends Command.Command.Any>(child: C): Registered
   const command = child as unknown as Command.Command<string, unknown, unknown, unknown, unknown>;
   const begun =
     command.subcommands.length === 0
-      ? Command.provideEffectDiscard(command, (input: unknown) => beginSelected(Option.some(input)))
+      ? command.pipe(
+          Command.provideEffectDiscard((input: unknown) => beginSelected(Option.some(input))),
+          Command.provide(selectedCommandLayer)
+        )
       : command;
+
   return Command.provideEffect(
     begun,
     CommandRegistration,
     Effect.gen(function* () {
       const identity = childIdentity(yield* CommandRegistration, command);
       const invocation = yield* CommandInvocation;
+
       yield* invocation.enter(identity);
       return identity;
     })
@@ -103,8 +125,11 @@ export const withRegisteredSubcommands =
     self: Command.Command<Name, Input, ContextInput, E, R>
   ) =>
     Command.withSubcommands(
-      Command.provideEffectDiscard(self, (input: Input) =>
-        beginSelected(options.ownAction === true ? Option.some(input) : Option.none())
+      self.pipe(
+        Command.provideEffectDiscard((input: Input) =>
+          beginSelected(options.ownAction === true ? Option.some(input) : Option.none())
+        ),
+        Command.provide(selectedCommandLayer)
       ),
       subcommands.map(child =>
         registerSubcommand<Subcommands[number]>(child)

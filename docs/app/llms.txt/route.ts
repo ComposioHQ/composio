@@ -42,6 +42,7 @@ If unclear, distinguish application integration from connecting apps to the codi
 - [Authenticate an unattended agent](https://docs.composio.dev/docs/agent-setup/unattended-authentication.md): Use an existing project API key and verify a live tool call. If you have no credential, ask a human to set one up.
 - [Native agent plugins](https://docs.composio.dev/docs/agent-plugins.md): Use your own apps from Codex or Claude Code.
 - [Connect an MCP client](https://docs.composio.dev/docs/composio-connect.md): Connect an existing client to your apps over MCP.
+- [Organization and account](https://docs.composio.dev/docs/organization.md): Members and roles, sign-in email, account recovery, deleting projects or organizations, revoking connections, and erasing personal data.
 
 ## Build an application
 

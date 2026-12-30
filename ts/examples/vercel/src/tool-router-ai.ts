@@ -53,8 +53,10 @@ const stream = streamText({
     if (step.toolCalls.length > 0) {
       for (let i = 0; i < step.toolCalls.length; i++) {
         const toolCall = step.toolCalls[i];
+
         console.log(`🔧 Executed ${toolCall.toolName}`);
         const toolResult = step.toolResults?.[i];
+
         if (toolResult !== undefined) {
           console.log(`✅ Result for ${toolCall.toolName}:`, toolResult);
         }
@@ -74,6 +76,7 @@ const stream = streamText({
 
 // 6. Execute the Vercel AI-specific Agent.
 console.log(`🤖 Agent Response:`);
+
 for await (const textPart of stream.textStream) {
   process.stdout.write(textPart);
 }

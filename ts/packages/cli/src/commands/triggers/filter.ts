@@ -8,6 +8,7 @@ import type { TriggerListenEvent, TriggerListenFilters } from './types';
  */
 const matchesToolkit = (toolkit: string, data: TriggerListenEvent): boolean => {
   const filter = toolkit.toLowerCase();
+
   return (
     filter === data.toolkitSlug.toLowerCase() ||
     data.triggerSlug.toLowerCase().startsWith(`${filter}_`)

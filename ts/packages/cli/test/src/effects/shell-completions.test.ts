@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import { _test } from 'src/effects/shell-completions';
 
 describe('shell-completions', () => {

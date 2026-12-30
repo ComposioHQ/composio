@@ -4,7 +4,10 @@
 // provide their own platform layers.
 import * as FileSystem from 'effect/FileSystem';
 import * as Path from 'effect/Path';
-import { Data, Effect, Option, PlatformError, Schema } from 'effect';
+import type { PlatformError, Duration } from 'effect';
+import { Data, Effect, Option, Schema, Stream } from 'effect';
+import { ChildProcess } from 'effect/process';
+import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner';
 import semver from 'semver';
 import { IS_RELEASE_BUILD } from 'src/constants';
 import { CLI_RELEASE_TAG_PREFIX } from 'src/utils/cli-release-version';
@@ -114,11 +117,13 @@ const decodeReleaseManifest = (
     const { schemaVersion } = yield* Schema.decodeUnknownEffect(ReleaseManifestVersion)(text).pipe(
       Effect.mapError(manifestError(`${RELEASE_MANIFEST_FILENAME} is not valid JSON`))
     );
+
     if (schemaVersion !== RELEASE_MANIFEST_SCHEMA_VERSION) {
       return yield* new ReleaseManifestError({
         message: `${RELEASE_MANIFEST_FILENAME} has schema version ${String(schemaVersion)}, which this CLI cannot read`,
       });
     }
+
     return yield* Schema.decodeUnknownEffect(ReleaseManifestFromJson)(text).pipe(
       Effect.mapError(manifestError(`${RELEASE_MANIFEST_FILENAME} is invalid`))
     );
@@ -142,12 +147,15 @@ export const resolveArchiveCompanions = (
         Effect.catchReason('PlatformError', 'NotFound', () => Effect.succeed(Option.none())),
         Effect.mapError(manifestError(`Cannot read ${RELEASE_MANIFEST_FILENAME}`))
       );
+
     if (Option.isNone(manifestText)) {
       return ArchiveCompanions.CompiledNames({
         relativePaths: yield* collectExpectedRunCompanionAssetRelativePaths(packageDir),
       });
     }
+
     const manifest = yield* decodeReleaseManifest(manifestText.value);
+
     return ArchiveCompanions.Manifest({ manifest, relativePaths: manifest.companions });
   });
 
@@ -180,17 +188,20 @@ const collectRelativeImportPaths = ({
 }): Effect.Effect<void> =>
   Effect.gen(function* () {
     const normalizedRelativePath = relativePath.replaceAll(path.sep, '/');
+
     if (collected.has(normalizedRelativePath)) {
       return;
     }
 
     const absolutePath = path.join(rootDir, normalizedRelativePath);
     const exists = yield* fileExists(fs, absolutePath);
+
     if (!exists && !recordMissingPaths) {
       return;
     }
 
     collected.add(normalizedRelativePath);
+
     if (!exists) {
       return;
     }
@@ -200,8 +211,10 @@ const collectRelativeImportPaths = ({
     }
 
     const source = yield* Effect.orDie(fs.readFileString(absolutePath, 'utf8'));
+
     for (const match of source.matchAll(relativeImportPattern)) {
       const specifier = match[1];
+
       if (!specifier) {
         continue;
       }
@@ -275,11 +288,13 @@ export const resolveBinaryAssetName = ({
 const readTextFileIfPresent = (fs: FileSystem.FileSystem, filePath: string) =>
   Effect.gen(function* () {
     const exists = yield* fileExists(fs, filePath);
+
     if (!exists) {
       return undefined;
     }
 
     const value = (yield* Effect.orDie(fs.readFileString(filePath, 'utf8'))).trim();
+
     return value.length > 0 ? value : undefined;
   });
 
@@ -289,6 +304,7 @@ export const readInstalledReleaseTag = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     return yield* readTextFileIfPresent(
       fs,
       path.join(path.dirname(execPath), RUN_COMPANION_RELEASE_TAG_FILENAME)
@@ -297,12 +313,15 @@ export const readInstalledReleaseTag = (
 
 export const normalizeCliReleaseVersion = (releaseIdentifier: string): string => {
   const trimmed = releaseIdentifier.trim();
+
   if (trimmed.startsWith(CLI_RELEASE_TAG_PREFIX)) {
     return trimmed.slice(CLI_RELEASE_TAG_PREFIX.length);
   }
+
   if (/^v\d+\.\d+\.\d+(?:[-+].*)?$/.test(trimmed)) {
     return trimmed.slice(1);
   }
+
   return trimmed;
 };
 
@@ -362,8 +381,49 @@ export const writeInstalledReleaseTag = (
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
+
     yield* fs.writeFileString(
       path.join(installDir, RUN_COMPANION_RELEASE_TAG_FILENAME),
       `${releaseTag}\n`
     );
   });
+
+/**
+ * Runs `<execPath> --version` with telemetry off and returns its exit code and stdout. Fails when
+ * it cannot start or does not finish within `timeout`.
+ */
+export const probeExecutableVersion = (execPath: string, timeout: Duration.Input) =>
+  Effect.gen(function* () {
+    const spawner = yield* ChildProcessSpawner;
+    const probe = yield* spawner.spawn(
+      ChildProcess.make(execPath, ['--version'], {
+        env: { COMPOSIO_CLI_TELEMETRY_DISABLED: '1' },
+        extendEnv: true,
+      })
+    );
+
+    return yield* Effect.all(
+      {
+        exitCode: probe.exitCode,
+        stdout: Stream.mkString(
+          Stream.decodeText(probe.stdout.pipe(Stream.drainFork(probe.stderr)))
+        ),
+      },
+      { concurrency: 'unbounded' }
+    );
+  }).pipe(Effect.scoped, Effect.timeout(timeout));
+
+/** The version the executable at `execPath` reports, or None when it doesn't answer. */
+export const readExecutableVersion = (
+  execPath: string
+): Effect.Effect<Option.Option<string>, never, ChildProcessSpawner> =>
+  probeExecutableVersion(execPath, '10 seconds').pipe(
+    Effect.option,
+    Effect.map(
+      Option.flatMap(({ stdout }) => {
+        const version = normalizeCliReleaseVersion(stdout);
+
+        return semver.valid(version) === null ? Option.none() : Option.some(version);
+      })
+    )
+  );

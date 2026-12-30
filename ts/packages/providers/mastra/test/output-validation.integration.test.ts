@@ -62,6 +62,7 @@ const REAL_API_PAYLOAD = {
 /** Mirror of the validation Mastra runs on a tool result. */
 function compileForValidation(schema: object) {
   const jsonSchema = applyCompatLayer({ schema, compatLayers: [], mode: 'jsonSchema' });
+
   return convertSchemaToZod(jsonSchema as object);
 }
 
@@ -69,6 +70,7 @@ describe('Mastra output validation against real schema-compat (issue #3047)', ()
   it('documents the bug: the strict schema rejects null optional fields', () => {
     const validator = compileForValidation(STRICT_OUTPUT_SCHEMA);
     const result = validator.safeParse(REAL_API_PAYLOAD);
+
     // Without the relaxation Mastra would drop this data and substitute an error.
     expect(result.success).toBe(false);
   });

@@ -35,16 +35,19 @@ export const readStdinToEnd = (
 ): Promise<string | undefined> =>
   new Promise((resolve, reject) => {
     const chunks: string[] = [];
+
     let totalLength = 0;
 
     const onData = (chunk: string) => {
       clearTimeout(silenceTimer);
       totalLength += chunk.length;
+
       if (totalLength > MAX_STDIN_SIZE) {
         cleanup();
         reject(new StdinSizeLimitError());
         return;
       }
+
       chunks.push(chunk);
     };
 

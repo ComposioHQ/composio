@@ -98,14 +98,12 @@ export const ConnectedAccountAclConfigSchema = z.object({
 export type ConnectedAccountAclConfig = z.infer<typeof ConnectedAccountAclConfigSchema>;
 
 /**
- * Resolved ACL as it appears on responses. All three fields are populated
- * when the field is visible; the field itself is `undefined` for callers
- * not authorised to see it.
+ * The API can omit either deprecated user list from a visible shared ACL.
  */
 export const ConnectedAccountAclConfigResponseSchema = z.object({
   allowAllUsers: z.boolean(),
-  allowedUserIds: z.array(z.string()),
-  notAllowedUserIds: z.array(z.string()),
+  allowedUserIds: z.array(z.string()).optional(),
+  notAllowedUserIds: z.array(z.string()).optional(),
 });
 export type ConnectedAccountAclConfigResponse = z.infer<
   typeof ConnectedAccountAclConfigResponseSchema

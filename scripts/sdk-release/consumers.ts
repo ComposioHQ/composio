@@ -1,4 +1,5 @@
-import { Effect, FileSystem, Path, Schema, Stdio } from 'effect';
+import { Effect, FileSystem, Path, Schema } from 'effect';
+import { Argument, Command } from 'effect/cli';
 import { HttpClient } from 'effect/http';
 import { Toml } from 'effect/encoding';
 import { getPackages } from '@manypkg/get-packages';
@@ -9,18 +10,14 @@ import {
   verifyCandidateFiles,
 } from './artifacts';
 import { prepareCandidateSource, tarballName } from './candidates';
+import { CHANNELS } from './channel';
 import { NPM_REGISTRY, REGISTRY_VERSION, type Language } from './lanes';
-import { discoverPythonPackages } from './python-metadata';
-import {
-  ensure,
-  fail,
-  fromPromise,
-  inDirectory,
-  readJson,
-  ReleaseError,
-  runMain,
-  writeFile,
-} from './runtime';
+import type { SdkReleasePlan } from './plan';
+import { discoverPythonPackages, publishedPythonPackages } from './python-metadata';
+import { runCommand } from '../lib/runtime';
+import { fromPromise } from '../lib/errors';
+import { readJson, writeFile } from '../lib/files';
+import { ensure, fail, inDirectory, ReleaseError } from './runtime';
 import { BATCH_PATH, ReleaseBatch } from './source';
 import {
   discoverProviderCases,
@@ -28,10 +25,11 @@ import {
 } from '../../ts/scripts/check-provider-compatibility';
 
 const PYPI_INDEX = 'https://pypi.org/simple';
+const SESSION_CONSUMER = 'scripts/sdk-release/fixtures/python/session_consumer.py';
 const Versioned = Schema.Struct({ version: Schema.String });
 const MiseTools = Schema.Struct({ tools: Schema.Struct({ python: Schema.String }) });
 
-type Release = ReleaseBatch['plan']['releases'][number];
+type Release = SdkReleasePlan['releases'][number];
 
 /** Third-party packages come from the registry; SDK packages come from the candidate directory. */
 export const npmInstallArgs = (
@@ -57,6 +55,7 @@ export const pythonRequirement = (
 ) => {
   const prefix = `${name.replaceAll('-', '_')}-${version}-`;
   const wheel = wheels.find(file => file.startsWith(prefix) && file.endsWith('.whl'));
+
   return wheel && `${candidates}/${wheel}`;
 };
 
@@ -71,16 +70,20 @@ const externalPeers = (
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const peers = new Map<string, string>();
+
     for (const release of npm) {
       const pkg = packages.find(candidate => candidate.packageJson.name === release.name);
+
       for (const name of Object.keys(pkg?.packageJson.peerDependencies ?? {})) {
         if (npm.some(selected => selected.name === name)) continue;
+
         const local = packages.find(candidate => candidate.packageJson.name === name);
         const version =
           local?.packageJson.version ??
           (yield* installedVersion(
             path.join(pkg?.dir ?? '', 'node_modules', name, 'package.json')
           ));
+
         yield* ensure(
           !peers.has(name) || peers.get(name) === version,
           `Selected public consumers require incompatible versions of ${name}`
@@ -88,6 +91,7 @@ const externalPeers = (
         peers.set(name, version);
       }
     }
+
     return peers;
   });
 
@@ -120,8 +124,10 @@ export const checkStrictConsumer = (
           )
           .join('\n')}`
       : '';
+
     yield* writeFile(path.join(directory, 'consumer.ts'), imports + providerContracts);
     const providerDeclarationsOwnedByProviderCi = providers.length ? ['--skipLibCheck'] : [];
+
     yield* command(path.join(directory, 'node_modules/.bin/tsc'), [
       '--strict',
       '--noEmit',
@@ -140,14 +146,14 @@ export const checkStrictConsumer = (
 /** Installs the candidate npm packages fresh and type-checks a strict consumer. */
 const verifyNpmConsumer = (
   cwd: string,
-  batch: ReleaseBatch,
+  plan: SdkReleasePlan,
   directory: string,
   candidates: string
 ) =>
   Effect.gen(function* () {
     const path = yield* Path.Path;
     const command = inDirectory(directory);
-    const npm = batch.plan.releases.filter(release => release.language === 'typescript');
+    const npm = plan.releases.filter(release => release.language === 'typescript');
     const { packages } = yield* fromPromise(() => getPackages(cwd));
     const peers = yield* externalPeers(npm, packages);
     const typescript = yield* installedVersion(
@@ -156,6 +162,7 @@ const verifyNpmConsumer = (
     const nodeTypes = yield* installedVersion(
       path.resolve(cwd, 'node_modules/@types/node/package.json')
     );
+
     yield* writeFile(
       path.join(directory, 'package.json'),
       JSON.stringify({ private: true, type: 'module' })
@@ -168,10 +175,12 @@ const verifyNpmConsumer = (
         ...[...peers].map(([name, version]) => `${name}@${version}`),
       ])
     );
+
     for (const release of npm) {
       const installed = yield* installedVersion(
         path.join(directory, 'node_modules', release.name, 'package.json')
       );
+
       yield* ensure(
         installed === release.newVersion &&
           packages.some(
@@ -182,9 +191,11 @@ const verifyNpmConsumer = (
         `Candidate consumer installed the wrong version: ${release.name}`
       );
     }
+
     const providers = (yield* fromPromise(() => discoverProviderCases())).filter(provider =>
       npm.some(release => release.name === provider.name)
     );
+
     yield* checkStrictConsumer(
       directory,
       npm.map(release => release.name),
@@ -202,16 +213,20 @@ const pythonVersion = (cwd: string) =>
     const mise = yield* Effect.fromResult(
       Toml.parse(yield* fs.readFileString(path.resolve(cwd, 'mise.toml')))
     );
+
     return (yield* Schema.decodeUnknownEffect(MiseTools)(mise)).tools.python;
   });
 
 const candidateWheels = (candidates: string) =>
   Effect.flatMap(FileSystem.FileSystem, fs => fs.readDirectory(candidates));
 
-/** Each Python package gets its own environment: providers have incompatible dependency trains. */
+/**
+ * Each Python package the channel publishes gets its own environment: providers have
+ * incompatible dependency trains.
+ */
 const verifyPythonConsumer = (
   cwd: string,
-  batch: ReleaseBatch,
+  plan: SdkReleasePlan,
   directory: string,
   candidates: string
 ) =>
@@ -219,20 +234,24 @@ const verifyPythonConsumer = (
     const path = yield* Path.Path;
     const command = inDirectory(directory);
     const version = REGISTRY_VERSION.python(
-      batch.plan.releases.find(release => release.language === 'python')?.newVersion ?? ''
+      plan.releases.find(release => release.language === 'python')?.newVersion ?? ''
     );
-    const packages = yield* discoverPythonPackages(cwd);
+    const packages = yield* publishedPythonPackages(cwd, CHANNELS[plan.choices.channel].python);
     const python = yield* pythonVersion(cwd);
     const wheels = yield* candidateWheels(candidates);
+
     const requirement = (name: string) =>
       Effect.fromNullishOr(pythonRequirement(candidates, wheels, name, version)).pipe(
         Effect.mapError(() => new ReleaseError({ message: `Missing candidate wheel: ${name}` }))
       );
+
     for (const pkg of packages) {
       const environment = path.join(directory, pkg.name);
+
       yield* command('uv', ['venv', '--python', python, environment]);
       const executable = path.join(environment, 'bin/python');
       const names = [...new Set(['composio', pkg.name])];
+
       yield* command('uv', [
         'pip',
         'install',
@@ -245,6 +264,12 @@ const verifyPythonConsumer = (
       yield* command('uv', ['pip', 'check', '--python', executable]);
       yield* writeFile(path.join(environment, 'verify.py'), pythonVerifier(names, version));
       yield* command(executable, [path.join(environment, 'verify.py')]);
+
+      if (pkg.name === 'composio-openai') {
+        const consumer = path.join(cwd, SESSION_CONSUMER);
+
+        yield* command(executable, ['-I', consumer, 'async']);
+      }
     }
   });
 
@@ -271,18 +296,50 @@ export const verifyPublishedProviders = (
       'composio',
       version
     );
+
     if (!core) return yield* fail('Missing candidate wheel: composio');
+
     const providers = (yield* discoverPythonPackages(cwd)).filter(pkg => pkg.name !== 'composio');
     const failures: string[] = [];
     const client = yield* HttpClient.HttpClient;
+
     for (const provider of providers) {
       // A provider released for the first time has no published version to check against yet.
       const published = yield* client.get(`https://pypi.org/pypi/${provider.name}/json`);
+
       if (published.status === 404) continue;
+
       const environment = path.join(directory, `published-${provider.name}`);
       const executable = path.join(environment, 'bin/python');
+
       yield* Effect.gen(function* () {
         yield* command('uv', ['venv', '--python', python, environment]);
+        const checkUpgrade = provider.name === 'composio-openai';
+        const consumer = path.join(cwd, SESSION_CONSUMER);
+
+        let providerRequirement = provider.name;
+
+        if (checkUpgrade) {
+          yield* command('uv', [
+            'pip',
+            'install',
+            '--python',
+            executable,
+            '--index-url',
+            PYPI_INDEX,
+            'composio',
+            provider.name,
+          ]);
+          yield* command(executable, ['-I', consumer, 'sync']);
+          const providerVersion = yield* command(executable, [
+            '-I',
+            '-c',
+            'from importlib.metadata import version; print(version("composio-openai"))',
+          ]);
+
+          providerRequirement = `${provider.name}==${providerVersion.trim()}`;
+        }
+
         yield* command('uv', [
           'pip',
           'install',
@@ -291,8 +348,15 @@ export const verifyPublishedProviders = (
           '--index-url',
           PYPI_INDEX,
           core,
-          provider.name,
+          providerRequirement,
         ]);
+
+        if (checkUpgrade) {
+          yield* command('uv', ['pip', 'check', '--python', executable]);
+          yield* command(executable, ['-I', consumer, 'sync']);
+          yield* command(executable, ['-I', consumer, 'async']);
+        }
+
         yield* writeFile(path.join(environment, 'verify.py'), providerImport(provider.name));
         yield* command(executable, [path.join(environment, 'verify.py')]);
       }).pipe(
@@ -305,6 +369,7 @@ export const verifyPublishedProviders = (
         )
       );
     }
+
     yield* ensure(failures.length === 0, failures.join('\n'));
   });
 
@@ -317,19 +382,22 @@ export const readVerifiedCandidate = (candidates: string) =>
   Effect.gen(function* () {
     const manifest = yield* readJson(CandidateManifest, `${candidates}/${CANDIDATE_MANIFEST}`);
     const files = yield* readCandidateFiles(candidates);
+
     yield* verifyCandidateFiles(files, manifest.files);
     return { manifest, files };
   });
 
 /** Checks a downloaded candidate against its manifest, then installs and imports it like a user. */
-export const verifyCandidateConsumers = (cwd: string, batch: ReleaseBatch, candidates: string) =>
+export const verifyCandidateConsumers = (cwd: string, plan: SdkReleasePlan, candidates: string) =>
   Effect.scoped(
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
       const { manifest } = yield* readVerifiedCandidate(candidates);
       const directory = yield* fs.makeTempDirectoryScoped({ prefix: 'sdk-candidate-consumer-' });
-      yield* CONSUMERS[manifest.language](cwd, batch, directory, candidates);
-      const python = batch.plan.releases.find(release => release.language === 'python');
+
+      yield* CONSUMERS[manifest.language](cwd, plan, directory, candidates);
+      const python = plan.releases.find(release => release.language === 'python');
+
       if (manifest.language === 'python' && python)
         yield* verifyPublishedProviders(
           cwd,
@@ -341,14 +409,26 @@ export const verifyCandidateConsumers = (cwd: string, batch: ReleaseBatch, candi
   );
 
 /** `consumers.ts <candidate-dir>` installs a downloaded candidate like a user would. */
-const main = Effect.gen(function* () {
+const main = Effect.fnUntraced(function* (candidates: string) {
   const path = yield* Path.Path;
-  const [candidates] = yield* Schema.decodeUnknownEffect(Schema.Tuple([Schema.String]))(
-    yield* (yield* Stdio.Stdio).args
-  );
   const batch = yield* readJson(ReleaseBatch, BATCH_PATH);
+
   yield* prepareCandidateSource(path.resolve('.'), batch);
-  yield* verifyCandidateConsumers(path.resolve('.'), batch, path.resolve(candidates));
+  yield* verifyCandidateConsumers(path.resolve('.'), batch.plan, path.resolve(candidates));
 });
 
-if (import.meta.main) runMain(main);
+const command = Command.make(
+  'consumers',
+  {
+    candidates: Argument.String('candidate-dir').pipe(
+      Argument.withDescription('The downloaded candidate files.')
+    ),
+  },
+  ({ candidates }) => main(candidates)
+).pipe(
+  Command.withDescription(
+    'Install a downloaded candidate the way a user would and check its consumers.'
+  )
+);
+
+if (import.meta.main) runCommand(command, { annotate: false });

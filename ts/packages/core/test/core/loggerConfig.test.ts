@@ -46,6 +46,7 @@ describe('Composio logger and logLevel configuration', () => {
 
   it('routes response Deprecation header warnings through the configured logger', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse({ items: [] }, { Deprecation: DEPRECATION_HEADER }));
     const composio = createComposio({ logger: sink });
 
@@ -53,12 +54,14 @@ describe('Composio logger and logLevel configuration', () => {
 
     expect(sink.warn).toHaveBeenCalledTimes(1);
     const message = String(sink.warn.mock.calls[0]?.[0]);
+
     expect(message).toContain('deprecated');
     expect(message).toContain('toolkits.list');
   });
 
   it('formats and redacts client warnings with the SDK logger before they reach the sink', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(
       jsonResponse(
         { items: [] },
@@ -74,6 +77,7 @@ describe('Composio logger and logLevel configuration', () => {
 
     expect(sink.warn).toHaveBeenCalledTimes(1);
     const message = String(sink.warn.mock.calls[0]?.[0]);
+
     // SDK formatting prepends an ISO timestamp.
     expect(message).toMatch(/^\S*\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\S* - /);
     expect(message).not.toContain('uak_leaked_secret');
@@ -83,6 +87,7 @@ describe('Composio logger and logLevel configuration', () => {
   it('warns about deprecated request inputs before the request is dispatched', async () => {
     const sink = createSink();
     const order: string[] = [];
+
     sink.warn.mockImplementation(() => order.push('warn'));
     fetchMock.mockImplementation(async () => {
       order.push('fetch');
@@ -94,6 +99,7 @@ describe('Composio logger and logLevel configuration', () => {
 
     expect(sink.warn).toHaveBeenCalledTimes(1);
     const message = String(sink.warn.mock.calls[0]?.[0]);
+
     expect(message).toContain('`search`');
     expect(message).toContain('deprecated');
     expect(order).toEqual(['warn', 'fetch']);
@@ -101,6 +107,7 @@ describe('Composio logger and logLevel configuration', () => {
 
   it("suppresses both deprecation warnings when logLevel is 'silent'", async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse({ items: [] }, { Deprecation: DEPRECATION_HEADER }));
     const composio = createComposio({ logger: sink, logLevel: 'silent' });
 
@@ -115,6 +122,7 @@ describe('Composio logger and logLevel configuration', () => {
 
   it("suppresses warnings when logLevel is 'error'", async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse({ items: [] }, { Deprecation: DEPRECATION_HEADER }));
     const composio = createComposio({ logger: sink, logLevel: 'error' });
 
@@ -127,6 +135,7 @@ describe('Composio logger and logLevel configuration', () => {
 
   it('keeps per-request client logs out of the default info level', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse({ items: [] }));
     const composio = createComposio({ logger: sink });
 
@@ -139,6 +148,7 @@ describe('Composio logger and logLevel configuration', () => {
 
   it("routes per-request client logs to debug when logLevel is 'debug'", async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse({ items: [] }));
     const composio = createComposio({ logger: sink, logLevel: 'debug' });
 
@@ -150,6 +160,7 @@ describe('Composio logger and logLevel configuration', () => {
 
   it('leaves the singleton untouched when neither option is provided', () => {
     const sink = createSink();
+
     logger.configure({ level: 'debug', sink });
 
     createComposio();
@@ -174,6 +185,7 @@ describe('Composio logger and logLevel configuration', () => {
 
     createComposio({ logger: second });
     const firstCallsBefore = first.debug.mock.calls.length;
+
     logger.debug('to second');
     expect(first.debug.mock.calls.length).toBe(firstCallsBefore);
     expect(String(second.debug.mock.lastCall?.[0])).toContain('to second');

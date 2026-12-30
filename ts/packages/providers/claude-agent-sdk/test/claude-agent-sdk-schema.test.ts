@@ -41,9 +41,11 @@ const register = async (composioTool: Tool) => {
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'test-client', version: '1.0.0' });
+
   await server.instance.server.connect(serverTransport);
   await client.connect(clientTransport);
   const { tools } = await client.listTools();
+
   return {
     client,
     inputSchema: tools[0].inputSchema as Json,
@@ -52,6 +54,7 @@ const register = async (composioTool: Tool) => {
         name: composioTool.slug,
         arguments: args as Record<string, unknown>,
       })) as { isError?: boolean };
+
       return !(result.isError ?? false);
     },
   };
@@ -74,6 +77,7 @@ describe('ClaudeAgentSDKProvider schema sent to the model', () => {
         required: ['file'],
       })
     );
+
     await client.close();
     const properties = inputSchema.properties as Record<string, Json>;
 
@@ -98,6 +102,7 @@ describe('ClaudeAgentSDKProvider schema sent to the model', () => {
       })
     );
     const acceptsWithoutPage = await accepts({ query: 'q' });
+
     await client.close();
 
     expect(inputSchema.required).toEqual(['query']);
@@ -119,6 +124,7 @@ describe('ClaudeAgentSDKProvider tool-call validation', () => {
           acceptedFor(instance, 'zod')
         );
       }
+
       await client.close();
     });
   }

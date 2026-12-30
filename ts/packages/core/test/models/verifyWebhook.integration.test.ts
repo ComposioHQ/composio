@@ -89,6 +89,7 @@ function loadFixtures(): WebhookFixture[] {
 
   return fixtureFiles.map(file => {
     const content = fs.readFileSync(path.join(fixturesDir, file), 'utf-8');
+
     return JSON.parse(content) as WebhookFixture;
   });
 }
@@ -99,6 +100,7 @@ function loadFixtures(): WebhookFixture[] {
 function loadGoldenSignatures(): GoldenSignatures {
   const fixturesDir = path.join(__dirname, '../fixtures/webhook');
   const content = fs.readFileSync(path.join(fixturesDir, 'golden-signatures.json'), 'utf-8');
+
   return JSON.parse(content) as GoldenSignatures;
 }
 
@@ -108,6 +110,7 @@ function loadGoldenSignatures(): GoldenSignatures {
 function computeSignature(id: string, timestamp: string, payload: string, secret: string): string {
   const toSign = `${id}.${timestamp}.${payload}`;
   const signature = crypto.createHmac('sha256', secret).update(toSign, 'utf8').digest('base64');
+
   return `v1,${signature}`;
 }
 
@@ -154,6 +157,7 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
 
     it('detects correct version for V3 payload', async () => {
       const v3Fixture = fixtures.find(f => f.expectedResult.version === 'V3');
+
       if (!v3Fixture) {
         throw new Error('V3 fixture not found');
       }
@@ -174,6 +178,7 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
 
     it('detects correct version for V2 payload', async () => {
       const v2Fixture = fixtures.find(f => f.expectedResult.version === 'V2');
+
       if (!v2Fixture) {
         throw new Error('V2 fixture not found');
       }
@@ -194,6 +199,7 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
 
     it('detects correct version for V1 payload', async () => {
       const v1Fixture = fixtures.find(f => f.expectedResult.version === 'V1');
+
       if (!v1Fixture) {
         throw new Error('V1 fixture not found');
       }
@@ -223,6 +229,7 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
           testCase.payload,
           testCase.secret
         );
+
         expect(computed).toBe(testCase.expectedSignature);
       }
     );
@@ -292,6 +299,7 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
   describe('payload structure validation', () => {
     it('preserves exact JSON structure from fixture', async () => {
       const v3Fixture = fixtures.find(f => f.expectedResult.version === 'V3');
+
       if (!v3Fixture) throw new Error('V3 fixture not found');
 
       const result = await triggers.verifyWebhook({
@@ -302,13 +310,14 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
         secret: v3Fixture.testSecret,
         tolerance: 0,
       });
-
       const parsedPayload = JSON.parse(v3Fixture.payload);
+
       expect(result.rawPayload).toEqual(parsedPayload);
     });
 
     it('normalizes V3 payload to IncomingTriggerPayload format', async () => {
       const v3Fixture = fixtures.find(f => f.expectedResult.version === 'V3');
+
       if (!v3Fixture) throw new Error('V3 fixture not found');
 
       const result = await triggers.verifyWebhook({
@@ -374,6 +383,7 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
   describe('cross-fixture consistency', () => {
     it('all fixtures use the same test secret', () => {
       const secrets = new Set(fixtures.map(f => f.testSecret));
+
       expect(secrets.size).toBe(1);
       expect(secrets.has('test-webhook-secret-for-fixtures')).toBe(true);
     });
@@ -381,11 +391,13 @@ describe('Triggers.verifyWebhook - Integration Tests', () => {
     it('all fixtures have unique webhook IDs', () => {
       const ids = fixtures.map(f => f.headers['webhook-id']);
       const uniqueIds = new Set(ids);
+
       expect(uniqueIds.size).toBe(fixtures.length);
     });
 
     it('fixtures cover all supported versions', () => {
       const versions = new Set(fixtures.map(f => f.expectedResult.version));
+
       expect(versions.has('V1')).toBe(true);
       expect(versions.has('V2')).toBe(true);
       expect(versions.has('V3')).toBe(true);

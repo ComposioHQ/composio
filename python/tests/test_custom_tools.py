@@ -303,7 +303,7 @@ def future_tool(input: FutureInput, ctx):
         future_tool = namespace["future_tool"]
         future_input = namespace["FutureInput"]
 
-        assert future_tool.input_params is future_input
+        assert future_tool.input_params is future_input  # ty: ignore[missing-attribute]
 
     def test_local_string_annotations_are_resolved(self):
         def build_tool():
@@ -400,7 +400,7 @@ def typed_ctx_tool(input: TypedInput, ctx: SessionContext) -> ToolResult:
             namespace,
         )
 
-        assert namespace["typed_ctx_tool"].input_params is namespace["TypedInput"]
+        assert namespace["typed_ctx_tool"].input_params is namespace["TypedInput"]  # ty: ignore[missing-attribute]
 
     @pytest.mark.skipif(
         sys.version_info < (3, 14), reason="lazy annotations need Python 3.14"
@@ -462,7 +462,7 @@ def lazy_ctx_tool(input: LazyInput, ctx: SessionContext) -> ToolResult:
         namespace = {"exp": exp}
         exec(code, namespace)
 
-        assert namespace["lazy_ctx_tool"].input_params is namespace["LazyInput"]
+        assert namespace["lazy_ctx_tool"].input_params is namespace["LazyInput"]  # ty: ignore[missing-attribute]
 
     def test_async_function_rejected(self):
         with pytest.raises(ValidationError, match="async"):
@@ -604,13 +604,13 @@ class TestSerialization:
         result = serialize_custom_toolkits([role_toolkit])
         assert len(result) == 1
         assert result[0]["slug"] == "ROLE_MANAGER"
-        assert len(result[0]["tools"]) == 1
+        assert len(result[0]["tools"]) == 1  # ty: ignore[invalid-argument-type]
 
     def test_serialize_toolkit_preload_hint(self, role_toolkit):
         role_toolkit.preload = True
         result = serialize_custom_toolkits([role_toolkit])
         assert result[0]["preload"] is True
-        assert result[0]["tools"][0]["preload"] is True
+        assert result[0]["tools"][0]["preload"] is True  # ty: ignore[not-subscriptable]
 
 
 # ────────────────────────────────────────────────────────────────
@@ -656,8 +656,8 @@ class TestCustomToolsMap:
         beta._tools.append(beta_tool)
         m = build_custom_tools_map([], [alpha, beta])
 
-        assert find_custom_tool(m, "LOCAL_ALPHA_GREP").toolkit == "ALPHA"
-        assert find_custom_tool(m, "LOCAL_BETA_GREP").toolkit == "BETA"
+        assert find_custom_tool(m, "LOCAL_ALPHA_GREP").toolkit == "ALPHA"  # ty: ignore[missing-union-attribute]
+        assert find_custom_tool(m, "LOCAL_BETA_GREP").toolkit == "BETA"  # ty: ignore[missing-union-attribute]
         assert find_custom_tool(m, "GREP") is None
         with pytest.raises(ValidationError, match="Ambiguous custom tool slug"):
             assert_unambiguous_custom_tool_slug(m, "GREP")
@@ -892,7 +892,7 @@ class TestExecuteCustomTool:
         entry = find_custom_tool(m, "BAD")
         result = execute_custom_tool(entry, {"pattern": "x"}, MockSessionContext())  # type: ignore
         assert result["successful"] is False
-        assert "boom" in result["error"]
+        assert "boom" in result["error"]  # ty: ignore[unsupported-operator]
 
 
 # ────────────────────────────────────────────────────────────────
@@ -972,7 +972,7 @@ class TestSessionContextImpl:
             client=mock_client,
             user_id="u",
             session_id="s",
-            inline_custom_tools_payload=inline_payload,
+            inline_custom_tools_payload=inline_payload,  # ty: ignore[invalid-argument-type]
         )
         ctx.execute("GMAIL_SEND_EMAIL", {"to": "a@b.com"})
         mock_client.tool_router.session.execute.assert_called_once_with(
@@ -1057,7 +1057,7 @@ class TestSessionContextImpl:
                 "expires_at": "2026-08-18T00:00:00Z",
             },
         }
-        assert isinstance(result["binary_data"]["size"], int)
+        assert isinstance(result["binary_data"]["size"], int)  # ty: ignore[invalid-typed-dict-key]
 
     def test_proxy_execute_binary_data_without_expiry(self):
         """``expires_at`` is optional on the generated model; the key stays present."""
@@ -1078,7 +1078,7 @@ class TestSessionContextImpl:
         result = ctx.proxy_execute(
             toolkit="gmail", endpoint="https://example.com", method="GET"
         )
-        assert result["binary_data"] == {
+        assert result["binary_data"] == {  # ty: ignore[invalid-typed-dict-key]
             "content_type": "image/png",
             "size": 7,
             "url": "https://example.com/file.png",
@@ -1113,7 +1113,7 @@ def _session(deps, **overrides):
         user_id="u",
     )
     kwargs.update(overrides)
-    return ToolRouterSession(**kwargs)
+    return ToolRouterSession(**kwargs)  # ty: ignore[invalid-argument-type]
 
 
 class TestToolRouterSessionCustomTools:

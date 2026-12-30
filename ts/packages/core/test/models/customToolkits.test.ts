@@ -65,7 +65,6 @@ describe('Experimental.customToolkits', () => {
         },
       });
       const signal = new AbortController().signal;
-
       const result = await customToolkits.create(
         {
           name: 'My Toolkit',
@@ -92,8 +91,8 @@ describe('Experimental.customToolkits', () => {
         },
         { signal }
       );
-
       const [body, options] = mockClient.custom.createToolkit.mock.calls[0];
+
       expect(JSON.parse(JSON.stringify(body))).toEqual({
         name: 'My Toolkit',
         mcp_url: 'https://mcp.example.com/mcp',
@@ -182,8 +181,8 @@ describe('Experimental.customToolkits', () => {
         apiKeyField: { displayName: 'Token', description: 'From your settings page' },
         userId: 'user_123',
       });
-
       const [slug, body] = mockClient.custom.updateToolkits.mock.calls[0];
+
       expect(slug).toBe('CUSTOM_MY_TOOLKIT_K7F2Q');
       expect(JSON.parse(JSON.stringify(body))).toEqual({
         api_key_field: { display_name: 'Token', description: 'From your settings page' },
@@ -207,6 +206,7 @@ describe('Experimental.customToolkits', () => {
         await import('../../src/models/CustomToolkits');
       const { default: freshLogger } = await import('../../src/utils/logger');
       const warn = vi.spyOn(freshLogger, 'warn').mockImplementation(() => {});
+
       mockClient.custom.upsert.mockResolvedValue({ slug: 'CUSTOM_MY_TOOLKIT' });
       const fresh = new FreshCustomToolkits(mockClient as unknown as ComposioClient);
       const params = {
@@ -224,6 +224,7 @@ describe('Experimental.customToolkits', () => {
       const deprecationWarnings = warn.mock.calls.filter(([message]) =>
         String(message).includes('upsert() is deprecated')
       );
+
       expect(deprecationWarnings).toHaveLength(1);
     });
 
@@ -290,6 +291,7 @@ describe('Experimental.customToolkits', () => {
       });
 
       const [body] = mockClient.custom.upsert.mock.calls[0];
+
       expect(JSON.parse(JSON.stringify(body))).toEqual({
         slug: 'MY_TOOLKIT',
         toolkit_config: {
@@ -330,7 +332,6 @@ describe('Experimental.customToolkits', () => {
         synced_count: 12,
       });
       const signal = new AbortController().signal;
-
       const result = await customToolkits.sync(
         'CUSTOM_MY_TOOLKIT',
         { connectedAccountId: 'ca_abc123' },

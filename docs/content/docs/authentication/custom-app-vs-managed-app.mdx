@@ -4,6 +4,7 @@ description: Decide when to use Composio managed authentication and how to confi
 keywords: [custom auth config, managed auth, oauth, auth config, white label, own developer credentials, decision]
 ---
 
+
 Composio supports two ways to authenticate users with toolkits.
 
 - **[Composio-managed apps](/toolkits/managed-auth)**: Composio registers and maintains OAuth apps for popular toolkits such as GitHub, Gmail, and Slack. You don't register an OAuth app.
@@ -26,7 +27,7 @@ You can still [white-label the Connect Link page](/docs/authentication/white-lab
 
 ## What changes with your own app
 
-- **Dedicated provider rate limits.** Some provider limits apply per OAuth app. On a managed app, connections share them with other Composio customers. Your own app has its own. See [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits) and [provider quota errors](/reference/rate-limits#provider-quota-errors).
+- **Dedicated provider rate limits.** Some provider limits apply per OAuth app. On a managed app, connections share them with other Composio customers. Your own app has its own, and it is not subject to Composio's [managed app rate limits](/reference/rate-limits#managed-app-rate-limits). See [Avoid and recover from rate limits](/docs/poc-to-prod/avoid-rate-limits) and [provider quota errors](/reference/rate-limits#provider-quota-errors).
 - **Your name on the consent screen.** Users see your app name when they approve access.
 - **Your own scopes.** You can [adjust scopes](/docs/authentication/controlling-scopes) on a managed config, but only within what Composio's app is set up to request. A scope outside that set needs your own app.
 
@@ -85,6 +86,28 @@ Creating the auth config isn't enough on its own. A session uses your config onl
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+import asyncio
+from composio import AsyncComposio
+
+
+async def main():
+    async with AsyncComposio() as composio:
+        session = await composio.create(
+            user_id="user_123",
+            auth_configs={
+                "github": "ac_your_github_config",
+                # toolkits not listed here still use Composio managed auth
+            },
+        )
+
+
+asyncio.run(main())
+```
+</Tab>
+<Tab value="Sync">
 ```python
 from composio import Composio
 
@@ -97,6 +120,8 @@ session = composio.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript
@@ -130,6 +155,21 @@ You don't have to pick one approach for all toolkits. Use your own credentials f
 
 <Tabs groupId="language" items={['Python', 'TypeScript', 'API']} persist>
 <Tab value="Python">
+<Tabs groupId="python-mode" items={['Async', 'Sync']} persist label="Python mode" className="python-mode">
+<Tab value="Async">
+```python
+# Add inside the earlier async with block, before the client closes.
+session = await composio.create(
+    user_id="user_123",
+    auth_configs={
+        "github": "ac_your_github_config",
+        "google": "ac_your_google_config",
+        # everything else uses Composio managed auth automatically
+    },
+)
+```
+</Tab>
+<Tab value="Sync">
 ```python
 session = composio.create(
     user_id="user_123",
@@ -140,6 +180,8 @@ session = composio.create(
     },
 )
 ```
+</Tab>
+</Tabs>
 </Tab>
 <Tab value="TypeScript">
 ```typescript

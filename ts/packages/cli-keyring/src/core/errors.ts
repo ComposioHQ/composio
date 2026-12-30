@@ -68,6 +68,7 @@ export class KeyringError extends Error {
     super(KeyringError.formatMessage(details));
     this.name = 'KeyringError';
     this.details = details;
+
     // Preserve the original cause chain for PlatformFailure / NoStorageAccess
     // so `console.error(err)` prints the underlying reason.
     if ('cause' in details && details.cause !== undefined) {
@@ -119,7 +120,9 @@ export class KeyringError extends Error {
 
 function describe(cause: unknown): string {
   if (cause instanceof Error) return cause.message;
+
   if (typeof cause === 'string') return cause;
+
   try {
     return JSON.stringify(cause);
   } catch {

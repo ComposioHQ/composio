@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it } from 'bun:test';
 import fc from 'fast-check';
 import { dereferenceJsonSchema } from '@composio/core/utils/json-schema';
 import { printTypeFromJsonSchema } from 'src/generation/typescript/json-schema-type';
@@ -20,7 +20,9 @@ import notionCreateComment from 'test/__fixtures__/notion-create-comment.json';
  */
 const expectSameOutput = async (name: string, properties: unknown) => {
   const expected = await printWithOpenApiTypeScript(name, properties);
+
   if (!expected.ok) return false;
+
   expect(printTypeFromJsonSchema(name, properties)).toBe(expected.text);
   return true;
 };

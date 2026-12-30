@@ -63,6 +63,7 @@ const applyDeveloperModeChange = (enabled: boolean) =>
     const stdin = yield* Stdin;
     const cliConfig = yield* ComposioCliUserConfig;
     const current = cliConfig.isDevModeEnabled();
+
     if (enabled === current) {
       yield* ui.log.info(describeCurrentMode(current));
       return;
@@ -71,6 +72,7 @@ const applyDeveloperModeChange = (enabled: boolean) =>
     if (enabled) {
       if (!stdin.isTTY()) {
         const configPath = yield* resolveCliConfigPath;
+
         return yield* new CommandInputError({
           command: 'dev',
           option: '--mode',
@@ -87,6 +89,7 @@ const applyDeveloperModeChange = (enabled: boolean) =>
         'Warning'
       );
       const confirmed = yield* ui.confirm('Enable developer mode?', { defaultValue: false });
+
       if (!confirmed) {
         yield* ui.outro('Aborted.');
         return;
@@ -106,6 +109,7 @@ const applyDeveloperModeChange = (enabled: boolean) =>
         : 'Developer mode disabled. Only `composio dev --mode on|off` remains available.'
     );
     const configPath = yield* resolveCliConfigPath;
+
     yield* ui.log.step(`Config updated: ${configPath}`);
   });
 

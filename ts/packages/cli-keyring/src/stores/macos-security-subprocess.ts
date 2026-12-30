@@ -54,6 +54,7 @@ function domainFlag(domain: EntryModifiers['keychain']): readonly string[] {
   if (domain === undefined || domain === 'User') {
     return [];
   }
+
   throw new KeyringError({
     kind: 'NotSupportedByStore',
     operation: `macos keychain domain "${domain}"`,
@@ -70,6 +71,7 @@ function validateSpecifier(service: string, user: string): void {
       reason: 'service must not contain NUL bytes',
     });
   }
+
   if (user.includes('\0')) {
     throw new KeyringError({
       kind: 'Invalid',
@@ -82,15 +84,18 @@ function validateSpecifier(service: string, user: string): void {
 function classifyExitCode(result: SpawnResult, operation: string): KeyringError {
   const code = result.code;
   const stderr = bytesToUtf8(result.stderr).trim();
+
   if (code === EXIT_ITEM_NOT_FOUND) {
     return new KeyringError({ kind: 'NoEntry' });
   }
+
   if (code !== null && EXIT_NO_STORAGE_ACCESS.has(code)) {
     return new KeyringError({
       kind: 'NoStorageAccess',
       cause: new Error(stderr || `security ${operation} failed with exit ${code}`),
     });
   }
+
   return new KeyringError({
     kind: 'PlatformFailure',
     cause: new Error(stderr || `security ${operation} failed with exit ${code}`),
@@ -164,6 +169,7 @@ export class MacOSSecuritySubprocessStore implements CredentialStore {
     ];
 
     let result: SpawnResult;
+
     try {
       result = await runCommand({ command: SECURITY_BIN, args });
     } catch (err) {
@@ -182,19 +188,20 @@ export class MacOSSecuritySubprocessStore implements CredentialStore {
         ),
       });
     }
+
     throw classifyExitCode(result, 'add-generic-password');
   }
 
   async getSecret(service: string, user: string, modifiers: EntryModifiers): Promise<Uint8Array> {
     validateSpecifier(service, user);
     const domainArgs = domainFlag(modifiers.keychain);
-
     // -w prints the password to stdout and nothing else. Without -w,
     // `security` dumps the item's attributes in a human-readable form
     // that's painful to parse.
     const args = ['find-generic-password', '-a', user, '-s', service, '-w', ...domainArgs];
 
     let result: SpawnResult;
+
     try {
       result = await runCommand({ command: SECURITY_BIN, args });
     } catch (err) {
@@ -209,6 +216,7 @@ export class MacOSSecuritySubprocessStore implements CredentialStore {
     // trailing newline — the base64 alphabet does not contain \n, so
     // any remaining whitespace would be a malformed blob.
     const stdout = bytesToUtf8(result.stdout).replace(/\n$/, '');
+
     try {
       return decodeSecret(stdout);
     } catch (err) {
@@ -226,6 +234,7 @@ export class MacOSSecuritySubprocessStore implements CredentialStore {
     const args = ['delete-generic-password', '-a', user, '-s', service, ...domainArgs];
 
     let result: SpawnResult;
+
     try {
       result = await runCommand({ command: SECURITY_BIN, args });
     } catch (err) {
@@ -233,6 +242,7 @@ export class MacOSSecuritySubprocessStore implements CredentialStore {
     }
 
     if (result.code === 0) return;
+
     throw classifyExitCode(result, 'delete-generic-password');
   }
 }

@@ -65,7 +65,7 @@ async def main():
             "Gmail accounts. You can check emails, "
             "send messages, and perform various actions on the Gmail platform."
         ),
-        tools=tools,
+        tools=tools,  # ty: ignore[invalid-argument-type]
     )
 
     # Define the task

@@ -32,6 +32,7 @@ e2e(import.meta.url, {
   },
   defineTests: ({ runFixture }: DefineTestsContext) => {
     let result: E2ETestResult;
+
     const isStorageUnavailable = () => result.stdout.includes('UPLOAD_UNAVAILABLE');
 
     beforeAll(async () => {
@@ -49,14 +50,21 @@ e2e(import.meta.url, {
         const hasRoundTripOk = result.stdout.includes('ROUND_TRIP_OK');
         const hasUploadOk = result.stdout.includes('UPLOAD_OK');
         const hasUploadUnavailable = result.stdout.includes('UPLOAD_UNAVAILABLE');
-        expect(hasRoundTripOk || hasUploadOk || hasUploadUnavailable, formatFixtureResult(result)).toBe(true);
+
+        expect(
+          hasRoundTripOk || hasUploadOk || hasUploadUnavailable,
+          formatFixtureResult(result)
+        ).toBe(true);
       });
 
       it('includes sha256 checksum', () => {
         if (isStorageUnavailable()) {
-          expect(result.stdout, formatFixtureResult(result)).toMatch(/sha256=|storage authorization failed/);
+          expect(result.stdout, formatFixtureResult(result)).toMatch(
+            /sha256=|storage authorization failed/
+          );
           return;
         }
+
         expect(result.stdout, formatFixtureResult(result)).toContain('sha256=');
       });
     });

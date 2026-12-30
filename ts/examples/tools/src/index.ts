@@ -24,6 +24,7 @@ const composio = new Composio({
 });
 
 const userId = process.env.COMPOSIO_EXAMPLES_USER_ID; // a user with a Google Drive connection
+
 if (!userId) {
   throw new Error('Set COMPOSIO_EXAMPLES_USER_ID');
 }
@@ -43,6 +44,7 @@ async function main() {
       },
       userId,
     });
+
     console.log('✅ File uploaded successfully...');
     console.log(JSON.stringify(result, null, 2));
 
@@ -54,6 +56,7 @@ async function main() {
       },
       userId,
     });
+
     console.log('✅ File downloaded successfully...');
     console.log(JSON.stringify(result2, null, 2));
   } catch (error) {

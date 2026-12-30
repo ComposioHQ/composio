@@ -3,7 +3,7 @@ import asyncio
 import dotenv
 from composio_llamaindex import LlamaIndexProvider
 from llama_index.core.agent.workflow import FunctionAgent
-from llama_index.llms.openai import OpenAI
+from llama_index.llms.openai import OpenAIResponses
 
 from composio import Composio
 
@@ -11,7 +11,7 @@ from composio import Composio
 dotenv.load_dotenv()
 
 # Setup client
-llm = OpenAI(model="gpt-5")
+llm = OpenAIResponses(model="gpt-6.1-sol")
 composio = Composio(provider=LlamaIndexProvider())
 
 # Get All the tools

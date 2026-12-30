@@ -94,6 +94,7 @@ let imageTagPromise: Promise<string> | undefined;
 const currentCliImage = (): Promise<string> => {
   imageTagPromise ??= (() => {
     const [cliVersion] = resolveCliVersionMetaList(['current']);
+
     return ensureCliImage(cliVersion.value, { repoRoot: getRepoRoot() });
   })();
   return imageTagPromise;
@@ -114,11 +115,11 @@ export async function startJourneyContainer(
     '--mount',
     `type=bind,source=${mount.source},target=${mount.target},readonly`,
   ]);
-
   const started =
     await $`docker run -d --rm --name ${name} --label composio.e2e=true --label composio.runtime=cli --add-host host.docker.internal:host-gateway -e HOME=${home} ${envArgs(options.env)} ${mountArgs} --workdir / ${imageTag} sleep infinity`
       .nothrow()
       .quiet();
+
   if (started.exitCode !== 0) {
     throw new Error(`Failed to start journey container: ${started.stderr.toString().trim()}`);
   }
@@ -156,10 +157,12 @@ export async function startJourneyContainer(
       new Response(process.stderr).text(),
       process.exited,
     ]);
+
     return { exitCode, stdout, stderr };
   };
 
   const prepared = await run(`mkdir -p ${shellQuote(home)}`, { cwd: '/' });
+
   if (prepared.exitCode !== 0) {
     await $`docker rm -f ${name}`.nothrow().quiet();
     throw new Error(`Failed to create journey home ${home}: ${prepared.stderr.trim()}`);
@@ -171,6 +174,7 @@ export async function startJourneyContainer(
     exec: async (command, execOptions) => {
       const startedAt = Date.now();
       const result = await run(command, execOptions);
+
       steps.push({ command, result, durationMs: Date.now() - startedAt });
       return result;
     },
@@ -180,15 +184,18 @@ export async function startJourneyContainer(
         stdin: content,
         cwd: '/',
       });
+
       if (written.exitCode !== 0) {
         throw new Error(`Failed to write ${path} in ${name}: ${written.stderr.trim()}`);
       }
     },
     readFile: async path => {
       const read = await run(`cat ${shellQuote(path)}`, { cwd: '/' });
+
       if (read.exitCode !== 0) {
         throw new Error(`Failed to read ${path} in ${name}: ${read.stderr.trim()}`);
       }
+
       return read.stdout;
     },
     steps: () => [...steps],

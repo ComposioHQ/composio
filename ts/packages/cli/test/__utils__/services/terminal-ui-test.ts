@@ -52,6 +52,7 @@ export const terminalUITestImpl = TerminalUI.of({
         typeof options?.successMessage === 'function'
           ? options.successMessage(result)
           : (options?.successMessage ?? message);
+
       yield* Console.log(successMsg);
       return result;
     }),
@@ -64,18 +65,22 @@ export const terminalUITestImpl = TerminalUI.of({
         stop: (msg?: string) =>
           Effect.gen(function* () {
             stopped = true;
+
             if (msg) yield* Console.log(msg);
           }),
         error: (msg?: string) =>
           Effect.gen(function* () {
             stopped = true;
+
             if (msg) yield* Console.error(msg);
           }),
       };
       const exit = yield* Effect.exit(use(handle));
+
       if (Exit.isFailure(exit) && !stopped) {
         yield* Console.error(message);
       }
+
       return yield* exit;
     }),
 });

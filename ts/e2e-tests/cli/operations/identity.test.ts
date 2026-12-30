@@ -63,6 +63,7 @@ describe('identity: the two command trees', () => {
         expect(stdoutJson(result, ExecutionResult).successful).toBe(true);
 
         const execution = result.requests.filter(entry => entry.route === 'dashboard.execute');
+
         expect(execution).toHaveLength(1);
         expect(execution[0]).toMatchObject({
           role: 'dashboard',
@@ -74,6 +75,7 @@ describe('identity: the two command trees', () => {
         // Run from an initialized developer directory on purpose: the
         // directory's project must not leak into a root-tree command.
         const projects = commandRequests(result).map(entry => entry.project);
+
         expect(projects).not.toContain(DEVELOPER_PROJECT.label);
         expect(routesOf(result)).not.toContain('toolRouter.session.execute');
       },
@@ -92,6 +94,7 @@ describe('identity: the two command trees', () => {
         const execution = result.requests.filter(
           entry => entry.route === 'toolRouter.session.execute'
         );
+
         expect(execution).toHaveLength(1);
         expect(execution[0]).toMatchObject({
           role: 'backend',
@@ -117,6 +120,7 @@ describe('identity: the two command trees', () => {
         const execution = result.requests.find(
           entry => entry.route === 'toolRouter.session.execute'
         );
+
         expect(execution).toMatchObject({ project: DEVELOPER_PROJECT.label, userId: 'alice' });
       },
       TEST_TIMEOUT_MS
@@ -136,6 +140,7 @@ describe('identity: the two command trees', () => {
         const execution = result.requests.find(
           entry => entry.route === 'toolRouter.session.execute'
         );
+
         expect(execution).toMatchObject({
           project: OTHER_DEVELOPER_PROJECT.label,
           userId: GLOBAL_TEST_USER_ID,
@@ -150,6 +155,7 @@ describe('identity: the two command trees', () => {
       'an account linked on the root tree is not connected on the dev tree',
       async () => {
         const link = await rig.run(inDevDirectory('composio link github'));
+
         expect(link.exitCode).toBe(0);
         expect(
           link.requests.find(entry => entry.route === 'toolRouter.session.link')
@@ -160,6 +166,7 @@ describe('identity: the two command trees', () => {
             `composio dev playground-execute GITHUB_GET_THE_AUTHENTICATED_USER -d '{}'`
           )
         );
+
         expect(execution.exitCode).toBe(1);
         expect(stdoutJson(execution, ExecutionResult)).toMatchObject({
           successful: false,
@@ -173,6 +180,7 @@ describe('identity: the two command trees', () => {
       'an account linked on the dev tree is not connected on the root tree',
       async () => {
         const link = await rig.run(inDevDirectory('composio dev connected-accounts link gmail'));
+
         expect(link.exitCode).toBe(0);
         expect(
           link.requests.find(entry => entry.route === 'toolRouter.session.link')
@@ -181,6 +189,7 @@ describe('identity: the two command trees', () => {
         const execution = await rig.run(
           `composio execute GMAIL_SEND_EMAIL -d '{"recipient_email":"a@b.test"}'`
         );
+
         expect(execution.exitCode).toBe(1);
         expect(stdoutJson(execution, ExecutionResult)).toMatchObject({
           successful: false,
@@ -196,6 +205,7 @@ describe('identity: the two command trees', () => {
         const result = await rig.run(
           `composio execute GMAIL_SEND_EMAIL -d '{"recipient_email":"a@b.test"}'`
         );
+
         expect(result.exitCode).toBe(1);
         expect(stdoutJson(result, ExecutionResult).error).toContain('composio link gmail');
       },
@@ -211,6 +221,7 @@ describe('identity: the two command trees', () => {
           )
         );
         const { error } = stdoutJson(result, ExecutionResult);
+
         expect(error).toContain('composio dev connected-accounts link github');
         expect(error).not.toContain('composio link github');
       },
@@ -220,6 +231,7 @@ describe('identity: the two command trees', () => {
 
   describe('the developer project of the directory', () => {
     const OTHER_DIRECTORY = '/work/other-app';
+
     const listInOtherDirectory = async () => {
       await rig.journey.writeFile(
         `${OTHER_DIRECTORY}/.composio/project.json`,
@@ -230,6 +242,7 @@ describe('identity: the two command trees', () => {
         })
       );
       const result = await rig.run(`cd ${OTHER_DIRECTORY} && composio dev auth-configs list`);
+
       return { result, listing: result.requests.find(entry => entry.route === 'authConfigs.list') };
     };
 
@@ -237,6 +250,7 @@ describe('identity: the two command trees', () => {
       '`dev auth-configs list` is scoped to the project the directory is set up for',
       async () => {
         const { result, listing } = await listInOtherDirectory();
+
         expect(result.exitCode).toBe(0);
         expect(listing).toMatchObject({
           project: OTHER_DEVELOPER_PROJECT.label,
@@ -281,9 +295,11 @@ describe('identity: the two command trees', () => {
         `\`${command.split(' -d ')[0]}\` fails before any request, naming what was wrong`,
         async () => {
           const result = await rig.run(command);
+
           expect(result.exitCode).toBe(1);
           expect(result.stdout).toBe('');
           const stderr = clean(result.stderr);
+
           expect(stderr).toContain(message);
           // The help printed with the error is what lets an agent find the real command.
           expect(stderr).toMatch(helpRow(listed));
@@ -300,6 +316,7 @@ describe('identity: the two command trees', () => {
       'today: `composio dev link --help` prints the `dev` help and exits 0, as if the command existed',
       async () => {
         const result = await rig.run('composio dev link --help');
+
         expect(result.exitCode).toBe(0);
         expect(`${result.stdout}${clean(result.stderr)}`).toContain('connected-accounts');
       },
@@ -310,6 +327,7 @@ describe('identity: the two command trees', () => {
       'today: `composio dev link` lists `connected-accounts` but never names `connected-accounts link`',
       async () => {
         const result = await rig.run('composio dev link slack');
+
         expect(clean(result.stderr)).not.toContain('composio dev connected-accounts link');
       },
       TEST_TIMEOUT_MS
@@ -329,8 +347,10 @@ describe('identity: the two command trees', () => {
         `\`${page} --help\` shows examples of \`${page}\` only`,
         async () => {
           const result = await rig.run(`${page} --help`);
+
           expect(result.exitCode).toBe(0);
           const examples = examplesOf(clean(`${result.stdout}${result.stderr}`));
+
           expect(examples.length).toBeGreaterThan(0);
           expect(examples.filter(example => !example.startsWith(`${page} `))).toEqual([]);
           expect(commandRequests(result)).toEqual([]);
@@ -351,6 +371,7 @@ describe('identity: the two command trees', () => {
           .filter(entry => entry.role === 'backend' || entry.role === 'dashboard')
           .map(entry => entry.keyClass)
       );
+
       expect([...classes]).toEqual(['user']);
     },
     TEST_TIMEOUT_MS
@@ -381,6 +402,7 @@ describe('identity: a missing acting user', () => {
         },
       });
       const result = await rig.run(EXECUTE_SLACK);
+
       disarm();
 
       expect(result.exitCode).toBe(1);
@@ -397,6 +419,7 @@ describe('identity: a missing acting user', () => {
     'dev tree: no developer project for the directory fails with the dev message',
     async () => {
       const result = await rig.run(PLAYGROUND_EXECUTE_SLACK);
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toBe(
@@ -416,6 +439,7 @@ describe('identity: a missing acting user', () => {
       const result = await rig.run(
         `${PLAYGROUND_EXECUTE_SLACK} --project-name ${DEVELOPER_PROJECT.name}`
       );
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toBe(

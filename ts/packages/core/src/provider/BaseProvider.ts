@@ -107,6 +107,7 @@ abstract class BaseProvider<TMcpResponse> {
     }
 
     const result = await target.execute(toolSlug, arguments_);
+
     return {
       ...result,
       successful: isExecutionSuccessful(result),

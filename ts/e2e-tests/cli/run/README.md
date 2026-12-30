@@ -20,6 +20,7 @@ temp directory.
 | Exit forwarding    | `composio run 'process.exit(7)'` exits 7                               |
 | Successful run     | An inline script exits 0 and its stdout reaches the caller             |
 | Missing script     | `composio run` with no code and no `--file` exits non-zero and says so |
+| Project files      | `bunfig.toml` and `.env` in the working directory are not loaded       |
 | Run log durability | The announced `RUN_LOG_FILE` path still exists after the process exits |
 
 ## Requirements

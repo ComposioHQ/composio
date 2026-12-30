@@ -13,13 +13,18 @@ export function isRateLimitResponse(error: unknown): error is APIError {
  */
 export function getRetryAfterSeconds(error: APIError): number | undefined {
   const value = error.headers?.get('retry-after')?.trim();
+
   if (!value) {
     return undefined;
   }
+
   const seconds = Number(value);
+
   if (Number.isFinite(seconds)) {
     return seconds >= 0 ? seconds : undefined;
   }
+
   const date = Date.parse(value);
+
   return Number.isNaN(date) ? undefined : Math.max(0, (date - Date.now()) / 1000);
 }

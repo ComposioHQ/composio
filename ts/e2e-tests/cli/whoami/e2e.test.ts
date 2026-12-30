@@ -35,6 +35,7 @@ e2e(import.meta.url, {
       account_type: 'human',
       email: SESSION_INFO.org_member.email,
       current_org_name: SESSION_INFO.project.org.name,
+      current_org_source: null,
       enhanced_controls_enabled: false,
     };
 

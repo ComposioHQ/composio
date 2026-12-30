@@ -17,7 +17,9 @@ type Brief = {
 
 const line = (stdout: string, label: string): Brief => {
   const found = stdout.split('\n').find(entry => entry.startsWith(`${label} `));
+
   if (!found) throw new Error(`${label} missing from fixture output`);
+
   return JSON.parse(found.slice(label.length + 1)) as Brief;
 };
 
@@ -46,10 +48,12 @@ e2e(import.meta.url, {
 
       it('runs the approved call in the restarted process', () => {
         const resumed = line(result.stdout, 'RESTART_RESUMED');
+
         expect(resumed.status).toBe('completed');
         const trace = line(result.stdout, 'TRACE') as unknown as string[];
         const [firstResolve] = trace.filter(entry => entry.startsWith('resolve'));
         const execute = trace.find(entry => entry.startsWith('execute LOCAL_IMESSAGE_SEND'));
+
         expect(execute).toBeDefined();
         expect(execute?.split('pid=')[1]).not.toBe(firstResolve?.split('pid=')[1]);
       });
@@ -58,6 +62,7 @@ e2e(import.meta.url, {
     describe('steered turns', () => {
       it('runs an unprotected tool without approval when nobody else joins', () => {
         const control = line(result.stdout, 'CONTROL');
+
         expect(control.status).toBe('completed');
         expect(control.reply).toContain('GMAIL_SEND_EMAIL');
       });
@@ -75,6 +80,7 @@ e2e(import.meta.url, {
 
       it("runs the tool after the caller's approval", () => {
         const approved = line(result.stdout, 'STEER_ALICE_APPROVAL');
+
         expect(approved.status).toBe('completed');
         expect(approved.reply).toContain('GMAIL_SEND_EMAIL');
       });

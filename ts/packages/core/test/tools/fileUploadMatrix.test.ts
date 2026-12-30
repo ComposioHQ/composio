@@ -31,6 +31,7 @@ import { getDefaultUploadDir } from '../../src/utils/fileDirs';
 // Mock network-bound helpers so we can assert inputs without hitting the API.
 vi.mock('../../src/utils/fileUtils.node', async importOriginal => {
   const actual = await importOriginal<typeof import('../../src/utils/fileUtils.node')>();
+
   return {
     ...actual,
     downloadFileFromS3: vi.fn(),
@@ -56,6 +57,7 @@ describe('File handling matrix — Tools constructor resolves allowlist correctl
   describe('dangerouslyAllowAutoUploadDownloadFiles = false (default)', () => {
     it('leaves fileUploadAllowlist undefined (auto-upload code path is never run)', () => {
       const t = makeTools({});
+
       // `fileUploadAllowlist` lives on the private options the class forwards
       // to FileToolModifier. When the flag is off we leave it undefined so the
       // modifier isn't even constructed.
@@ -67,6 +69,7 @@ describe('File handling matrix — Tools constructor resolves allowlist correctl
 
     it('ignores fileUploadDirs entirely (including `false`)', () => {
       const t = makeTools({ fileUploadDirs: false });
+
       expect(
         (t as unknown as { fileUploadPathOptions: { fileUploadAllowlist?: string[] } })
           .fileUploadPathOptions.fileUploadAllowlist
@@ -79,6 +82,7 @@ describe('File handling matrix — Tools constructor resolves allowlist correctl
       const t = makeTools({ dangerouslyAllowAutoUploadDownloadFiles: true });
       const opts = (t as unknown as { fileUploadPathOptions: { fileUploadAllowlist?: string[] } })
         .fileUploadPathOptions;
+
       expect(opts.fileUploadAllowlist).toEqual([getDefaultUploadDir()]);
     });
 
@@ -89,6 +93,7 @@ describe('File handling matrix — Tools constructor resolves allowlist correctl
       });
       const opts = (t as unknown as { fileUploadPathOptions: { fileUploadAllowlist?: string[] } })
         .fileUploadPathOptions;
+
       expect(opts.fileUploadAllowlist).toEqual([]);
     });
 
@@ -99,11 +104,13 @@ describe('File handling matrix — Tools constructor resolves allowlist correctl
       });
       const opts = (t as unknown as { fileUploadPathOptions: { fileUploadAllowlist?: string[] } })
         .fileUploadPathOptions;
+
       expect(opts.fileUploadAllowlist).toEqual([]);
     });
 
     it('uses user-provided dirs verbatim when fileUploadDirs is a non-empty array', () => {
       const dir = mkTemp();
+
       try {
         const t = makeTools({
           dangerouslyAllowAutoUploadDownloadFiles: true,
@@ -111,6 +118,7 @@ describe('File handling matrix — Tools constructor resolves allowlist correctl
         });
         const opts = (t as unknown as { fileUploadPathOptions: { fileUploadAllowlist?: string[] } })
           .fileUploadPathOptions;
+
         expect(opts.fileUploadAllowlist).toEqual([path.resolve(dir)]);
       } finally {
         rmSync(dir, { recursive: true, force: true });
@@ -130,12 +138,15 @@ describe('File handling matrix — manual Files API bypasses the allowlist', () 
 
   it('composio.files.upload() accepts a local path that is NOT in any allowlist', async () => {
     const tmp = mkTemp();
+
     try {
       const file = path.join(tmp, 'a.txt');
+
       writeFileSync(file, 'x');
 
       // Stub the actual S3 call so the manual upload can complete.
       const stubbed = vi.spyOn(fileUtilsModule, 'getFileDataAfterUploadingToS3');
+
       stubbed.mockResolvedValueOnce({ name: 'a.txt', mimetype: 'text/plain', s3key: 'k' });
 
       const files = new Files(mkClient());
@@ -150,6 +161,7 @@ describe('File handling matrix — manual Files API bypasses the allowlist', () 
       // The call must NOT include a `fileUploadAllowlist` — that's what keeps
       // manual upload unconstrained.
       const callArg = stubbed.mock.calls[0]?.[1] as { fileUploadAllowlist?: unknown };
+
       expect(callArg.fileUploadAllowlist).toBeUndefined();
     } finally {
       rmSync(tmp, { recursive: true, force: true });
@@ -158,6 +170,7 @@ describe('File handling matrix — manual Files API bypasses the allowlist', () 
 
   it('composio.files.download() works regardless of `dangerouslyAllowAutoUploadDownloadFiles`', async () => {
     const downloadMock = vi.spyOn(fileUtilsModule, 'downloadFileFromS3');
+
     downloadMock.mockResolvedValueOnce({
       name: 'x.txt',
       mimeType: 'text/plain',
@@ -200,8 +213,10 @@ describe('File handling matrix — auto upload honors the resolved allowlist', (
   it('rejects local paths outside the allowlist with ComposioFileUploadPathNotAllowedError', async () => {
     const allowed = mkTemp();
     const outside = mkTemp();
+
     try {
       const file = path.join(outside, 'leak.txt');
+
       writeFileSync(file, 'x');
       await expect(callUpload(file, [allowed])).rejects.toBeInstanceOf(
         ComposioFileUploadPathNotAllowedError
@@ -214,8 +229,10 @@ describe('File handling matrix — auto upload honors the resolved allowlist', (
 
   it('rejects ALL local paths when allowlist is [] (the `false` / fail-closed case)', async () => {
     const tmp = mkTemp();
+
     try {
       const file = path.join(tmp, 'a.txt');
+
       writeFileSync(file, 'x');
       await expect(callUpload(file, [])).rejects.toBeInstanceOf(
         ComposioFileUploadPathNotAllowedError
@@ -230,19 +247,21 @@ describe('File handling matrix — auto upload honors the resolved allowlist', (
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockRejectedValueOnce(new Error('stubbed-network'));
-
     // Passes the allowlist gate (because the URL isn't a local path), then
     // fails at the network layer. Any non-allowlist error proves the gate
     // didn't reject the URL.
     const http = 'https://example.com/file.pdf';
+
     await expect(callUpload(http, [])).rejects.toThrowError('stubbed-network');
     expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it('raises ComposioFileNotFoundError when the file is missing under auto-upload', async () => {
     const allowed = mkTemp();
+
     try {
       const missing = path.join(allowed, 'nope.txt');
+
       await expect(callUpload(missing, [allowed])).rejects.toBeInstanceOf(
         ComposioFileNotFoundError
       );
@@ -253,8 +272,10 @@ describe('File handling matrix — auto upload honors the resolved allowlist', (
 
   it('does NOT throw an allowlist error when the file is inside an allowed dir', async () => {
     const allowed = mkTemp();
+
     try {
       const file = path.join(allowed, 'ok.txt');
+
       writeFileSync(file, 'x');
       await expect(callUpload(file, [allowed])).rejects.toThrowError(
         'stubbed-presigned-url-request'

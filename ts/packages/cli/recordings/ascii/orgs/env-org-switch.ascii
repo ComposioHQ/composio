@@ -1,0 +1,189 @@
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Refuse to switch orgs while COMPOSIO_ORG_ID is set
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Refuse to switch orgs while COMPOSIO_ORG_ID is set
+> export COMPOSIO_ORG_ID=ok_e2eglobex00
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Refuse to switch orgs while COMPOSIO_ORG_ID is set
+> export COMPOSIO_ORG_ID=ok_e2eglobex001
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Refuse to switch orgs while COMPOSIO_ORG_ID is set
+> export COMPOSIO_ORG_ID=ok_e2eglobex001
+> composio orgs switch --org-id ok_e2eacme00001; echo "exit code: $?"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Refuse to switch orgs while COMPOSIO_ORG_ID is set
+> export COMPOSIO_ORG_ID=ok_e2eglobex001
+> composio orgs switch --org-id ok_e2eacme00001; echo "exit code: $?"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Refuse to switch orgs while COMPOSIO_ORG_ID is set
+> export COMPOSIO_ORG_ID=ok_e2eglobex001
+> composio orgs switch --org-id ok_e2eacme00001; echo "exit code: $?"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────
+> # Refuse to switch orgs while COMPOSIO_ORG_ID is set
+> export COMPOSIO_ORG_ID=ok_e2eglobex001
+> composio orgs switch --org-id ok_e2eacme00001; echo "exit code: $?"
+COMPOSIO_ORG_ID is set to ok_e2eglobex001, so commands act in that org whatever org is stored. Unset COMPOSIO_ORG_ID, then run `compo
+sio orgs switch` again.
+exit code: 1
+>
+
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────

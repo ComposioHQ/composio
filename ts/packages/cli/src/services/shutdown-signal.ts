@@ -59,6 +59,7 @@ export interface ShutdownController {
 export const makeShutdownController = (): ShutdownController => {
   const requested = Deferred.makeUnsafe<StopSignal>();
   const active = new Set<CooperativeStop>();
+
   return {
     service: ShutdownSignal.of({
       cooperate: stop =>
@@ -66,6 +67,7 @@ export const makeShutdownController = (): ShutdownController => {
           // A fresh entry per registration, so registering one value twice is two registrations.
           Effect.sync(() => {
             const entry = { ...stop };
+
             active.add(entry);
             return entry;
           }),

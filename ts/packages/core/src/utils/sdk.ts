@@ -58,9 +58,11 @@ const SDK_OWNED_HEADERS = [
 export const userDataPath = () => {
   try {
     const homeDir = platform.homedir();
+
     if (!homeDir) {
       return null;
     }
+
     return platform.joinPath(homeDir, COMPOSIO_DIR, USER_DATA_FILE_NAME);
   } catch (_error) {
     logger.debug('Environment', `Unable to get user data path`);
@@ -97,12 +99,15 @@ export const readUserDataFile = (): UserDataFileRead => {
   if (!platform.supportsFileSystem) {
     return { status: 'missing' };
   }
+
   const dataPath = userDataPath();
+
   if (!dataPath) {
     return { status: 'missing' };
   }
 
   let raw: string | Uint8Array;
+
   try {
     raw = platform.readFileSync(dataPath, 'utf8');
   } catch (_error) {
@@ -111,6 +116,7 @@ export const readUserDataFile = (): UserDataFileRead => {
   }
 
   let json: unknown;
+
   try {
     json = JSON.parse(typeof raw === 'string' ? raw : new TextDecoder().decode(raw));
   } catch (_error) {
@@ -119,6 +125,7 @@ export const readUserDataFile = (): UserDataFileRead => {
   }
 
   const parsed = UserDataFileSchema.safeParse(json);
+
   if (!parsed.success) {
     const fields = parsed.error.issues
       .map(issue => issue.path.join('.'))
@@ -127,6 +134,7 @@ export const readUserDataFile = (): UserDataFileRead => {
     const reason = fields
       ? `has an unexpected shape (invalid field${fields.includes(',') ? 's' : ''}: ${fields})`
       : 'has an unexpected shape (expected a JSON object)';
+
     logger.debug('Environment', `User data file at ${dataPath} ${reason}`);
     return { status: 'malformed', path: dataPath, reason };
   }
@@ -141,12 +149,15 @@ const findHeader = (
   if (!headers) {
     return undefined;
   }
+
   const wanted = name.toLowerCase();
+
   for (const [key, value] of Object.entries(headers)) {
     if (key.toLowerCase() === wanted) {
       return { name: key, value };
     }
   }
+
   return undefined;
 };
 
@@ -164,6 +175,7 @@ const getCredentialHeader = (
   name: string
 ): { name: string; value: string } | undefined => {
   const header = findHeader(headers, name);
+
   return header && typeof header.value === 'string' && header.value.length > 0 ? header : undefined;
 };
 
@@ -190,18 +202,23 @@ export type CredentialHeaderInput = {
  */
 export const resolveCredentialHeaders = (input: CredentialHeaderInput): Record<string, string> => {
   const userApiKeyHeader = getUserApiKeyHeader(input.defaultHeaders);
+
   if (userApiKeyHeader) {
     return { [USER_API_KEY_HEADER]: userApiKeyHeader.value };
   }
+
   if (hasValue(input.apiKey)) {
     return { [PROJECT_API_KEY_HEADER]: input.apiKey };
   }
+
   if (hasValue(input.userApiKey)) {
     return { [USER_API_KEY_HEADER]: input.userApiKey };
   }
+
   if (hasValue(input.orgApiKey)) {
     return { [ORG_API_KEY_HEADER]: input.orgApiKey };
   }
+
   return {};
 };
 
@@ -228,6 +245,7 @@ const resolveScopeValue = (
   const header = findHeader(headers, headerName);
   const headerValue = header && header.value.length > 0 ? header.value : undefined;
   const optionValue = hasValue(option) ? option : undefined;
+
   if (optionValue !== undefined && headerValue !== undefined && optionValue !== headerValue) {
     throw new ComposioScopeConfigError(
       `\`${optionName}\` and the \`${headerName}\` default header disagree`,
@@ -237,6 +255,7 @@ const resolveScopeValue = (
       }
     );
   }
+
   return optionValue ?? headerValue;
 };
 
@@ -258,6 +277,7 @@ export function resolveSDKScope(options: SDKScopeOptions): SDKScope {
     PROJECT_ID_HEADER,
     'projectId'
   );
+
   if ((orgId === undefined) !== (projectId === undefined)) {
     throw new ComposioScopeConfigError(
       orgId === undefined
@@ -269,6 +289,7 @@ export function resolveSDKScope(options: SDKScopeOptions): SDKScope {
       }
     );
   }
+
   return orgId === undefined || projectId === undefined ? {} : { orgId, projectId };
 }
 
@@ -333,7 +354,9 @@ const resolveAlternateCredential = (
   if (explicit !== undefined) {
     return hasValue(explicit) ? explicit : undefined;
   }
+
   const fromEnv = getEnvVariable(envName);
+
   return hasValue(fromEnv) ? fromEnv : undefined;
 };
 
@@ -408,8 +431,10 @@ const CREDENTIAL_HEADERS = [PROJECT_API_KEY_HEADER, USER_API_KEY_HEADER, ORG_API
 export function resolveSDKCredentials(input: SDKCredentialsInput): SDKCredentials {
   const headers = CREDENTIAL_HEADERS.flatMap(name => {
     const header = findHeader(input.defaultHeaders, name);
+
     return header && hasValue(header.value) ? [{ ...header, canonical: name }] : [];
   });
+
   if (headers.length > 1) {
     throw new ComposioError('`defaultHeaders` carries more than one credential header', {
       cause: `The API accepts exactly one credential per request, and \`defaultHeaders\` sets ${headers
@@ -421,9 +446,11 @@ export function resolveSDKCredentials(input: SDKCredentialsInput): SDKCredential
       ],
     });
   }
+
   const userApiKey = resolveUserApiKey(input.userApiKey) ?? null;
   const orgApiKey = resolveOrgApiKey(input.orgApiKey) ?? null;
   const [header] = headers;
+
   switch (header?.canonical) {
     case USER_API_KEY_HEADER:
       return { apiKey: null, userApiKey: header.value, orgApiKey };
@@ -449,6 +476,7 @@ export function resolveSDKCredentials(input: SDKCredentialsInput): SDKCredential
  */
 export const toClientAuth = (credentials: SDKCredentials): Auth => {
   const { apiKey, userApiKey, orgApiKey } = credentials;
+
   if (apiKey !== null) {
     return userApiKey === null && orgApiKey === null
       ? Auth.project(apiKey)
@@ -458,12 +486,15 @@ export const toClientAuth = (credentials: SDKCredentials): Auth => {
           organization: orgApiKey ?? undefined,
         });
   }
+
   if (userApiKey !== null) {
     return Auth.user(userApiKey);
   }
+
   if (orgApiKey !== null) {
     return Auth.organization(orgApiKey);
   }
+
   throw new ComposioNoAPIKeyError();
 };
 
@@ -493,18 +524,22 @@ export function getSDKConfig(
   options: SDKConfigOptions = {}
 ): SDKConfig {
   let userData: UserDataFileRead | undefined;
+
   const readUserData = () => {
     userData ??= readUserDataFile();
     return userData;
   };
+
   const userDataValue = (field: 'api_key' | 'base_url'): string | undefined => {
     const read = readUserData();
+
     return read.status === 'ok' && hasValue(read.data[field]) ? read.data[field] : undefined;
   };
 
   const resolveApiKey = (): string | null => {
     if (apiKey === null) {
       const projectKeyHeader = findHeader(options.defaultHeaders, PROJECT_API_KEY_HEADER);
+
       if (projectKeyHeader) {
         throw new ComposioNoAPIKeyError(
           `Project API key resolution is disabled, but \`defaultHeaders\` carries a \`${projectKeyHeader.name}\` entry`,
@@ -518,9 +553,11 @@ export function getSDKConfig(
           }
         );
       }
+
       if (hasAlternateCredential(options)) {
         return null;
       }
+
       throw new ComposioNoAPIKeyError('Project API key resolution is disabled', {
         cause:
           '`apiKey: null` turns off the COMPOSIO_API_KEY and user config file fallbacks, and no user or organization API key was configured',
@@ -537,12 +574,14 @@ export function getSDKConfig(
     }
 
     const envApiKey = getEnvVariable('COMPOSIO_API_KEY');
+
     if (hasValue(envApiKey)) {
       return envApiKey;
     }
 
     const read = readUserData();
     const storedApiKey = userDataValue('api_key');
+
     if (read.status === 'ok' && hasValue(storedApiKey)) {
       if (storedApiKey.startsWith(USER_API_KEY_PREFIX)) {
         throw new ComposioAPIKeyKindError(undefined, {
@@ -550,6 +589,7 @@ export function getSDKConfig(
           meta: { userDataFilePath: read.path },
         });
       }
+
       return storedApiKey;
     }
 
@@ -558,10 +598,12 @@ export function getSDKConfig(
         cause: `No API key was passed in the params or in COMPOSIO_API_KEY, and the user config file at ${read.path} ${read.reason}`,
       });
     }
+
     throw new ComposioNoAPIKeyError();
   };
 
   let apiKeyParsed: string | null;
+
   try {
     apiKeyParsed = resolveApiKey();
   } catch (error) {
@@ -607,6 +649,7 @@ export function getToolkitVersionsFromEnv(
   const envPrefixedVersions = getEnvsWithPrefix(`COMPOSIO_TOOLKIT_VERSION_`);
   const toolkitVersionsFromEnv = Object.entries(envPrefixedVersions).reduce((acc, [key, value]) => {
     const toolkitName = key.replace('COMPOSIO_TOOLKIT_VERSION_', '');
+
     acc[normalizeToolkitSlug(toolkitName)] = value as ToolkitVersion;
     return acc;
   }, {} as ToolkitVersions);
@@ -614,6 +657,7 @@ export function getToolkitVersionsFromEnv(
   // normalize keys via normalizeToolkitSlug (the same helper the lookup uses);
   // user provided values act as overrides
   let userProvidedToolkitVersions = {};
+
   if (defaultVersions && typeof defaultVersions === 'object') {
     userProvidedToolkitVersions = Object.fromEntries(
       Object.entries(defaultVersions).map(([key, value]) => [normalizeToolkitSlug(key), value])

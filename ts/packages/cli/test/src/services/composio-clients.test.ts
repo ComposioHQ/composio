@@ -1,5 +1,6 @@
-import { afterEach, assert, describe, expect, it } from '@effect/vitest';
-import { vi } from 'vitest';
+import { spyOnFetch } from 'test/__utils__/test-state';
+import assert from 'node:assert/strict';
+import { describe, expect, it } from '@voila.dev/effect-bun-test';
 import * as BunFileSystem from '@effect/platform-bun/BunFileSystem';
 import * as BunPath from '@effect/platform-bun/BunPath';
 import { ConfigProvider, Effect, Fiber, Layer } from 'effect';
@@ -27,25 +28,9 @@ import { makeOrgProject, makeSessionInfo } from 'test/__utils__/models/account';
 import { makeToolkitFixture } from 'test/__utils__/models/toolkits';
 import { terminalUITestImpl } from 'test/__utils__/services/terminal-ui-test';
 import { exitCodeOf } from 'test/__utils__/exit-code';
+import { mockKeyringWithoutCredentials } from 'test/__utils__/module-mocks';
 
-// Exercise real user-context/config resolution without opening the OS credential store.
-vi.mock('@composio/cli-keyring/effect', async importOriginal => {
-  const actual = await importOriginal<typeof import('@composio/cli-keyring/effect')>();
-  const { Effect, Layer } = await import('effect');
-  const { KeyringError } = await import('@composio/cli-keyring');
-  return {
-    ...actual,
-    KeyringLiveWithBackend: () =>
-      Layer.succeed(actual.KeyringService, {
-        getPassword: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        getSecret: () => Effect.fail(new KeyringError({ kind: 'NoEntry' })),
-        setPassword: () => Effect.die(new Error('Unexpected credential write')),
-        setSecret: () => Effect.die(new Error('Unexpected credential write')),
-        deleteCredential: () => Effect.die(new Error('Unexpected credential deletion')),
-        isAvailable: Effect.succeed(true),
-      }),
-  };
-});
+await mockKeyringWithoutCredentials();
 
 const BASE_URL = 'https://backend.composio.dev';
 
@@ -86,6 +71,7 @@ const errorEnvelope = (fields: { message: string; code: number; suggested_fix?: 
 
 const requestOf = (call: readonly unknown[] | undefined) => {
   const [input, init] = call ?? [];
+
   return {
     url: new URL(String(input)),
     headers: new Headers((init as RequestInit | undefined)?.headers),
@@ -103,20 +89,15 @@ const toolkitListItem = (slug: string) => ({
 });
 
 describe('composio-clients', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   describe('account helpers', () => {
     it.effect('[Given] orgId [Then] session info carries x-org-id without x-project-id', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(jsonResponse(makeSessionInfo()));
+        const fetchSpy = spyOnFetch().mockResolvedValue(jsonResponse(makeSessionInfo()));
 
         yield* getSessionInfoByUserApiKey({ userApiKey: 'uak_test', orgId: 'ok_selected_org' });
 
         const { url, headers } = requestOf(fetchSpy.mock.calls[0]);
+
         expect(url.pathname).toBe('/api/v3.1/auth/session/info');
         expect(headers.get('x-user-api-key')).toBe('uak_test');
         expect(headers.get('x-org-id')).toBe('ok_selected_org');
@@ -127,13 +108,12 @@ describe('composio-clients', () => {
 
     it.effect('[Given] no orgId [Then] session info omits x-org-id', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(jsonResponse(makeSessionInfo()));
+        const fetchSpy = spyOnFetch().mockResolvedValue(jsonResponse(makeSessionInfo()));
 
         yield* getSessionInfoByUserApiKey({ userApiKey: 'uak_test' });
 
         const { headers } = requestOf(fetchSpy.mock.calls[0]);
+
         expect(headers.get('x-user-api-key')).toBe('uak_test');
         expect(headers.has('x-org-id')).toBe(false);
       }).pipe(Effect.provide(withSingleton))
@@ -141,9 +121,7 @@ describe('composio-clients', () => {
 
     it.effect('[Given] a session without a project [Then] fails with HttpDecodingError', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-          jsonResponse({ ...makeSessionInfo(), project: null })
-        );
+        spyOnFetch().mockResolvedValue(jsonResponse({ ...makeSessionInfo(), project: null }));
 
         const error = yield* getSessionInfoByUserApiKey({ userApiKey: 'uak_test' }).pipe(
           Effect.flip
@@ -155,7 +133,7 @@ describe('composio-clients', () => {
 
     it.effect('listOrganizations returns id and name for each organization', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           jsonResponse({
             organizations: [
               { id: 'org_a', name: 'A', created_at: 'x', updated_at: 'x' },
@@ -181,7 +159,7 @@ describe('composio-clients', () => {
 
     it.effect('listOrganizations fails with DecodeError when an organization has no name', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           jsonResponse(
             {
               organizations: [{ id: 'org_a', created_at: 'x', updated_at: 'x' }],
@@ -206,7 +184,7 @@ describe('composio-clients', () => {
 
     it.effect('listOrgProjects asks for every org project, scoped to the org only', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        const fetchSpy = spyOnFetch().mockResolvedValue(
           jsonResponse({
             data: [makeOrgProject({ id: 'p1', name: 'One' })],
             total_pages: 1,
@@ -218,6 +196,7 @@ describe('composio-clients', () => {
         yield* listOrgProjects({ apiKey: 'uak_test', orgId: 'org_1' });
 
         const { url, headers } = requestOf(fetchSpy.mock.calls[0]);
+
         expect(url.pathname).toBe('/api/v3.1/org/project/list');
         expect(url.searchParams.get('list_all_org_projects')).toBe('true');
         expect(url.searchParams.get('limit')).toBe('50');
@@ -231,19 +210,20 @@ describe('composio-clients', () => {
       () =>
         Effect.gen(function* () {
           const project = { ...makeOrgProject({ id: 'p1', name: 'One' }), webhook_version: 'V9' };
-          vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+
+          spyOnFetch().mockResolvedValue(
             jsonResponse({ data: [project], total_pages: 1, current_page: 1, total_items: 1 })
           );
 
           const result = yield* listOrgProjects({ apiKey: 'uak_test', orgId: 'org_1' });
 
-          expect(result.data).toEqual([project]);
+          expect<unknown>(result.data).toEqual([project]);
         }).pipe(Effect.provide(withSingleton))
     );
 
     it.effect('findDeveloperProjectByName rejects a case-insensitive name collision', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           jsonResponse({
             data: [
               makeOrgProject({ id: 'p1', name: 'Shared' }),
@@ -267,10 +247,9 @@ describe('composio-clients', () => {
 
     it.effect('createProjectApiKey returns the minted key from the response body', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(jsonResponse({ data: { api_key: 'uak_minted' } }));
-
+        const fetchSpy = spyOnFetch().mockResolvedValue(
+          jsonResponse({ data: { api_key: 'uak_minted' } })
+        );
         const key = yield* createProjectApiKey({
           apiKey: 'uak_test',
           orgId: 'org_1',
@@ -280,6 +259,7 @@ describe('composio-clients', () => {
 
         expect(key).toBe('uak_minted');
         const { url, headers } = requestOf(fetchSpy.mock.calls[0]);
+
         expect(url.pathname).toBe('/api/v3/org/project/proj_1/api_keys/create');
         expect(headers.get('x-org-id')).toBe('org_1');
         expect(headers.get('x-project-id')).toBe('proj_1');
@@ -289,10 +269,7 @@ describe('composio-clients', () => {
     it.effect('createProjectApiKey never retries a retryable failure', () =>
       Effect.gen(function* () {
         // A bare 500 is retryable by default; the create call must still send once.
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(jsonResponse({ message: 'boom' }, 500));
-
+        const fetchSpy = spyOnFetch().mockResolvedValue(jsonResponse({ message: 'boom' }, 500));
         const error = yield* createProjectApiKey({
           apiKey: 'uak_test',
           orgId: 'org_1',
@@ -300,7 +277,7 @@ describe('composio-clients', () => {
           name: 'cli',
         }).pipe(Effect.flip);
 
-        expect(fetchSpy).toHaveBeenCalledOnce();
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
         expect(error).toMatchObject({
           _tag: '@composio/client/InternalServerError',
           status: 500,
@@ -310,7 +287,7 @@ describe('composio-clients', () => {
 
     it.effect('a connection failure fails with APIConnectionError naming the transport', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockRejectedValue(new TypeError('fetch failed'));
+        spyOnFetch().mockRejectedValue(new TypeError('fetch failed'));
 
         const error = yield* createProjectApiKey({
           apiKey: 'uak_test',
@@ -331,11 +308,9 @@ describe('composio-clients', () => {
       Effect.gen(function* () {
         // No `x-should-retry: false` here: this scenario is about the retry
         // the owned client performs and the old hand-rolled fetch did not.
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
+        const fetchSpy = spyOnFetch()
           .mockResolvedValueOnce(jsonResponse({ message: 'flaky' }, 500, { 'retry-after-ms': '0' }))
           .mockResolvedValueOnce(jsonResponse(makeSessionInfo({ orgName: 'Retried Org' })));
-
         const info = yield* getSessionInfoByUserApiKey({ userApiKey: 'uak_test' });
 
         expect(fetchSpy).toHaveBeenCalledTimes(2);
@@ -345,10 +320,9 @@ describe('composio-clients', () => {
 
     it.effect('getLatestToolVersion with a project key sends exactly one credential', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(jsonResponse({ tool_slug: 'GMAIL_SEND_EMAIL', version: '1' }));
-
+        const fetchSpy = spyOnFetch().mockResolvedValue(
+          jsonResponse({ tool_slug: 'GMAIL_SEND_EMAIL', version: '1' })
+        );
         const result = yield* getLatestToolVersion({
           apiKey: 'uak_test',
           toolSlug: 'GMAIL_SEND_EMAIL',
@@ -357,6 +331,7 @@ describe('composio-clients', () => {
 
         expect(result.version).toBe('1');
         const { url, headers } = requestOf(fetchSpy.mock.calls[0]);
+
         expect(url.pathname).toBe('/api/v3/tools/GMAIL_SEND_EMAIL/get_latest_version');
         expect(headers.get('x-api-key')).toBe('ak_project');
         expect(headers.has('x-user-api-key')).toBe(false);
@@ -394,9 +369,9 @@ describe('composio-clients', () => {
       },
     ])('getLatestToolVersion sends whichever of $known is known', params =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
-          .mockResolvedValue(jsonResponse({ tool_slug: 'GMAIL_SEND_EMAIL', version: '1' }));
+        const fetchSpy = spyOnFetch().mockResolvedValue(
+          jsonResponse({ tool_slug: 'GMAIL_SEND_EMAIL', version: '1' })
+        );
 
         yield* getLatestToolVersion({
           apiKey: 'uak_test',
@@ -407,6 +382,7 @@ describe('composio-clients', () => {
         });
 
         const { headers } = requestOf(fetchSpy.mock.calls[0]);
+
         expect(headers.get('x-org-id')).toBe(params.orgId ?? null);
         expect(headers.get('x-project-id')).toBe(params.projectId ?? null);
         expect({
@@ -423,13 +399,13 @@ describe('composio-clients', () => {
       method =>
         Effect.gen(function* () {
           const started = Promise.withResolvers<AbortSignal>();
-          const fetchSpy = vi
-            .spyOn(globalThis, 'fetch')
+          const fetchSpy = spyOnFetch()
             .mockResolvedValueOnce(
               jsonResponse({ items: [], next_cursor: 'page_2', total_pages: 2 })
             )
             .mockImplementationOnce((_input, init) => {
               const signal = init!.signal!;
+
               started.resolve(signal);
               return new Promise<Response>((_resolve, reject) => {
                 signal.addEventListener('abort', () => reject(signal.reason), { once: true });
@@ -448,8 +424,7 @@ describe('composio-clients', () => {
 
     it.effect('fetches every toolkit page, sorted by slug, and counts each request', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi
-          .spyOn(globalThis, 'fetch')
+        const fetchSpy = spyOnFetch()
           .mockResolvedValueOnce(
             jsonResponse({
               items: [toolkitListItem('slack'), toolkitListItem('gmail')],
@@ -478,15 +453,16 @@ describe('composio-clients', () => {
             })
           );
         const repository = yield* ComposioToolkitsRepository;
-
         const toolkits = yield* repository.getToolkits();
 
         expect(toolkits.map(t => t.slug)).toEqual(['asana', 'gmail', 'slack', 'zoom']);
         expect(fetchSpy).toHaveBeenCalledTimes(3);
         const requests = fetchSpy.mock.calls.map(call => requestOf(call).url.searchParams);
+
         expect(requests.map(query => query.get('limit'))).toEqual(['1000', '1000', '1000']);
         expect(requests.map(query => query.get('cursor'))).toEqual([null, 'page_2', 'page_3']);
         const metrics = yield* repository.getMetrics();
+
         expect(metrics.requests).toBe(3);
         expect(metrics.byteSize).toBeGreaterThan(0);
       }).pipe(Effect.provide(withRepository))
@@ -494,7 +470,7 @@ describe('composio-clients', () => {
 
     it.effect('a cursor the server repeats fails the listing instead of looping', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        const fetchSpy = spyOnFetch().mockImplementation(async () =>
           jsonResponse({
             items: [toolkitListItem('gmail')],
             next_cursor: 'page_2',
@@ -502,7 +478,6 @@ describe('composio-clients', () => {
           })
         );
         const repository = yield* ComposioToolkitsRepository;
-
         const error = yield* repository.getToolkits().pipe(Effect.flip);
 
         expect(error._tag).toBe('@composio/client/ConfigurationError');
@@ -513,11 +488,11 @@ describe('composio-clients', () => {
     it.effect('a list item that breaks the catalog contract fails with HttpDecodingError', () =>
       Effect.gen(function* () {
         const { meta: _meta, ...withoutMeta } = toolkitListItem('gmail');
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+
+        spyOnFetch().mockResolvedValue(
           jsonResponse({ items: [withoutMeta], next_cursor: null, total_pages: 1 })
         );
         const repository = yield* ComposioToolkitsRepository;
-
         const error = yield* repository.getToolkits().pipe(Effect.flip);
 
         expect(error._tag).toBe('services/HttpDecodingError');
@@ -533,25 +508,24 @@ describe('composio-clients', () => {
           total_pages: 1,
           current_page: 1,
         };
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse(page));
-        const repository = yield* ComposioToolkitsRepository;
 
+        spyOnFetch().mockResolvedValue(jsonResponse(page));
+        const repository = yield* ComposioToolkitsRepository;
         const result = yield* repository.searchTools({ search: 'send' });
 
-        expect(result).toEqual(page);
+        expect<unknown>(result).toEqual(page);
       }).pipe(Effect.provide(withRepository))
     );
 
     it.effect('an API error envelope arrives as the status error with its details', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           errorResponse(
             404,
             errorEnvelope({ message: 'Not found', code: 404, suggested_fix: 'Check the id' })
           )
         );
         const repository = yield* ComposioToolkitsRepository;
-
         const error = yield* repository
           .getAuthConfig(PROJECT_SCOPE, 'ac_missing')
           .pipe(Effect.flip);
@@ -566,11 +540,8 @@ describe('composio-clients', () => {
 
     it.effect('a non-envelope error body keeps the status and leaves details undefined', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-          errorResponse(502, { message: 'Bad gateway' })
-        );
+        spyOnFetch().mockResolvedValue(errorResponse(502, { message: 'Bad gateway' }));
         const repository = yield* ComposioToolkitsRepository;
-
         const error = yield* repository.getAuthConfig(PROJECT_SCOPE, 'ac_1').pipe(Effect.flip);
 
         expect(error).toMatchObject({ status: 502, details: undefined });
@@ -579,11 +550,12 @@ describe('composio-clients', () => {
 
     it.effect('an envelope without suggested_fix renders without a suggested-fix line', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           errorResponse(400, errorEnvelope({ message: 'Bad input', code: 1001 }))
         );
         const repository = yield* ComposioToolkitsRepository;
         const error = yield* repository.getAuthConfig(PROJECT_SCOPE, 'ac_1').pipe(Effect.flip);
+
         expect(error).toMatchObject({ details: { message: 'Bad input', code: 1001 } });
         assert(isClientApiError(error));
 
@@ -651,11 +623,11 @@ describe('composio-clients', () => {
           data: { access_token: 'secret_data' },
           params: { refresh_token: 'secret_params' },
         };
-        vi.spyOn(globalThis, 'fetch')
+
+        spyOnFetch()
           .mockResolvedValueOnce(jsonResponse(authConfig))
           .mockResolvedValueOnce(jsonResponse(connectedAccount));
         const repository = yield* ComposioToolkitsRepository;
-
         const decodedAuthConfig = yield* repository.getAuthConfig(PROJECT_SCOPE, 'ac_1');
         const account = yield* repository.getConnectedAccount(PROJECT_SCOPE, 'con_1');
 
@@ -667,11 +639,8 @@ describe('composio-clients', () => {
 
     it.effect('listActiveTriggers defaults the page counts a response leaves out', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
-          jsonResponse({ items: [{ id: 'ti_1' }, { id: 'ti_2' }] })
-        );
+        spyOnFetch().mockResolvedValue(jsonResponse({ items: [{ id: 'ti_1' }, { id: 'ti_2' }] }));
         const repository = yield* ComposioToolkitsRepository;
-
         const triggers = yield* repository.listActiveTriggers(PROJECT_SCOPE, {});
 
         expect(triggers).toMatchObject({
@@ -686,7 +655,7 @@ describe('composio-clients', () => {
 
     it.effect('createAuthConfig returns only the allowlisted fields of the response', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           jsonResponse({
             auth_config: {
               id: 'ac_new',
@@ -698,7 +667,6 @@ describe('composio-clients', () => {
           })
         );
         const repository = yield* ComposioToolkitsRepository;
-
         const created = yield* repository.createAuthConfig(PROJECT_SCOPE, {
           toolkit: { slug: 'gmail' },
         });
@@ -712,11 +680,10 @@ describe('composio-clients', () => {
 
     it.effect('getToolkitsBySlugs turns a 404 into InvalidToolkitsError naming the slug', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           errorResponse(404, errorEnvelope({ message: 'Toolkit not found', code: 404 }))
         );
         const repository = yield* ComposioToolkitsRepository;
-
         const error = yield* repository.getToolkitsBySlugs(['ghost']).pipe(Effect.flip);
 
         expect(error).toBeInstanceOf(InvalidToolkitsError);
@@ -726,11 +693,10 @@ describe('composio-clients', () => {
 
     it.effect('getToolkitsBySlugs propagates a 500 as the client status error', () =>
       Effect.gen(function* () {
-        vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+        spyOnFetch().mockResolvedValue(
           errorResponse(500, errorEnvelope({ message: 'Server error', code: 500 }))
         );
         const repository = yield* ComposioToolkitsRepository;
-
         const error = yield* repository.getToolkitsBySlugs(['gmail']).pipe(Effect.flip);
 
         expect(error).toMatchObject({
@@ -742,9 +708,8 @@ describe('composio-clients', () => {
 
     it.effect('validateToolkitVersions ignores an override outside the filter', () =>
       Effect.gen(function* () {
-        const fetchSpy = vi.spyOn(globalThis, 'fetch');
+        const fetchSpy = spyOnFetch();
         const repository = yield* ComposioToolkitsRepository;
-
         const result = yield* repository.validateToolkitVersions(
           new Map([['slack', '20250101_00']]),
           ['gmail']
@@ -761,10 +726,6 @@ describe('composio-clients', () => {
 });
 
 describe('ComposioToolkitsRepository toolkit lists', () => {
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   // The real repository over the real client, with no `ProjectContext`: the
   // consumer-mode setup, where only an explicit scope names a project.
   const repositoryLayer = () =>
@@ -789,7 +750,7 @@ describe('ComposioToolkitsRepository toolkit lists', () => {
 
   // An empty last page: what is asserted is the request, not the decoding.
   const spyOnToolkitsFetch = () =>
-    vi.spyOn(globalThis, 'fetch').mockImplementation(
+    spyOnFetch().mockImplementation(
       async () =>
         new Response(JSON.stringify({ items: [], total_pages: 1, next_cursor: null }), {
           status: 200,
@@ -799,6 +760,7 @@ describe('ComposioToolkitsRepository toolkit lists', () => {
 
   const requestOf = (fetchSpy: ReturnType<typeof spyOnToolkitsFetch>) => {
     const [input, init] = fetchSpy.mock.calls[0]!;
+
     return {
       url: new URL(input instanceof Request ? input.url : input),
       headers: new Headers(init?.headers),
@@ -814,8 +776,9 @@ describe('ComposioToolkitsRepository toolkit lists', () => {
 
         yield* repository.getProjectToolkits({ orgId: 'org_scoped', projectId: 'pr_scoped' });
 
-        expect(fetchSpy).toHaveBeenCalledOnce();
+        expect(fetchSpy).toHaveBeenCalledTimes(1);
         const { url, headers } = requestOf(fetchSpy);
+
         expect(url.pathname).toBe('/api/v3.1/toolkits');
         expect(url.searchParams.get('managed_by')).toBe('project');
         expect(headers.get('x-org-id')).toBe('org_scoped');
@@ -830,8 +793,9 @@ describe('ComposioToolkitsRepository toolkit lists', () => {
 
       yield* repository.getToolkits();
 
-      expect(fetchSpy).toHaveBeenCalledOnce();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
       const { url, headers } = requestOf(fetchSpy);
+
       expect(url.pathname).toBe('/api/v3.1/toolkits');
       expect(url.searchParams.has('managed_by')).toBe(false);
       expect(headers.has('x-org-id')).toBe(false);
@@ -842,6 +806,7 @@ describe('ComposioToolkitsRepository toolkit lists', () => {
   // Auth configs, connected accounts and trigger instances belong to a project, so every call
   // names the one the command resolved instead of leaving it to the key's default.
   const scope = { orgId: 'org_scoped', projectId: 'pr_scoped' };
+
   it.effect.each<{
     readonly method: string;
     readonly call: (repository: ComposioToolkitsRepositoryShape) => Effect.Effect<unknown, unknown>;
@@ -893,8 +858,9 @@ describe('ComposioToolkitsRepository toolkit lists', () => {
       // What is asserted is the request; the empty answer may not decode.
       yield* Effect.exit(call(repository));
 
-      expect(fetchSpy).toHaveBeenCalledOnce();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
       const { headers } = requestOf(fetchSpy);
+
       expect(headers.get('x-user-api-key')).toBe('uak_test');
       expect(headers.get('x-org-id')).toBe('org_scoped');
       expect(headers.get('x-project-id')).toBe('pr_scoped');

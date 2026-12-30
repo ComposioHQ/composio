@@ -6,7 +6,6 @@ import { Effect, Option } from 'effect';
 import { ChildProcessExited } from 'src/effects/child-process-exited';
 import { actingUser } from 'src/commands/surface';
 import type { RunHelperContext } from 'src/services/run-helpers-runtime';
-import { agentSessionHeaders, resolveAgentSession } from 'src/services/agent-session';
 import { warmToolInputDefinitions } from 'src/services/tool-input-validation';
 import { ComposioUserContext } from 'src/services/user-context';
 import { resolveConsumerExecutionTransport } from 'src/services/dashboard-tool-execution';
@@ -42,6 +41,7 @@ export const inferCliInvocationPrefix = (
 ) =>
   Effect.gen(function* () {
     const entrypoint = argv[1];
+
     if (!entrypoint) {
       return [process.execPath];
     }
@@ -53,6 +53,7 @@ export const inferCliInvocationPrefix = (
 
     const fs = yield* FileSystem.FileSystem;
     const resolvedEntrypoint = path.resolve(entrypoint);
+
     return (yield* fs.exists(resolvedEntrypoint))
       ? [process.execPath, resolvedEntrypoint]
       : [process.execPath];
@@ -71,6 +72,7 @@ const createRunArtifacts = (path: Path.Path, context: RunHelperContext) =>
         ? context.runOutputDir
         : yield* fs.makeTempDirectory({ directory: os.tmpdir, prefix: 'composio-run-artifacts-' });
     const runLogFilePath = path.join(runOutputDir, 'run.log');
+
     yield* fs.makeDirectory(runOutputDir, { recursive: true });
     yield* fs.writeFileString(runLogFilePath, '');
     return { runOutputDir, runLogFilePath };
@@ -135,6 +137,7 @@ export const readRunScript = ({
     };
   });
 
+/** What the helpers need to act as this process, and the consumer user the run is logged under. */
 const resolveRunHelperContext = () =>
   Effect.gen(function* () {
     const userContext = yield* ComposioUserContext;
@@ -144,45 +147,32 @@ const resolveRunHelperContext = () =>
     // choice of Dashboard. When this process keeps the backend transport (a
     // custom backend with no web URL), forward none so the child decides alike.
     const forwardWebURL = (yield* resolveConsumerExecutionTransport) === 'dashboard';
-    // The helper runtime reads no environment variable, so the agent session its `proxy()`
-    // requests carry is resolved here; none while telemetry is disabled.
-    const agentSession = yield* resolveAgentSession;
-    const baseContext = {
+    const baseContext: RunHelperContext = {
       apiKey,
       baseURL: userContext.data.baseURL,
-      ...(forwardWebURL ? { webURL: userContext.data.webURL } : {}),
-      orgId,
-      ...Option.match(agentSession, {
-        onNone: () => ({}),
-        onSome: session => ({ agentSessionHeaders: agentSessionHeaders(session) }),
-      }),
-    } satisfies RunHelperContext;
+      webURL: forwardWebURL ? userContext.data.webURL : undefined,
+    };
 
     if (!apiKey || !orgId) {
-      return baseContext;
+      return { orgId, consumerUserId: undefined, context: baseContext };
     }
 
     // Without a consumer user the script runs with the base context alone.
     const consumer = yield* actingUser().pipe(Effect.option);
-    if (Option.isNone(consumer)) {
-      return baseContext;
-    }
-    const { userId: consumerUserId, project: consumerProject } = consumer.value;
 
-    const sessionArtifactsDir = Option.getOrUndefined(
+    if (Option.isNone(consumer)) {
+      return { orgId, consumerUserId: undefined, context: baseContext };
+    }
+
+    const consumerUserId = consumer.value.userId;
+    const runOutputDir = Option.getOrUndefined(
       yield* resolveCliSessionArtifacts({
         orgId,
         consumerUserId,
       }).pipe(Effect.map(Option.map(artifacts => artifacts.directoryPath)))
     );
 
-    return {
-      ...baseContext,
-      consumerUserId,
-      consumerProjectId: consumerProject.projectId,
-      consumerProjectName: consumerProject.projectName,
-      runOutputDir: sessionArtifactsDir,
-    } satisfies RunHelperContext;
+    return { orgId, consumerUserId, context: { ...baseContext, runOutputDir } };
   });
 
 /** The flags and arguments of `composio run`. */
@@ -225,10 +215,12 @@ export const runScript = ({
     const perfDebug = yield* isPerfDebugEnabled;
     const toolDebug = yield* isToolDebugEnabled;
     const telemetryDebug = yield* isTelemetryDebugEnabled;
+
     if (Option.isNone(file)) {
       const [inlineCode] = args;
       const { extractInlineExecuteToolSlugs } = yield* loadSourceTransforms;
       const preloadSlugs = extractInlineExecuteToolSlugs(inlineCode ?? '');
+
       if (preloadSlugs.length > 0) {
         yield* warmToolInputDefinitions(preloadSlugs).pipe(
           Effect.catch(() => Effect.void),
@@ -237,8 +229,9 @@ export const runScript = ({
       }
     }
 
+    const { orgId, consumerUserId, context } = yield* resolveRunHelperContext();
     const helperContext: RunHelperContext = {
-      ...(yield* resolveRunHelperContext()),
+      ...context,
       runId,
       perfDebug,
       toolDebug,
@@ -252,9 +245,10 @@ export const runScript = ({
     const cliPrefix = yield* inferCliInvocationPrefix(path);
     const artifacts = yield* createRunArtifacts(path, helperContext);
     const ui = yield* TerminalUI;
+
     yield* appendCliSessionHistory({
-      orgId: helperContext.orgId,
-      consumerUserId: helperContext.consumerUserId,
+      orgId,
+      consumerUserId,
       entry: {
         command: 'run',
         status: 'start',

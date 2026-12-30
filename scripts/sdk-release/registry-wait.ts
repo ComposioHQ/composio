@@ -42,6 +42,7 @@ export const pollRegistry = <A, E, R>(
 ) =>
   Effect.gen(function* () {
     const until = deadline ?? (yield* registryDeadline);
+
     return yield* Effect.retry(effect, {
       schedule: backoff,
       while: error => pending(error) && Effect.map(Clock.currentTimeMillis, now => now < until),

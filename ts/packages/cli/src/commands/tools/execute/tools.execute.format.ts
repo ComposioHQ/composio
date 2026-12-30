@@ -23,10 +23,13 @@ export const connectionTips = (params: {
           data: '...',
         })
       : commandHintStep('Retry', 'root.execute', { slug: slugLabel, data: '...' });
+
   if (!toolkit) {
     return executeStep;
   }
+
   const toolkitLabel = escapeTerminalText(toolkit);
+
   return [
     commandHintStep(
       'Link the toolkit first',
@@ -39,10 +42,13 @@ export const connectionTips = (params: {
 
 export const ciRedactReplacer = (_key: string, value: unknown): unknown => {
   if (typeof value !== 'string') return value;
+
   if (_key === 'logId') return redact({ value, prefix: 'log_' });
+
   if (_key === 'id' || _key.endsWith('Id') || _key.endsWith('_id')) {
     return redact({ value });
   }
+
   return value;
 };
 
@@ -59,11 +65,15 @@ export const redactRequestId = (value: object): object => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return value;
   }
+
   if (!isPlainRecord(value)) return value;
+
   const requestId = value.request_id;
+
   if (typeof requestId !== 'string') {
     return value;
   }
+
   return {
     ...value,
     request_id: redact({ value: requestId }),
@@ -98,6 +108,7 @@ const permissionApprovalLabel = (approval?: string): string | undefined => {
 
 const instantChargeLabel = (charge?: InstantCharge): string | undefined => {
   if (!charge) return undefined;
+
   return `instant charge: ${charge.amount} ${charge.currency}`;
 };
 
@@ -111,6 +122,7 @@ export const executionSuccessSuffix = (result: {
     instantChargeLabel(result.instantCharge),
     result.logId ? `logId: ${redact({ value: result.logId, prefix: 'log_' })}` : undefined,
   ].filter((value): value is string => Boolean(value));
+
   return metadata.length > 0 ? ` (${escapeTerminalText(metadata.join(', '))})` : '';
 };
 
@@ -143,6 +155,7 @@ export const emitCachedSchema = (
 ) =>
   Effect.gen(function* () {
     const displaySchema = normalizeFileUploadSchema(definition.schema);
+
     yield* ui.log.message(
       `Schema saved, inspect keys like: jq '{required: (.inputSchema.required // []), keys: (.inputSchema.properties | keys)}' ${definition.schemaPath}`
     );

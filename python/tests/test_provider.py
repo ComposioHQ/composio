@@ -9,15 +9,15 @@ This test module verifies provider functionality including:
 
 import importlib.util
 from types import SimpleNamespace
-from unittest.mock import Mock, call
+from unittest.mock import AsyncMock, Mock, call
 
 import pytest
-from pydantic import ValidationError
-
 from composio.client.types import Tool, tool_list_response
 from composio.core.models.base import allow_tracking
 from composio.core.models.tools import Tools
 from composio.core.provider import AgenticProvider, NonAgenticProvider
+from pydantic import ValidationError
+
 from tests.conftest import mock_http_client
 from tests.fixtures.json_schema_conversion_corpus import find_case
 
@@ -314,6 +314,42 @@ class TestProviderExecuteToolFunctionality:
         assert call_args.kwargs["version"] == "12012025_00"
 
 
+def _openai_completion(*choices):
+    from openai.types.chat import ChatCompletion
+    from openai.types.chat.chat_completion import Choice
+
+    response = ChatCompletion(
+        id="chatcmpl-test",
+        object="chat.completion",
+        created=1,
+        model="gpt-5",
+        choices=[],
+    )
+    for index, types in enumerate(choices):
+        calls = types and [
+            {
+                "id": f"call_{index}_{i}",
+                "type": kind,
+                kind: (
+                    {"name": f"TOOL_{i}", "arguments": "{}"}
+                    if kind == "function"
+                    else {"name": "CUSTOM", "input": "raw input"}
+                ),
+            }
+            for i, kind in enumerate(types)
+        ]
+        response.choices.append(
+            Choice.model_validate(
+                {
+                    "index": index,
+                    "finish_reason": "tool_calls" if calls else "stop",
+                    "message": {"role": "assistant", "tool_calls": calls},
+                }
+            )
+        )
+    return response
+
+
 class TestNonAgenticProviderHelperMethods:
     """Test cases for non-agentic provider helper methods."""
 
@@ -433,6 +469,114 @@ class TestNonAgenticProviderHelperMethods:
         assert results[0]["successful"] is True
         assert results[0]["data"]["starred"] is True
 
+    @pytest.mark.parametrize("choices", [(), (None,), ([],)])
+    def test_openai_no_tool_calls(self, choices):
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock()
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(*choices)
+        assert provider.handle_tool_calls(user_id="test-user", response=response) == []
+        execute.assert_not_called()
+
+    @pytest.mark.parametrize("tool_type", [None, ""])
+    def test_openai_runs_function_calls_without_a_type(self, tool_type):
+        """OpenAI-compatible backends can omit ``type`` on a function call."""
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock(return_value={"data": {}})
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function"])
+        response.choices[0].message.tool_calls[0].type = tool_type
+        provider.handle_tool_calls(user_id="test-user", response=response)
+        assert [c.kwargs["slug"] for c in execute.call_args_list] == ["TOOL_0"]
+
+    def test_openai_rejects_a_custom_call_that_carries_a_function(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock()
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function", "custom"])
+        response.choices[0].message.tool_calls[1].function = {
+            "name": "EXTRA",
+            "arguments": "{}",
+        }
+        with pytest.raises(ValueError, match="custom"):
+            provider.handle_tool_calls(user_id="test-user", response=response)
+        execute.assert_not_called()
+
+    def test_openai_error_omits_untrusted_call_type(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        response = _openai_completion(["custom"])
+        response.choices[0].message.tool_calls[0].type = "other\nforged\x1b[31m"
+        with pytest.raises(ValueError, match="function") as exc:
+            OpenAIProvider().handle_tool_calls(user_id="test-user", response=response)
+        assert "forged" not in str(exc.value)
+
+    def test_openai_preserves_order_and_ignores_custom_calls_in_other_choices(self):
+        from composio.core.provider._openai import OpenAIProvider
+
+        provider = OpenAIProvider()
+        execute = Mock(side_effect=lambda **kwargs: {"data": {"name": kwargs["slug"]}})
+        provider.set_execute_tool_fn(execute)
+        response = _openai_completion(["function", "function"], ["custom"])
+        results = provider.handle_tool_calls(user_id="test-user", response=response)
+        assert [result["data"]["name"] for result in results] == ["TOOL_0", "TOOL_1"]
+        assert [c.kwargs["slug"] for c in execute.call_args_list] == [
+            "TOOL_0",
+            "TOOL_1",
+        ]
+
+    @pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+    @pytest.mark.parametrize("use_session", [False, True], ids=["direct", "session"])
+    @pytest.mark.parametrize(
+        "types, override_type",
+        [
+            pytest.param(("custom",), None, id="custom"),
+            pytest.param(("function", "custom"), None, id="last"),
+            pytest.param(("custom", "function"), None, id="first"),
+            pytest.param(("custom", "custom"), None, id="multiple"),
+            pytest.param(("function", "custom", "function"), None, id="middle"),
+            pytest.param(("function", "custom"), "function", id="missing-payload"),
+            pytest.param(("function", "function"), "other", id="unknown"),
+        ],
+    )
+    def test_openai_rejects_unsupported_calls_before_execution(
+        self, types, override_type, use_session, asynchronous
+    ):
+        import asyncio
+
+        from composio.core.provider._openai import OpenAIProvider
+
+        response = _openai_completion(types)
+        if override_type is not None:
+            response.choices[0].message.tool_calls[1].type = override_type
+        provider = OpenAIProvider()
+        execute = AsyncMock() if asynchronous else Mock()
+        provider.set_execute_tool_fn(execute)
+        provider.aexecute_tool = execute
+        session = Mock(execute=execute)
+
+        for _ in range(2):
+            with pytest.raises(ValueError, match="function"):
+                if asynchronous:
+                    asyncio.run(
+                        provider.ahandle_tool_calls(response=response, session=session)
+                        if use_session
+                        else provider.ahandle_tool_calls(
+                            response=response, user_id="test-user"
+                        )
+                    )
+                elif use_session:
+                    provider.handle_tool_calls(response=response, session=session)
+                else:
+                    provider.handle_tool_calls(response=response, user_id="test-user")
+            execute.assert_not_called()
+
     def test_openai_provider_routes_tool_calls_through_session(self):
         """Session tools execute through their Tool Router session, not tools.execute."""
         mock_client = mock_http_client()
@@ -466,7 +610,7 @@ class TestNonAgenticProviderHelperMethods:
             ],
         )
 
-        results = provider.handle_tool_calls(response=completion, session=session)
+        results = provider.handle_tool_calls(response=completion, session=session)  # ty: ignore[invalid-argument-type]
 
         session.execute.assert_called_once_with(
             tool_slug="COMPOSIO_SEARCH_TOOLS",
@@ -485,12 +629,11 @@ class TestNonAgenticProviderHelperMethods:
 
     def test_openai_responses_provider_preserves_session_result_order(self):
         """Responses helpers keep provider order and result shape for session calls."""
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
         from openai.types.responses.response import Response
         from openai.types.responses.response_function_tool_call import (
             ResponseFunctionToolCall,
         )
-
-        from composio.core.provider._openai_responses import OpenAIResponsesProvider
 
         mock_client = mock_http_client()
         provider = OpenAIResponsesProvider()
@@ -553,12 +696,11 @@ class TestNonAgenticProviderHelperMethods:
 
     def test_openai_responses_provider_propagates_session_exceptions(self):
         """Responses helpers preserve their existing exception propagation behavior."""
+        from composio.core.provider._openai_responses import OpenAIResponsesProvider
         from openai.types.responses.response import Response
         from openai.types.responses.response_function_tool_call import (
             ResponseFunctionToolCall,
         )
-
-        from composio.core.provider._openai_responses import OpenAIResponsesProvider
 
         provider = OpenAIResponsesProvider()
         session = Mock()
@@ -1249,22 +1391,11 @@ class TestProviderIntegration:
 
 
 class TestAgenticSkipDefaultsParity:
-    """Regression: agentic providers must honor skip_defaults in __signature__.
+    """Default profiles preserve optionality through native tool invocation.
 
-    The langchain and langgraph providers strip schema defaults from
-    args_schema when schema_config={"skip_defaults": True}, but kept the
-    defaults in the function __signature__, so the signature and args_schema
-    disagreed about which optional params were required. They now pass the
-    same skip_default to both, matching the sibling llamaindex provider.
-
-    autogen only builds __signature__ (no args_schema), so it never had the
-    mismatch, but its signature likewise ignored skip_defaults; it is aligned
-    too and checked on the signature alone.
-
-    Provider packages are optional. The shared unit-test job installs langchain
-    and langgraph, while Autogen runs separately because their protobuf
-    requirements conflict. Each case skips via importorskip when its provider
-    is absent.
+    LangChain/Graph run in the shared unit job; Autogen has an isolated CI
+    environment. Each installed provider must publish and deliver the selected
+    profile without turning an optional source property into a required field.
     """
 
     def _make_tool_with_default(self):
@@ -1310,39 +1441,102 @@ class TestAgenticSkipDefaultsParity:
             else provider_cls()
         )
 
+    def _wrap_default_tool(self, name, schema_config=None):
+        received = []
+
+        def execute(slug, arguments):
+            received.append((slug, arguments))
+            return {"successful": True, "data": arguments, "error": None}
+
+        provider = self._provider(name, schema_config)
+        return provider.wrap_tool(self._make_tool_with_default(), execute), received
+
     @pytest.mark.parametrize("name", ["langchain", "langgraph"])
     def test_skip_defaults_signature_matches_args_schema(self, name):
-        from inspect import Parameter
+        wrapped, received = self._wrap_default_tool(name, {"skip_defaults": True})
 
-        provider = self._provider(name, {"skip_defaults": True})
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
-
-        limit = wrapped.func.__signature__.parameters["limit"]
-        assert limit.default is Parameter.empty
-        assert wrapped.args_schema.model_fields["limit"].is_required()
+        assert not wrapped.args_schema.model_fields["limit"].is_required()
+        declaration = wrapped.args_schema.model_json_schema()
+        assert "default" not in declaration["properties"]["limit"]
+        assert "limit" not in declaration.get("required", [])
+        wrapped.invoke({})
+        assert received == [("TEST_TOOL", {})]
 
     @pytest.mark.parametrize("name", ["langchain", "langgraph"])
     def test_default_preserved_without_skip_defaults(self, name):
-        provider = self._provider(name)
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
+        wrapped, received = self._wrap_default_tool(name)
 
-        limit = wrapped.func.__signature__.parameters["limit"]
-        assert limit.default == 5
         assert not wrapped.args_schema.model_fields["limit"].is_required()
+        declaration = wrapped.args_schema.model_json_schema()
+        assert declaration["properties"]["limit"]["default"] == 5
+        assert "limit" not in declaration.get("required", [])
+        wrapped.invoke({})
+        assert received == [("TEST_TOOL", {"limit": 5})]
 
     def test_autogen_signature_honors_skip_defaults(self):
-        from inspect import Parameter
+        import asyncio
 
-        provider = self._provider("autogen", {"skip_defaults": True})
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
+        wrapped, received = self._wrap_default_tool("autogen", {"skip_defaults": True})
+        from autogen_core import CancellationToken
 
-        # autogen exposes the wrapped function as `_func` and has no args_schema.
-        limit = wrapped._func.__signature__.parameters["limit"]
-        assert limit.default is Parameter.empty
+        declaration = wrapped.schema["parameters"]
+        assert "default" not in declaration["properties"]["limit"]
+        assert "limit" not in declaration.get("required", [])
+        asyncio.run(wrapped.run_json({}, CancellationToken()))
+        assert received == [("TEST_TOOL", {})]
 
     def test_autogen_signature_preserves_default(self):
-        provider = self._provider("autogen")
-        wrapped = provider.wrap_tool(self._make_tool_with_default(), Mock())
+        import asyncio
 
-        limit = wrapped._func.__signature__.parameters["limit"]
-        assert limit.default == 5
+        wrapped, received = self._wrap_default_tool("autogen")
+        from autogen_core import CancellationToken
+
+        declaration = wrapped.schema["parameters"]
+        assert declaration["properties"]["limit"]["default"] == 5
+        assert "limit" not in declaration.get("required", [])
+        asyncio.run(wrapped.run_json({}, CancellationToken()))
+        assert received == [("TEST_TOOL", {"limit": 5})]
+
+
+def test_async_openai_handle_tool_calls_dispatches_to_the_selected_user():
+    import asyncio
+    import json
+
+    import httpx
+
+    from composio import AsyncComposio
+    from composio.core.provider._openai import OpenAIProvider
+
+    slug = "GITHUB_STAR_REPO"
+    tool = create_mock_tool(slug, "github")
+    request_bodies = []
+
+    def respond(request):
+        if request.method == "GET":
+            assert request.url.path.endswith(f"/tools/{slug}")
+            return httpx.Response(200, json=tool.model_dump(mode="json"))
+        assert request.url.path.endswith(f"/tools/execute/{slug}")
+        request_bodies.append(json.loads(request.content))
+        return httpx.Response(200, json={"successful": True, "data": {}, "error": None})
+
+    async def scenario():
+        async with AsyncComposio(
+            api_key="test",
+            provider=OpenAIProvider(),
+            base_url="https://backend.invalid",
+            allow_tracking=False,
+            http_client=httpx.AsyncClient(transport=httpx.MockTransport(respond)),
+        ) as sdk:
+            assert isinstance(sdk.provider, OpenAIProvider)
+            function = SimpleNamespace(name=slug, arguments='{"repo":"test"}')
+            message = SimpleNamespace(tool_calls=[SimpleNamespace(function=function)])
+            completion = Mock(choices=[SimpleNamespace(message=message)])
+            output = await sdk.provider.ahandle_tool_calls(
+                user_id="user-1", response=completion
+            )
+            assert [result["successful"] for result in output] == [True]
+
+    asyncio.run(scenario())
+    assert len(request_bodies) == 1
+    assert request_bodies[0]["user_id"] == "user-1"
+    assert request_bodies[0]["arguments"] == {"repo": "test"}

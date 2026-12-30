@@ -14,7 +14,7 @@ pytestmark = pytest.mark.skipif(
 )
 
 
-def test_afc_calls_composio_callable_with_gemini() -> None:
+def test_handle_response_executes_gemini_function_call() -> None:
     from composio_gemini import GeminiProvider
 
     calls: list[dict] = []
@@ -32,11 +32,16 @@ def test_afc_calls_composio_callable_with_gemini() -> None:
             "required": ["city"],
         },
     )
-    fn = GeminiProvider().wrap_tool(tool, execute_tool)
+    provider = GeminiProvider()
+    tools = provider.wrap_tools([tool], execute_tool)
     client = genai.Client(api_key=os.environ["GEMINI_API_KEY"])
-    client.models.generate_content(
+    response = client.models.generate_content(
         model="gemini-4-neon",
         contents="What is the weather in Rome? Use the tool.",
-        config=genai.types.GenerateContentConfig(tools=[fn]),
+        config=genai.types.GenerateContentConfig(tools=tools),
     )
+    parts, executed = provider.handle_response(response, tools=tools)
+
+    assert executed
     assert calls and calls[0].get("city")
+    assert parts[0].function_response.response == {"temp": 21}

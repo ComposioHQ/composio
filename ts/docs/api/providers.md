@@ -149,7 +149,7 @@ const session = await composio.create('user123');
 const tools = await session.tools();
 
 const response = await openai.responses.create({
-  model: 'gpt-5',
+  model: 'gpt-6.2-sol',
   input: 'Star the composiohq/composio repository on GitHub',
   tools,
 });

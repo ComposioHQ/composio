@@ -11,6 +11,7 @@ describe('checkForLatestVersionFromNPM', () => {
   it('bounds the registry request and clears the timer once it responds', async () => {
     vi.useFakeTimers();
     const fetchMock = vi.fn<typeof fetch>(async () => Response.json({ version: '0.0.1' }));
+
     vi.stubGlobal('fetch', fetchMock);
 
     await checkForLatestVersionFromNPM('1.0.0');
@@ -33,9 +34,11 @@ describe('checkForLatestVersionFromNPM', () => {
           });
         })
     );
+
     vi.stubGlobal('fetch', fetchMock);
 
     const versionCheck = checkForLatestVersionFromNPM('1.0.0');
+
     await vi.advanceTimersByTimeAsync(2_000);
 
     await expect(versionCheck).resolves.toBeUndefined();

@@ -88,7 +88,6 @@ const listTriggerLogs = ({
       ['connected_account_id', connectedAccountId],
       ['log_id', logIdFilter],
     ]);
-
     const response = yield* ui.withSpinner(
       'Fetching trigger logs...',
       client._internal.logs.triggers
@@ -113,6 +112,7 @@ const listTriggerLogs = ({
           );
 
           const firstLogId = Arr.headNonEmpty(logs).id;
+
           if (firstLogId) {
             yield* ui.log.step(
               commandHintStep('To view full details for a log', 'dev.logs.triggers', {

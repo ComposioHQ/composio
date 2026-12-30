@@ -1,3 +1,5 @@
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 /**
  * Mastra Provider
  *
@@ -8,20 +10,45 @@
  */
 import {
   BaseAgenticProvider,
-  Tool,
-  ExecuteToolFn,
-  McpUrlResponse,
+  type Tool,
+  type ExecuteToolFn,
+  type McpUrlResponse,
   dereferenceJsonSchema,
   logger,
   omitNullToolArguments,
   toStrictJsonSchema,
+  type StrictJsonSchemaResult,
   telemetry,
   type UnresolvedRefReason,
   normalizeToolArguments,
+  deduplicateJsonSchemaRequiredArrays,
 } from '@composio/core';
-import { applyCompatLayer } from '@mastra/schema-compat';
+import { applyCompatLayer, type StandardSchemaWithJSON } from '@mastra/schema-compat';
 import { createTool } from '@mastra/core/tools';
 import { relaxOutputSchema } from './relax-output-schema';
+
+/** Use Mastra's public Standard Schema boundary to retain the complete declaration. */
+const inputContract = (schema: Record<string, unknown>): StandardSchemaWithJSON => {
+  const validator = jsonSchemaToZod(schema as JsonSchema);
+
+  return {
+    '~standard': {
+      version: 1,
+      vendor: 'composio',
+      validate: value => {
+        const result = validator.safeParse(value);
+
+        return result.success
+          ? { value: result.data }
+          : { issues: result.error.issues.map(({ message, path }) => ({ message, path })) };
+      },
+      jsonSchema: {
+        input: () => structuredClone(schema),
+        output: () => structuredClone(schema),
+      },
+    },
+  };
+};
 
 export type MastraTool = ReturnType<typeof createTool>;
 
@@ -88,7 +115,9 @@ export class MastraProvider extends BaseAgenticProvider<
   }
 
   wrapTool(tool: Tool, executeTool: ExecuteToolFn): MastraTool {
-    const inputParams = tool.inputParameters;
+    const inputParams = tool.inputParameters
+      ? prepareJsonSchemaObjectPolicy(tool.inputParameters)
+      : undefined;
 
     // Strict mode applies OpenAI's structured-output contract at every
     // depth: all properties required, closed objects, optional properties
@@ -96,48 +125,31 @@ export class MastraProvider extends BaseAgenticProvider<
     // strict mode cannot express keep their original schema.
     let parameters: Record<string, unknown> | undefined = inputParams as
       Record<string, unknown> | undefined;
-    let strictSource: Record<string, unknown> | undefined;
+    let projection: StrictJsonSchemaResult | undefined;
+
     if (this.strict && inputParams) {
-      const strict = toStrictJsonSchema(inputParams);
+      const strict = toStrictJsonSchema(tool.inputParameters!);
+
       if (strict.unsupported.length > 0) {
         const reasons = strict.unsupported
           .map(entry => `${entry.path || '<root>'}: ${entry.keyword} (${entry.detail})`)
           .join('; ');
+
         logger.warn(
           `[composio/mastra] Tool ${JSON.stringify(tool.slug)} keeps its non-strict schema because it cannot be expressed as strict structured outputs: ${reasons}`
         );
       } else {
         parameters = strict.schema;
-        strictSource = strict.source;
+        projection = strict;
       }
     }
 
-    // Inline internal $ref pointers before handing the schema to
-    // @mastra/schema-compat. AJV (bundled inside schema-compat) refuses to
-    // compile a schema with unresolved $ref, and the upstream JSON-Schema →
-    // Zod converter silently degrades $ref-typed properties to a permissive
-    // anyOf — losing the type info from $defs. See
-    // https://github.com/mastra-ai/mastra/issues/15341.
-    //
-    // Some Composio-API-supplied tools emit a `$ref` into `#/$defs/...`
-    // without ever declaring `$defs` (e.g. `GMAIL_FETCH_EMAILS`). Strict
-    // dereferencing throws on this, which crashes `tools.get` upfront. Opt
-    // into `'sentinel'` so the dangling branch becomes a permissive object
-    // schema instead, and emit a single warn per (toolSlug, ref) pair so the
-    // degraded shape is observable. See
-    // https://github.com/ComposioHQ/composio/issues/3307.
     const onReplace = (ref: string, reason: UnresolvedRefReason) =>
       this.warnDanglingRefOnce(tool, ref, reason);
 
-    const inputSchema = applyCompatLayer({
-      schema: dereferenceJsonSchema(parameters ?? {}, {
-        onUnresolved: 'sentinel',
-        onReplace,
-      }),
-      compatLayers: [],
-      mode: 'jsonSchema',
-    });
-
+    const declaration = deduplicateJsonSchemaRequiredArrays(parameters ?? {});
+    const inputSchema = inputContract(declaration);
+    const sourceValidator = jsonSchemaToZod((inputParams ?? {}) as JsonSchema);
     // Relax the output schema before compiling it: Composio's API-supplied
     // output schemas are strict (non-nullable primitives, additionalProperties
     // false), but third-party APIs return `null` for unset optional fields and
@@ -154,7 +166,6 @@ export class MastraProvider extends BaseAgenticProvider<
       compatLayers: [],
       mode: 'jsonSchema',
     });
-
     const mastraTool = createTool({
       id: tool.slug,
       description: tool.description ?? '',
@@ -167,12 +178,31 @@ export class MastraProvider extends BaseAgenticProvider<
         // so a null the tool's own schema does not accept means "omitted".
         const result = await executeTool(
           tool.slug,
-          strictSource ? omitNullToolArguments(normalized, strictSource) : normalized
+          // SAFETY: the arguments are a record, and validation only fills in its defaults.
+          (await sourceValidator.parseAsync(
+            projection
+              ? omitNullToolArguments(normalized, projection.source, projection.plan)
+              : normalized
+          )) as Record<string, unknown>
         );
+
         return result;
       },
     });
+    // Mastra retries failed validation after deleting null-valued arguments.
+    // Validate the original call before that retry can erase a rejected value.
+    const invoke = mastraTool.execute!;
 
+    mastraTool.execute = async (input, context) => {
+      const normalized = normalizeToolArguments(input, tool.slug);
+
+      await sourceValidator.parseAsync(
+        projection
+          ? omitNullToolArguments(normalized, projection.source, projection.plan)
+          : normalized
+      );
+      return invoke(input, context);
+    };
     return mastraTool;
   }
 
@@ -185,9 +215,12 @@ export class MastraProvider extends BaseAgenticProvider<
 
   private warnDanglingRefOnce(tool: Tool, ref: string, reason: UnresolvedRefReason): void {
     const key = `${tool.slug}::${ref}`;
+
     if (this.warnedDanglingRefs.has(key)) return;
+
     this.warnedDanglingRefs.add(key);
     const toolkitSlug = tool.toolkit?.slug ?? 'unknown';
+
     // `tool.slug`, `toolkitSlug`, and `ref` originate from the upstream API
     // schema. Quoting via `JSON.stringify` neutralizes embedded newlines /
     // ANSI escape sequences / control bytes that would otherwise forge log

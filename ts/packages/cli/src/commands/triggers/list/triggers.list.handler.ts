@@ -56,6 +56,7 @@ export const runTriggersList = ({ toolkit, limit }: TriggersListParams) =>
       Effect.catchTag('services/InvalidToolkitsError', error =>
         Effect.gen(function* () {
           const availableExample = error.availableToolkits.slice(0, 8).join(', ');
+
           yield* ui.log.step(invalidToolkitHint);
           return yield* Effect.fail(
             invalidToolkit(
@@ -79,12 +80,14 @@ export const runTriggersList = ({ toolkit, limit }: TriggersListParams) =>
     }
 
     const count = triggerTypes.length;
+
     yield* ui.note(
       formatTriggerTypesTable(triggerTypes),
       `Listing ${count} trigger type${count === 1 ? '' : 's'}`
     );
 
     const firstSlug = triggerTypes[0]?.slug;
+
     if (firstSlug) {
       yield* ui.log.step(`To view details of a trigger type:\n> ${infoCommand} "${firstSlug}"`);
     }

@@ -8,5 +8,6 @@ export const getSourceSessionConfig = (response: {
   experimental?: { source_session_config?: { id: string } };
 }): SessionExperimental['sourceSessionConfig'] => {
   const source = response.experimental?.source_session_config;
+
   return source ? { id: source.id } : undefined;
 };

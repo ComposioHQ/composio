@@ -9,13 +9,14 @@
  * @packageDocumentation
  * @module providers/google-adk
  */
+import { prepareJsonSchemaObjectPolicy } from '@composio/json-schema-to-zod/schema-policy';
+import { jsonSchemaToZod, type JsonSchema } from '@composio/json-schema-to-zod';
 import {
   BaseAgenticProvider,
   type ExecuteToolFn,
   type McpServerGetResponse,
   type Tool,
   deduplicateJsonSchemaRequiredArrays,
-  dereferenceJsonSchema,
   ensureObjectTypeOnProperties,
   normalizeToolArguments,
 } from '@composio/core';
@@ -100,13 +101,11 @@ export class GoogleAdkProvider extends BaseAgenticProvider<
    * @returns The wrapped ADK tool
    */
   wrapTool(tool: Tool, executeTool: ExecuteToolFn): GoogleAdkTool {
-    const parametersJsonSchema = deduplicateJsonSchemaRequiredArrays(
-      ensureObjectTypeOnProperties(
-        dereferenceJsonSchema(tool.inputParameters ?? EMPTY_OBJECT_SCHEMA, {
-          onUnresolved: 'sentinel',
-        })
-      )
+    const source = prepareJsonSchemaObjectPolicy(tool.inputParameters ?? EMPTY_OBJECT_SCHEMA);
+    const parametersJsonSchema = ensureObjectTypeOnProperties(
+      deduplicateJsonSchemaRequiredArrays(source)
     );
+    const validator = jsonSchemaToZod(source as JsonSchema);
 
     return new ComposioFunctionTool(
       {
@@ -115,7 +114,14 @@ export class GoogleAdkProvider extends BaseAgenticProvider<
         parametersJsonSchema: { ...parametersJsonSchema, type: 'object' },
       },
       // Models occasionally emit tool input as a JSON string rather than an object (issue #2406).
-      input => executeTool(tool.slug, normalizeToolArguments(input, tool.slug))
+      async input =>
+        executeTool(
+          tool.slug,
+          (await validator.parseAsync(normalizeToolArguments(input, tool.slug))) as Record<
+            string,
+            unknown
+          >
+        )
     );
   }
 

@@ -183,7 +183,9 @@ export type TriggerLogRecord = typeof TriggerLogRecord.Type;
 /** Parses strings that look like JSON objects/arrays, passing everything else through. */
 export const parseMaybeJson = (value: unknown): unknown => {
   if (typeof value !== 'string') return value;
+
   const trimmed = value.trim();
+
   if (
     (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
     (trimmed.startsWith('[') && trimmed.endsWith(']'))
@@ -193,6 +195,7 @@ export const parseMaybeJson = (value: unknown): unknown => {
       () => value
     );
   }
+
   return value;
 };
 

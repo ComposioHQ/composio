@@ -56,6 +56,7 @@ describe('filesystem faults: the stored login', () => {
         await rig.run(damage);
 
         const result = await rig.run(SEARCH_SLACK);
+
         expect(result.exitCode).toBe(1);
         expect(result.stdout).toBe('');
         expect(clean(result.stderr)).toBe(NOT_LOGGED_IN);
@@ -91,6 +92,7 @@ describe('filesystem faults: cache files', () => {
         `for f in update-check.json config.json tool-permissions-cache.json; do echo '{corrupt' > ~/.composio/$f; done`
       );
       const result = await rig.run(SEARCH_SLACK);
+
       expect(result.exitCode).toBe(0);
       expect(stdoutJson(result, SearchResult).results).toHaveLength(1);
       // The tests below corrupt one file each; leave nothing else broken for them.
@@ -108,6 +110,7 @@ describe('filesystem faults: cache files', () => {
       await rig.run(SEARCH_SLACK);
       await rig.run(`echo '{corrupt' > ~/.composio/tool_definitions/SLACK_SEND_MESSAGE.json`);
       const result = await rig.run(SEARCH_SLACK);
+
       expect(result.exitCode).toBe(0);
     },
     TEST_TIMEOUT_MS
@@ -119,6 +122,7 @@ describe('filesystem faults: cache files', () => {
       await rig.run(`mkdir -p ~/.composio/tool_definitions`);
       await rig.run(`echo '{corrupt' > ~/.composio/tool_definitions/SLACK_SEND_MESSAGE.json`);
       const result = await rig.run(SEARCH_SLACK);
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       expect(clean(result.stderr)).toContain('is not valid JSON');
@@ -154,9 +158,11 @@ describe('filesystem faults: a read-only home', () => {
     'reads keep working: `whoami` and `search` succeed with data on stdout',
     async () => {
       const whoami = await rig.run('composio whoami', asUser);
+
       expect(whoami.exitCode).toBe(0);
       expect(stdoutJson(whoami, Whoami).email).toBe(MEMBER.email);
       const search = await rig.run(SEARCH_SLACK, asUser);
+
       expect(search.exitCode).toBe(0);
       expect(stdoutJson(search, SearchResult).results).toHaveLength(1);
     },
@@ -167,6 +173,7 @@ describe('filesystem faults: a read-only home', () => {
     '`execute` still runs the tool; the failed cache write stays off stdout',
     async () => {
       const result = await rig.run(EXECUTE_SLACK, asUser);
+
       expect(result.exitCode).toBe(0);
       expect(stdoutJson(result, ExecutionResult).successful).toBe(true);
       expect(result.stdout).not.toMatch(/EACCES|EROFS|permission denied/i);
@@ -179,9 +186,11 @@ describe('filesystem faults: a read-only home', () => {
     '`logout` fails, names the file it could not write, and leaves the login intact',
     async () => {
       const result = await rig.run('composio logout', asUser);
+
       expect(result.exitCode).toBe(1);
       expect(result.stdout).toBe('');
       const stderr = clean(result.stderr);
+
       expect(stderr).toContain('PermissionDenied');
       expect(stderr).toContain(`${rig.journey.home}/.composio/user_data.json`);
       expect((await readStoredLogin(rig)).api_key).toBe(USER_API_KEY);
@@ -217,6 +226,7 @@ describe('filesystem faults: concurrent invocations', () => {
           'cat ~/.composio/tool_definitions/SLACK_SEND_MESSAGE.json > /dev/null',
         ].join('\n')
       );
+
       expect(result.exitCode).toBe(0);
       expect(result.stdout.trim()).toBe('00000000');
       expect(result.stderr).toBe('');
@@ -225,6 +235,7 @@ describe('filesystem faults: concurrent invocations', () => {
           `${rig.journey.home}/.composio/tool_definitions/SLACK_SEND_MESSAGE.json`
         )
       );
+
       expect(cached).toBeObject();
       expect((await readStoredLogin(rig)).api_key).toBe(USER_API_KEY);
     },
@@ -241,6 +252,7 @@ describe('filesystem faults: concurrent invocations', () => {
           'cat /tmp/e*.rc | tr -d "\\n"; echo',
         ].join('\n')
       );
+
       expect(result.stdout.trim()).toBe('0000');
       expect(result.requests.filter(entry => entry.route === 'dashboard.execute')).toHaveLength(4);
     },
@@ -257,9 +269,11 @@ describe('filesystem faults: concurrent invocations', () => {
           'cat /tmp/l*.rc | tr -d "\\n"; echo',
         ].join('\n')
       );
+
       expect(result.stdout.trim()).toBe('0000');
       expect((await readStoredLogin(rig)).api_key).toBe(USER_API_KEY);
       const leftovers = await rig.run('ls -a ~/.composio | grep -c "composio-tmp" || true');
+
       expect(leftovers.stdout.trim()).toBe('0');
     },
     TEST_TIMEOUT_MS

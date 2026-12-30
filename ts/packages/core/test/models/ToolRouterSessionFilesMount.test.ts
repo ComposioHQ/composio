@@ -25,6 +25,7 @@ const createMockClient = () => {
   });
   const session = Object.assign(client.toolRouter.session, { files });
   const toolRouter = Object.assign(client.toolRouter, { session });
+
   return Object.assign(client, { toolRouter });
 };
 
@@ -89,6 +90,7 @@ describe('ToolRouterSessionFilesMount', () => {
         ],
         next_cursor: 'cursor_abc123',
       };
+
       mockClient.toolRouter.session.files.list.mockResolvedValueOnce(apiResponse);
 
       const result = await filesMount.list();
@@ -215,7 +217,6 @@ describe('ToolRouterSessionFilesMount', () => {
       sandbox_mount_prefix: '/mnt/files',
       expires_at: '2025-12-31T23:59:59.000Z',
     };
-
     const createDownloadURLResponse = {
       download_url: 'https://s3.example.com/presigned',
       mount_relative_path: mountRelativePath,
@@ -230,6 +231,7 @@ describe('ToolRouterSessionFilesMount', () => {
           if (init?.method === 'PUT') {
             return Promise.resolve({ ok: true });
           }
+
           return Promise.reject(new Error('Unexpected fetch'));
         })
       );
@@ -276,6 +278,7 @@ describe('ToolRouterSessionFilesMount', () => {
         status: 500,
         statusText: 'Internal Server Error',
       });
+
       vi.mocked(fetch).mockResolvedValueOnce(response);
 
       await expect(filesMount.upload('https://files.example/failed.txt')).rejects.toThrow(
@@ -340,6 +343,7 @@ describe('ToolRouterSessionFilesMount', () => {
       const { join } = await import('node:path');
       const { tmpdir } = await import('node:os');
       const testFilePath = join(tmpdir(), 'composio-upload-test.txt');
+
       platform.writeFileSync(testFilePath, 'test content', 'utf8');
 
       mockClient.toolRouter.session.files.createUploadURL.mockResolvedValueOnce(
@@ -393,6 +397,7 @@ describe('ToolRouterSessionFilesMount', () => {
       const { join } = await import('node:path');
       const { tmpdir } = await import('node:os');
       const testFilePath = join(tmpdir(), 'composio-upload-test.txt');
+
       platform.writeFileSync(testFilePath, 'test content', 'utf8');
 
       mockClient.toolRouter.session.files.createUploadURL.mockResolvedValueOnce({
@@ -519,6 +524,7 @@ describe('ToolRouterSessionFilesMount', () => {
 
     it('should upload ArrayBuffer with mimetype when remotePath omitted', async () => {
       const buffer = new ArrayBuffer(8);
+
       new DataView(buffer).setUint32(0, 0xdeadbeef);
 
       mockClient.toolRouter.session.files.createUploadURL.mockImplementation((_, params) =>

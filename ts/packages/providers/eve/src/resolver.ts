@@ -16,14 +16,18 @@ export function defineComposioTools<S extends EveSession>(source: EveSessionSour
   return defineDynamic(async context => {
     const session = await (typeof source === 'function' ? source(context) : source);
     const cached = cache.get(session);
+
     if (cached) return cached;
 
     const pending = session.tools();
+
     cache.set(session, pending);
+
     try {
       return await pending;
     } catch (error) {
       if (cache.get(session) === pending) cache.delete(session);
+
       throw error;
     }
   });

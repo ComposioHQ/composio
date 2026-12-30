@@ -2174,7 +2174,7 @@ class TestFileUploadableFromUrl:
                 file="https://example.com/photo.png",
                 tool="SEND_EMAIL",
                 toolkit="gmail",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
         assert seen == {
@@ -2203,7 +2203,7 @@ class TestFileUploadableFromUrl:
                 file=str(f),
                 tool="MY_TOOL",
                 toolkit="my_toolkit",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
         assert seen == {
@@ -2237,7 +2237,7 @@ class TestFileUploadableFromUrl:
                 file="https://example.com/photo.png",
                 tool="T",
                 toolkit="tk",
-                before_file_upload=hook,
+                before_file_upload=hook,  # ty: ignore[invalid-argument-type]
             )
 
     @patch("composio.core.models._files._fetch_file_from_url")
@@ -2263,7 +2263,7 @@ class TestFileUploadableFromUrl:
             file=str(f),
             tool="T",
             toolkit="tk",
-            before_file_upload=hook,
+            before_file_upload=hook,  # ty: ignore[invalid-argument-type]
         )
 
         # If routing worked, the URL fetch path was taken.
@@ -3330,7 +3330,7 @@ class TestDownloadDirSlugTraversal:
     def test_hostile_tool_slug_is_rejected(self, slug, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError):
                 helper.substitute_file_downloads(
@@ -3343,7 +3343,7 @@ class TestDownloadDirSlugTraversal:
     def test_hostile_toolkit_slug_is_rejected(self, slug, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError):
                 helper.substitute_file_downloads(
@@ -3356,7 +3356,7 @@ class TestDownloadDirSlugTraversal:
         sibling of the configured directory."""
         outdir = tmp_path / "home" / "app" / ".composio" / "files"
         outdir.mkdir(parents=True)
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         depth = len(outdir.resolve().parts) - len(tmp_path.resolve().parts) + 1
         traversal = "/".join([".."] * depth) + "/etc/escaped"
 
@@ -3372,13 +3372,13 @@ class TestDownloadDirSlugTraversal:
     def test_legitimate_slugs_still_nest_under_the_root(self, tmp_path):
         outdir = tmp_path / "files"
         outdir.mkdir()
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get(b"payload"):
             result = helper.substitute_file_downloads(
                 tool=self._tool(), response=self._response()
             )
 
-        written = Path(result["attachment"])
+        written = Path(result["attachment"])  # ty: ignore[invalid-typed-dict-key]
         assert (
             written.resolve()
             == (outdir / "GMAIL" / "GMAIL_GET_ATTACHMENT" / "composio").resolve()
@@ -3390,13 +3390,13 @@ class TestDownloadDirSlugTraversal:
         `download()` must expand it too. When only one side did, every download
         under `file_download_dir='~/...'` failed as a path traversal."""
         monkeypatch.setenv("HOME", str(tmp_path))
-        helper = FileHelper(client=None, outdir="~/downloads")
+        helper = FileHelper(client=None, outdir="~/downloads")  # ty: ignore[invalid-argument-type]
         with self._mock_get(b"payload"):
             result = helper.substitute_file_downloads(
                 tool=self._tool(), response=self._response()
             )
 
-        written = Path(result["attachment"])
+        written = Path(result["attachment"])  # ty: ignore[invalid-typed-dict-key]
         assert (
             written.resolve()
             == (
@@ -3414,7 +3414,7 @@ class TestDownloadDirSlugTraversal:
         outside.mkdir()
         (outdir / "GMAIL").symlink_to(outside, target_is_directory=True)
 
-        helper = FileHelper(client=None, outdir=str(outdir))
+        helper = FileHelper(client=None, outdir=str(outdir))  # ty: ignore[invalid-argument-type]
         with self._mock_get():
             with pytest.raises(UnsafePathComponentError, match="outside"):
                 helper.substitute_file_downloads(

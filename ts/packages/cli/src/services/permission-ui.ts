@@ -15,9 +15,11 @@ export const isEnhancedControlsPlatformSupported = (): boolean =>
 
 const normalizeCallerAgent = (value?: string): PermissionCallerAgent | undefined => {
   const normalized = value?.toLowerCase().replace(/[^a-z]/g, '');
+
   if (normalized === 'claude' || normalized === 'codex' || normalized === 'openclaw') {
     return normalized;
   }
+
   return undefined;
 };
 
@@ -38,6 +40,7 @@ const psParentEntry = (
         { stdin: Stream.empty, extendEnv: true }
       );
       const output = yield* Stream.mkString(Stream.decodeText(handle.stdout));
+
       return output.trim();
     })
   ).pipe(Effect.orElseSucceed(() => undefined));
@@ -50,16 +53,22 @@ const detectCallerAgentFromProcessTree: Effect.Effect<
   if (process.platform === 'win32') return undefined;
 
   let pid = process.ppid;
+
   for (let depth = 0; depth < PS_TREE_MAX_DEPTH && pid > 1; depth += 1) {
     const output = yield* psParentEntry(pid);
+
     if (output === undefined || output === '') return undefined;
 
     const match = output.match(/^(\d+)\s+(.+)$/);
+
     if (!match) return undefined;
 
     const command = match[2]?.toLowerCase() ?? '';
+
     if (command.includes('openclaw') || command.includes('open-claw')) return 'openclaw';
+
     if (command.includes('claude')) return 'claude';
+
     if (command.includes('codex')) return 'codex';
 
     pid = Number(match[1]);
@@ -72,10 +81,13 @@ const detectCallerAgentFromSignals = (
   signals: CallerAgentSignals
 ): PermissionCallerAgent | undefined => {
   const explicit = normalizeCallerAgent(signals.explicit);
+
   if (explicit) return explicit;
 
   if (signals.openclaw) return 'openclaw';
+
   if (signals.claude) return 'claude';
+
   if (signals.codex) return 'codex';
 
   return undefined;
@@ -87,6 +99,7 @@ export const detectPermissionCallerAgentEffect = (
   Effect.gen(function* () {
     const signals = providedSignals ?? (yield* Effect.orDie(HOST_CONFIG.CALLER_AGENT_SIGNALS));
     const fromEnv = detectCallerAgentFromSignals(signals);
+
     if (fromEnv !== undefined) return fromEnv;
 
     return (yield* detectCallerAgentFromProcessTree) ?? 'composio';

@@ -74,7 +74,9 @@ export async function createDefaultStore(
       if (typeof (globalThis as { Bun?: unknown }).Bun === 'undefined') {
         return new UnsupportedPlatformStore('win32 without Bun');
       }
+
       const mod = await import('./stores/windows-credential-ffi');
+
       return new mod.WindowsCredentialFFIStore();
     }
     default:

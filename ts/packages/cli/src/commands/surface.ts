@@ -52,6 +52,7 @@ export class CommandSurface extends Context.Service<CommandSurface, CommandSurfa
 export const resolveSurfaceProject = (mode: ProjectMode) =>
   Effect.gen(function* () {
     const surface = yield* CommandSurface;
+
     return yield* resolveCommandProject({
       mode,
       projectName: Option.getOrUndefined(surface.projectName),
@@ -65,6 +66,7 @@ export const resolveSurfaceProject = (mode: ProjectMode) =>
 export const warnOnStderr = (message: string) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     if ((yield* ui.capabilities).canDecorate) {
       yield* ui.log.warn(message);
     } else {
@@ -86,6 +88,7 @@ export const resolveDeveloperResourceProject = Effect.gen(function* () {
   const { project, notice } = yield* resolveDeveloperProjectOrDefault({
     projectName: Option.getOrUndefined(projectName),
   });
+
   yield* Effect.transposeOption(Option.map(notice, warnOnStderr));
   return project;
 });
@@ -98,6 +101,7 @@ export const resolveDeveloperResourceProject = Effect.gen(function* () {
 export const developerProjectClient = Effect.gen(function* () {
   const project = yield* resolveDeveloperResourceProject;
   const clientSingleton = yield* ComposioClientSingleton;
+
   return yield* clientSingleton.getFor({ orgId: project.orgId, projectId: project.projectId });
 });
 
@@ -196,6 +200,7 @@ export const fallbackNotice = (user: Omit<ActingUser, 'project'>): Option.Option
 const announceFallback = (user: Option.Option<Omit<ActingUser, 'project'>>) =>
   Effect.gen(function* () {
     const ui = yield* TerminalUI;
+
     yield* Effect.transposeOption(
       Option.map(Option.flatMap(user, fallbackNotice), notice => ui.log.warn(notice))
     );
@@ -219,6 +224,7 @@ const devUser = (projectId: string) =>
       Effect.option,
       Effect.map(Option.flatten)
     );
+
     return devActingUser({
       flag: surface.userId,
       directoryTestUserId: directoryTestUserId(directoryProject, projectId),
@@ -244,7 +250,9 @@ export const actingUser = () =>
         : { mode: 'developer', projectName: Option.getOrUndefined(projectName) }
     );
     const user = tree === 'root' ? consumerUser(project) : yield* devUser(project.projectId);
+
     yield* announceFallback(user);
+
     if (Option.isNone(user)) {
       return yield* new MissingActingUserError({
         tree,
@@ -252,6 +260,7 @@ export const actingUser = () =>
         message: missingUserMessage(tree, projectName),
       });
     }
+
     return { ...user.value, project } satisfies ActingUser;
   });
 
@@ -265,6 +274,7 @@ export const actingUser = () =>
 export const devActingUserOption = (project: ResolvedCommandProject) =>
   Effect.gen(function* () {
     const user = yield* devUser(project.projectId);
+
     yield* announceFallback(user);
     return Option.map(user, (found): ActingUser => ({ ...found, project }));
   });
@@ -300,6 +310,7 @@ export const resolveSurfaceProjectAndUserOption = Effect.gen(function* () {
     Effect.transposeOption(Option.map(project, devActingUserOption)),
     Option.flatten
   );
+
   return { project, user };
 });
 
@@ -327,6 +338,7 @@ const unsupportedSharedFlag = (command: string): Record<SharedFlag, string> => (
 const givenSharedFlag = (rejects: (name: SharedFlagName) => boolean) =>
   Effect.gen(function* () {
     const surface = yield* CommandSurface;
+
     return Arr.findFirst(SHARED_FLAGS, ({ name }) => rejects(name) && Option.isSome(surface[name]));
   });
 
@@ -356,6 +368,7 @@ export const rejectUnsupportedSharedFlags = (identity: CommandIdentity) =>
       onNone: () => Effect.void,
       onSome: ({ flag }) => {
         const command = identity.path.join(' ');
+
         return Effect.fail(commandInputError(command)(unsupportedSharedFlag(command)[flag], flag));
       },
     })

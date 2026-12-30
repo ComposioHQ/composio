@@ -24,10 +24,13 @@ export const readBodyWithLimit = async (
   assertValidBodyLimit(maxBytes);
 
   const contentLength = headers.get('content-length')?.trim();
+
   if (contentLength && /^\d+$/.test(contentLength)) {
     const declaredSize = Number(contentLength);
+
     if (!Number.isSafeInteger(declaredSize) || declaredSize > maxBytes) {
       const error = makeSizeLimitError(declaredSize, maxBytes);
+
       void body?.cancel(error).catch(() => undefined);
       throw error;
     }
@@ -39,21 +42,27 @@ export const readBodyWithLimit = async (
 
   const reader = body.getReader();
   const chunks: Uint8Array[] = [];
+
   let totalBytes = 0;
 
   try {
     while (true) {
       const { done, value } = await reader.read();
+
       if (done) break;
+
       if (!value || value.byteLength === 0) continue;
 
       totalBytes += value.byteLength;
+
       if (totalBytes > maxBytes) {
         const error = makeSizeLimitError(totalBytes, maxBytes);
+
         // A cloned request can keep the cancellation pending on its other branch.
         void reader.cancel(error).catch(() => undefined);
         throw error;
       }
+
       chunks.push(value);
     }
   } finally {
@@ -61,11 +70,14 @@ export const readBodyWithLimit = async (
   }
 
   const bytes = new Uint8Array(totalBytes);
+
   let offset = 0;
+
   for (const chunk of chunks) {
     bytes.set(chunk, offset);
     offset += chunk.byteLength;
   }
+
   return bytes;
 };
 

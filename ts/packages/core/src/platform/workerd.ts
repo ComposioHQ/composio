@@ -10,7 +10,9 @@ const SLASH_CHAR_CODE = 47; // '/'
  */
 const trimTrailingSlashes = (value: string): string => {
   let end = value.length;
+
   while (end > 0 && value.charCodeAt(end - 1) === SLASH_CHAR_CODE) end--;
+
   return end === value.length ? value : value.slice(0, end);
 };
 
@@ -22,8 +24,11 @@ const trimTrailingSlashes = (value: string): string => {
 const trimSurroundingSlashes = (value: string): string => {
   let start = 0;
   let end = value.length;
+
   while (start < end && value.charCodeAt(start) === SLASH_CHAR_CODE) start++;
+
   while (end > start && value.charCodeAt(end - 1) === SLASH_CHAR_CODE) end--;
+
   return start === 0 && end === value.length ? value : value.slice(start, end);
 };
 
@@ -47,6 +52,7 @@ export const platform: Platform = {
         if (index === 0) {
           return trimTrailingSlashes(segment);
         }
+
         return trimSurroundingSlashes(segment);
       })
       .filter(Boolean)
@@ -68,6 +74,7 @@ export const platform: Platform = {
   basename(filePath: string): string {
     // Simple basename extraction without Node.js path module
     const segments = trimTrailingSlashes(filePath).split('/');
+
     return segments[segments.length - 1] || '';
   },
 

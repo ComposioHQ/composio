@@ -80,7 +80,7 @@ def _get_version_update(
         str,
         bump_type_selector
         or click.prompt(f"* Bump {package}@{version} -> {BumpTypesPrompt}"),
-    )
+    )  # ty: ignore[redundant-cast]
     if bump_type_selector == "s":
         return None
 

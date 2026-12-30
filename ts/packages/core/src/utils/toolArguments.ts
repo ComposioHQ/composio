@@ -38,11 +38,13 @@ export function normalizeToolArguments(input: unknown, toolSlug?: string): Recor
 
   if (typeof input === 'string') {
     const trimmed = input.trim();
+
     if (trimmed === '') {
       return {};
     }
 
     let parsed: unknown;
+
     try {
       parsed = JSON.parse(trimmed);
     } catch (cause) {
@@ -51,6 +53,7 @@ export function normalizeToolArguments(input: unknown, toolSlug?: string): Recor
         { cause: cause instanceof Error ? cause : undefined }
       );
     }
+
     return assertPlainObject(parsed, toolSlug);
   }
 
@@ -63,6 +66,7 @@ function assertPlainObject(value: unknown, toolSlug?: string): Record<string, un
   }
 
   const actual = Array.isArray(value) ? 'array' : typeof value;
+
   throw new ComposioInvalidToolArgumentsError(
     `${describeTool(toolSlug)} expected arguments to be an object, received ${actual}`
   );

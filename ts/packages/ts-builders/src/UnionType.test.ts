@@ -35,5 +35,6 @@ test('fails with empty array', () => {
 
 test('mapVariants', () => {
   const union = unionType([A, B]).mapVariants(array);
+
   expect(stringify(union)).toMatchInlineSnapshot(`"A[] | B[]"`);
 });

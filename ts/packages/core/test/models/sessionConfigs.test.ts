@@ -130,6 +130,7 @@ describe('SessionConfigs', () => {
 
     it('propagates a 403 from the client unchanged', async () => {
       const error = new PermissionDeniedError(403, undefined, 'Forbidden', {});
+
       mockClient.sessionConfigs.list.mockRejectedValue(error);
 
       await expect(sessionConfigs.list()).rejects.toBe(error);
@@ -137,6 +138,7 @@ describe('SessionConfigs', () => {
 
     it('reports a cancelled request when the signal is aborted', async () => {
       const controller = new AbortController();
+
       controller.abort();
       mockClient.sessionConfigs.list.mockRejectedValue(new APIUserAbortError());
 
@@ -210,6 +212,7 @@ describe('SessionConfigs', () => {
         },
         tags: { enable: ['readOnlyHint'], require_approval: ['destructiveHint'] },
       };
+
       mockClient.sessionConfigs.retrieve.mockResolvedValue({ ...rawConfig, config });
 
       const result = await sessionConfigs.get('sc_1');
@@ -224,6 +227,7 @@ describe('SessionConfigs', () => {
 
     it('propagates a 404 from the client unchanged', async () => {
       const error = new NotFoundError(404, undefined, 'Not found', {});
+
       mockClient.sessionConfigs.retrieve.mockRejectedValue(error);
 
       await expect(sessionConfigs.get('sc_missing')).rejects.toBe(error);
@@ -231,6 +235,7 @@ describe('SessionConfigs', () => {
 
     it('reports a cancelled request when the signal is aborted', async () => {
       const controller = new AbortController();
+
       controller.abort();
       mockClient.sessionConfigs.retrieve.mockRejectedValue(new APIUserAbortError());
 

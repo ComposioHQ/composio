@@ -15,6 +15,7 @@ const record: EveHook = async (ctx, next) => {
   const result = await next();
   const requested = Array.isArray(ctx.request.args.tools) ? ctx.request.args.tools : [];
   const batch = (result.data ?? {}) as { results?: BatchItem[] };
+
   trace({
     slug: ctx.request.slug,
     successful: result.successful,

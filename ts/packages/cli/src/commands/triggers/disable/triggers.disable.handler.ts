@@ -27,17 +27,20 @@ const invalidInput = commandInputError('dev triggers disable');
 export const runTriggersDisable = ({ id, dangerouslyAllow }: TriggersDisableParams) =>
   Effect.gen(function* () {
     const config = yield* ComposioCliUserConfig;
+
     if (!config.areDeveloperDangerousCommandsEnabled()) {
       return yield* invalidInput(
         'This developer command is disabled by config. Set developer.destructive_actions to true in ~/.composio/config.json to allow it.'
       );
     }
+
     if (!dangerouslyAllow) {
       return yield* invalidInput(
         'This developer command requires explicit acknowledgement. Re-run with --dangerously-allow.',
         '--dangerously-allow'
       );
     }
+
     const ui = yield* TerminalUI;
     const repo = yield* ComposioToolkitsRepository;
 
@@ -50,6 +53,7 @@ export const runTriggersDisable = ({ id, dangerouslyAllow }: TriggersDisablePara
 
     const idValue = id.value;
     const project = yield* resolveDeveloperResourceProject;
+
     yield* ui
       .withSpinner(`Disabling trigger "${idValue}"...`, repo.disableTrigger(project, idValue))
       .pipe(

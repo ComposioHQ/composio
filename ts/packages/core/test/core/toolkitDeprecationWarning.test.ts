@@ -65,14 +65,15 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('warns once when a tool retrieve response carries the header', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse(rawTool, { [HEADER]: GMAIL_ITEM }));
     const composio = createComposio({ logger: sink });
-
     const tool = await composio.tools.getRawComposioToolBySlug('COMPOSIO_TOOL');
 
     expect(tool.slug).toBe('COMPOSIO_TOOL');
     expect(sink.warn).toHaveBeenCalledTimes(1);
     const [message] = warnMessages(sink);
+
     expect(message).toContain('[Deprecation] Toolkit GMAIL version 20250114_00');
     expect(message).toContain('deprecated on 2026-05-27 (lifecycle)');
     expect(message).toContain('stop working on 2026-08-27');
@@ -85,11 +86,11 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('warns once on the execute path even though both responses carry the item', async () => {
     const sink = createSink();
+
     fetchMock.mockImplementation(
       routeByMethod({ retrieve: { [HEADER]: GMAIL_ITEM }, execute: { [HEADER]: GMAIL_ITEM } })
     );
     const composio = createComposio({ logger: sink });
-
     const result = await composio.tools.execute('COMPOSIO_TOOL', {
       userId: 'user-1',
       arguments: { query: 'x' },
@@ -103,6 +104,7 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('warns when only the no-retry execute response carries the header', async () => {
     const sink = createSink();
+
     fetchMock.mockImplementation(routeByMethod({ execute: { [HEADER]: GMAIL_ITEM } }));
     const composio = createComposio({ logger: sink });
 
@@ -118,6 +120,7 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('stays silent without the header', async () => {
     const sink = createSink();
+
     fetchMock.mockImplementation(routeByMethod({}));
     const composio = createComposio({ logger: sink });
 
@@ -133,6 +136,7 @@ describe('Composio toolkit deprecation warning', () => {
 
   it.each(['error', 'silent'] as const)("is suppressed when logLevel is '%s'", async level => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse(rawTool, { [HEADER]: GMAIL_ITEM }));
     const composio = createComposio({ logger: sink, logLevel: level });
 
@@ -144,6 +148,7 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('emits the client Deprecation warning and ours as two distinct messages', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(
       jsonResponse(rawTool, { Deprecation: CLIENT_DEPRECATION, [HEADER]: GMAIL_ITEM })
     );
@@ -155,6 +160,7 @@ describe('Composio toolkit deprecation warning', () => {
     const messages = warnMessages(sink);
     const ours = messages.filter(message => message.includes('[Deprecation] Toolkit GMAIL'));
     const theirs = messages.filter(message => message.includes('tools.retrieve'));
+
     expect(ours).toHaveLength(1);
     expect(theirs).toHaveLength(1);
     expect(theirs[0]).toContain('deprecated');
@@ -162,9 +168,9 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('never throws on a malformed header and still returns the body', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse(rawTool, { [HEADER]: '"GMAIL;version=;;@@' }));
     const composio = createComposio({ logger: sink });
-
     const tool = await composio.tools.getRawComposioToolBySlug('COMPOSIO_TOOL');
 
     expect(tool.slug).toBe('COMPOSIO_TOOL');
@@ -175,14 +181,18 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('does not re-warn from a second instance or a session clone, but does after reset', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse(rawTool, { [HEADER]: GMAIL_ITEM }));
     const first = createComposio({ logger: sink });
+
     await first.tools.getRawComposioToolBySlug('COMPOSIO_TOOL');
     expect(sink.warn).toHaveBeenCalledTimes(1);
 
     const second = createComposio({ logger: sink });
+
     await second.tools.getRawComposioToolBySlug('COMPOSIO_TOOL');
     const clone = first.createSession({ headers: { 'x-request-id': 'r1' } });
+
     await clone.tools.getRawComposioToolBySlug('COMPOSIO_TOOL');
     expect(sink.warn).toHaveBeenCalledTimes(1);
 
@@ -193,6 +203,7 @@ describe('Composio toolkit deprecation warning', () => {
 
   it('warns through a createSession() clone when the parent has not seen the version', async () => {
     const sink = createSink();
+
     fetchMock.mockResolvedValue(jsonResponse(rawTool, { [HEADER]: GMAIL_ITEM }));
     const composio = createComposio({ logger: sink });
     const clone = composio.createSession({ headers: { 'x-request-id': 'r1' } });

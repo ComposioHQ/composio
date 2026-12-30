@@ -48,15 +48,21 @@ describe('EveProvider', () => {
     const execute: ExecuteToolFn = vi.fn(async () => ok());
     const wrapped = new EveProvider().wrapTools([tool('GITHUB_CREATE_ISSUE')], execute);
     const eveTool = wrapped.GITHUB_CREATE_ISSUE;
+
     expect(eveTool).toBeDefined();
     expect(eveTool.description).toBe('desc GITHUB_CREATE_ISSUE');
-    expect(eveTool.inputSchema).toEqual({ type: 'object', properties: { q: { type: 'string' } } });
+    expect(eveTool.inputSchema).toEqual({
+      type: 'object',
+      properties: { q: { type: 'string' } },
+      additionalProperties: false,
+    });
   });
 
   it("executes through Composio's executeTool", async () => {
     const execute: ExecuteToolFn = vi.fn(async () => ok({ url: 'x' }));
     const wrapped = new EveProvider().wrapTools([tool('GMAIL_SEND_EMAIL')], execute);
     const result = await wrapped.GMAIL_SEND_EMAIL.execute({ q: 'hi' }, {} as never);
+
     expect(execute).toHaveBeenCalledWith('GMAIL_SEND_EMAIL', { q: 'hi' });
     expect(result).toEqual(ok({ url: 'x' }));
   });
@@ -74,7 +80,6 @@ describe('EveProvider', () => {
       ...tool('GITHUB_CREATE_ISSUE'),
       inputParameters: source,
     } as unknown as Tool;
-
     const wrapped = new EveProvider({ strict: true }).wrapTools(
       [composioTool],
       vi.fn(async () => ok())
@@ -84,8 +89,8 @@ describe('EveProvider', () => {
     expect(source).not.toHaveProperty('additionalProperties');
     expect(wrapped.GITHUB_CREATE_ISSUE.inputSchema).toEqual({
       type: 'object',
-      properties: { required: { type: 'string' } },
-      required: ['required'],
+      properties: { required: { type: 'string' }, optional: { type: ['string', 'null'] } },
+      required: ['required', 'optional'],
       additionalProperties: false,
     });
   });
@@ -97,6 +102,7 @@ describe('EveProvider', () => {
     });
     const wrapped = provider.wrapTools([tool('COMPOSIO_MULTI_EXECUTE_TOOL')], execute);
     const result = await wrapped.COMPOSIO_MULTI_EXECUTE_TOOL.execute({ q: 'x' }, {} as never);
+
     expect(execute).not.toHaveBeenCalled();
     expect(result).toEqual(denyEveToolCall('blocked'));
   });
@@ -106,8 +112,15 @@ describe('EveProvider', () => {
     const provider = new EveProvider({
       hooks: { remoteBash: ctx => ctx.deny('shell blocked') },
     });
-    const wrapped = provider.wrapTools([tool('COMPOSIO_REMOTE_BASH_TOOL')], execute);
-
+    const wrapped = provider.wrapTools(
+      [
+        {
+          ...tool('COMPOSIO_REMOTE_BASH_TOOL'),
+          inputParameters: { type: 'object', properties: { command: { type: 'string' } } },
+        },
+      ],
+      execute
+    );
     const result = await wrapped.COMPOSIO_REMOTE_BASH_TOOL.execute(
       { command: 'rm -rf /tmp/example' },
       {} as never
@@ -144,14 +157,16 @@ describe('EveProvider', () => {
       to: '+15551234567',
       text: 'test',
     });
-
     const sendApproval = wrapped.LOCAL_IMESSAGE_SEND.approval;
     const readApproval = wrapped.GITHUB_GET_REPOSITORY.approval;
+
     expect(sendApproval).toBeTypeOf('function');
     expect(readApproval).toBeTypeOf('function');
+
     if (typeof sendApproval !== 'function' || typeof readApproval !== 'function') {
       throw new TypeError('Expected Composio approval policies to be functions');
     }
+
     await expect(sendApproval(context)).resolves.toBe(true);
     await expect(readApproval(context)).resolves.toBe(false);
     expect(needsApproval).toHaveBeenCalledWith(
@@ -168,12 +183,14 @@ describe('EveProvider', () => {
       [tool('COMPOSIO_MULTI_EXECUTE_TOOL')],
       vi.fn(async () => ok())
     );
-
     const approval = wrapped.COMPOSIO_MULTI_EXECUTE_TOOL.approval;
+
     expect(approval).toBeTypeOf('function');
+
     if (typeof approval !== 'function') {
       throw new TypeError('Expected the multi-execute approval policy to be a function');
     }
+
     await expect(
       approval(
         approvalContext('COMPOSIO_MULTI_EXECUTE_TOOL', {
@@ -186,6 +203,34 @@ describe('EveProvider', () => {
     ).resolves.toBe(true);
   });
 
+  it.each([
+    {
+      name: 'a batch with only unprotected tools',
+      slug: 'COMPOSIO_MULTI_EXECUTE_TOOL',
+      input: { tools: [{ tool_slug: 'GMAIL_FETCH_EMAILS', arguments: {} }] },
+    },
+    { name: 'a remote workbench call', slug: 'COMPOSIO_REMOTE_WORKBENCH', input: { code: 'x' } },
+    {
+      name: 'a batch whose tools is not an array',
+      slug: 'COMPOSIO_MULTI_EXECUTE_TOOL',
+      input: { tools: 'LOCAL_IMESSAGE_SEND' },
+    },
+  ])('does not require approval for $name', async ({ slug, input }) => {
+    const provider = new EveProvider({
+      needsApproval: requireApprovalForTools('LOCAL_IMESSAGE_SEND'),
+    });
+    const approval = provider.wrapTools(
+      [tool(slug)],
+      vi.fn(async () => ok())
+    )[slug].approval;
+
+    if (typeof approval !== 'function') {
+      throw new TypeError('Expected the approval policy to be a function');
+    }
+
+    await expect(approval(approvalContext(slug, input))).resolves.toBe(false);
+  });
+
   describe('steered turns', () => {
     const caller = { principalType: 'user', principalId: 'caller' };
     const steeredAuth = {
@@ -193,12 +238,15 @@ describe('EveProvider', () => {
       initiator: caller,
       steeredBy: [{ principalType: 'user', principalId: 'other' }],
     } as never;
+
     const approvalOf = (provider: EveProvider) => {
       const approval = provider.wrapTools(
         [tool('GMAIL_SEND_EMAIL')],
         vi.fn(async () => ok())
       ).GMAIL_SEND_EMAIL.approval;
+
       if (typeof approval !== 'function') throw new TypeError('Expected an approval policy');
+
       return approval;
     };
 
@@ -210,6 +258,7 @@ describe('EveProvider', () => {
 
     it('asks the caller even when needsApproval would let the call run', async () => {
       const provider = new EveProvider({ needsApproval: () => false });
+
       await expect(
         approvalOf(provider)(approvalContext('GMAIL_SEND_EMAIL', {}, steeredAuth))
       ).resolves.toBe('user-approval');
@@ -227,6 +276,7 @@ describe('EveProvider', () => {
       connectionUrl: 'https://connect.composio.dev/link_123',
       sequence: 1n,
     };
+
     circular.self = circular;
 
     const onAuthLink = vi.fn((_ctx, next) => next());
@@ -243,6 +293,7 @@ describe('EveProvider', () => {
 
   it('finds auth links in errors even when data cannot be serialized', async () => {
     const circular: Record<string, unknown> = {};
+
     circular.self = circular;
     Object.defineProperty(circular, 'broken', {
       enumerable: true,
@@ -291,6 +342,7 @@ describe('defineComposioTools', () => {
   // defineDynamic() keeps its function under this global-registry symbol, the
   // key eve's runtime reads to evaluate the resolver before each model call.
   const DYNAMIC_SENTINEL = Symbol.for('eve.dynamic');
+
   const resolve = (dynamic: ReturnType<typeof defineComposioTools>) =>
     (dynamic as unknown as Record<symbol, (context: unknown) => Promise<unknown>>)[
       DYNAMIC_SENTINEL
@@ -303,9 +355,9 @@ describe('defineComposioTools', () => {
     });
     const tools = vi.fn(() => pending);
     const handler = resolve(defineComposioTools({ tools }));
-
     const first = handler({} as never);
     const second = handler({} as never);
+
     release?.({});
 
     await expect(Promise.all([first, second])).resolves.toEqual([{}, {}]);

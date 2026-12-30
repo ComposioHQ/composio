@@ -8,18 +8,18 @@ import { truncate } from 'src/ui/truncate';
  */
 export function formatConnectedAccountsTable(items: ReadonlyArray<ConnectedAccountItem>): string {
   const header = `${bold('Id'.padEnd(18))} ${bold('Alias'.padEnd(14))} ${bold('Word'.padEnd(12))} ${bold('User Id'.padEnd(20))} ${bold('Toolkit'.padEnd(14))} ${bold('Auth Config'.padEnd(18))} ${bold('Auth Scheme'.padEnd(14))} ${bold('Status')}`;
-
   const rows = items.map(item => {
     const id = truncate(redact({ value: item.id, prefix: 'con_' }), 18).padEnd(18);
     const alias = truncate(item.alias || '-', 14).padEnd(14);
     const wordId = truncate(item.word_id || '-', 12).padEnd(12);
-    const userId = truncate(item.user_id, 20).padEnd(20);
+    const userId = truncate(item.user_id ?? '-', 20).padEnd(20);
     const toolkit = truncate(item.toolkit.slug, 14).padEnd(14);
     const authConfig = truncate(redact({ value: item.auth_config.id, prefix: 'ac_' }), 18).padEnd(
       18
     );
     const authScheme = truncate(item.auth_config.auth_scheme || '-', 14).padEnd(14);
     const status = formatStatus(item.status);
+
     return `${id} ${alias} ${wordId} ${userId} ${toolkit} ${authConfig} ${authScheme} ${status}`;
   });
 

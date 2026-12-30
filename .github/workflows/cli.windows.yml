@@ -1,23 +1,9 @@
 name: CLI Windows
 
+# Builds the Windows archives and tests them on native runners. ci.yml calls it on pull
+# requests, for both architectures, when the `cli-windows` scope in .github/ci-scopes.json
+# is touched; build-cli-binaries.yml calls it per architecture for a release.
 on:
-  pull_request:
-    paths:
-      - 'ts/packages/cli/**'
-      - 'ts/packages/cli-keyring/**'
-      - 'ts/packages/core/**'
-      - 'ts/packages/ts-builders/**'
-      - 'ts/packages/json-schema-to-effect-schema/**'
-      - '.github/actions/setup-node-pnpm-bun/action.yml'
-      - '.github/scripts/cli-release/**'
-      - '.github/workflows/cli.windows.yml'
-      - '.github/workflows/build-cli-binaries.yml'
-      - 'install.ps1'
-      - 'package.json'
-      - 'pnpm-lock.yaml'
-      - 'pnpm-workspace.yaml'
-      - 'mise.toml'
-      - 'mise.lock'
   workflow_call:
     inputs:
       architecture:
@@ -30,6 +16,11 @@ on:
         type: string
         required: false
         default: '@composio/cli@0.0.0-beta.0'
+      ref:
+        description: 'Commit to build; a stable promotion builds its beta commit, not the dispatch commit'
+        type: string
+        required: false
+        default: ''
 
 permissions:
   contents: read
@@ -53,7 +44,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.ref || github.sha }}
 
       - name: Validate architecture
         run: |
@@ -110,7 +101,7 @@ jobs:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ inputs.ref || github.sha }}
 
       # The shared mise bootstrap supports Linux and macOS. Use the same locked Bun asset here.
       - name: Set up locked Windows Bun for smoke tests

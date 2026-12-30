@@ -76,7 +76,6 @@ describe('Logs', () => {
         next_cursor: 'cursor_2',
       });
       const signal = new AbortController().signal;
-
       const result = await logs.search(
         {
           limit: 2,
@@ -114,6 +113,16 @@ describe('Logs', () => {
       ).rejects.toThrow(ValidationError);
       expect(mockClient.logs.createToolExecution).not.toHaveBeenCalled();
     });
+
+    it.each(['contains', 'not_contains'] as const)(
+      'rejects the removed %s operator before sending a request',
+      async operator => {
+        await expect(
+          logs.search({ filters: [{ field: 'toolkit_slug', operator, value: 'github' }] })
+        ).rejects.toThrow(ValidationError);
+        expect(mockClient.logs.createToolExecution).not.toHaveBeenCalled();
+      }
+    );
 
     it('rejects a non-string Instant charge in log metadata', async () => {
       mockClient.logs.createToolExecution.mockResolvedValue({

@@ -1,6 +1,6 @@
 import { Schema } from 'effect';
 import { PositiveInt, SDK_RELEASE_REPOSITORY, Sha, runUrl } from './github';
-import type { Channel } from './channel';
+import type { RequestedChannel } from './channel';
 import { PYTHON_RELEASE_MARKER, REGISTRY_VERSION } from './lanes';
 import { issueUrl, type ReleaseBatch } from './source';
 
@@ -65,6 +65,7 @@ export const packageLabel = (name: string) =>
 /** First line of a changeset summary, short enough for one list item. */
 const headline = (summary: string) => {
   const line = summary.trim().split('\n')[0]?.trim() || '(no summary)';
+
   return escapeMarkdown(
     line.length > SUMMARY_LIMIT ? `${line.slice(0, SUMMARY_LIMIT - 1)}…` : line
   );
@@ -75,12 +76,13 @@ const changesetLine = (note: Changeset) => {
     .filter(release => release.type !== 'none')
     .map(release => `${packageLabel(release.name)} ${release.type}`)
     .join(', ');
+
   return `- \`.changeset/${note.id}.md\` (${bumps || 'no version bump'}): ${headline(note.summary)}`;
 };
 
 /** How a release PR explains its channel to the reviewer. */
 const CHANNEL_COPY: Record<
-  Channel,
+  RequestedChannel,
   {
     readonly title: string;
     readonly summary: string;
@@ -98,7 +100,7 @@ const CHANNEL_COPY: Record<
   beta: {
     title: 'chore(release): publish SDK beta packages',
     summary:
-      'A beta release: npm moves `next` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
+      'A beta release: npm moves `beta` to these versions and never touches `latest`, and pip installs them only with `--pre` or an exact pin. This PR commits only the release plan. The candidate checks apply its versions, so `next` keeps its stable versions and every changeset below stays pending for the stable release.',
     notes: '## Changesets previewed',
     afterPublish:
       '5. A beta opens no docs PR: the docs keep following stable releases. The request issue lists the published versions.',
@@ -116,6 +118,7 @@ const packageRows = (plan: Plan) =>
         ? ''
         : ` (recommended ${recommended?.newVersion ?? 'none'})`;
     const notes = release.changesets.map(id => `\`${id}\``).join(', ') || 'maintenance release';
+
     return `| ${packageLabel(release.name)} | ${release.oldVersion} → **${REGISTRY_VERSION[release.language](release.newVersion)}**${override} | ${release.type} | ${notes} |`;
   });
 
@@ -132,7 +135,9 @@ export const releasePullBody = (
   const references = outputs.filter(path =>
     path.startsWith('docs/content/reference/sdk-reference/')
   );
+
   const link = (path: string) => `[\`${path}\`](${fileUrl(branch, path)})`;
+
   const sections = [
     NOTE_EXEMPT,
     copy.summary,
@@ -167,5 +172,6 @@ export const releasePullBody = (
     ].join('\n'),
     `Request: ${issueUrl(batch)}\nPlanning run: ${runUrl(batch.id)}`,
   ];
+
   return sections.join('\n\n');
 };

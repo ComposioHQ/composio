@@ -45,6 +45,7 @@ const recordingTransport = (respond: (request: StubRequest) => Response) => {
       };
       const orgId = web.headers.get('x-org-id');
       const projectId = web.headers.get('x-project-id');
+
       requests.push(recorded);
       scopes.push({
         ...(orgId === null ? {} : { orgId }),
@@ -53,6 +54,7 @@ const recordingTransport = (respond: (request: StubRequest) => Response) => {
       return HttpClientResponse.fromWeb(request, respond(recorded));
     })
   );
+
   return { httpClient, requests, scopes };
 };
 
@@ -84,6 +86,7 @@ export const stubComposioClient = (
   respond: (request: StubRequest) => Response
 ): { readonly client: ComposioClientShape; readonly requests: ReadonlyArray<StubRequest> } => {
   const { httpClient, requests } = recordingTransport(respond);
+
   return { client: makeStubClient(httpClient), requests };
 };
 
@@ -107,18 +110,24 @@ export const stubClientResources = (
   respond: (request: StubRequest) => Response
 ) => {
   const transport = recordingTransport(respond);
+
   const overlayFor = (scope?: StubClientScope) => {
     const client = makeStubClient(transport.httpClient, scope);
+
     return Object.fromEntries(resources.map(resource => [resource, client[resource]]));
   };
+
   const unscoped = overlayFor();
+
   const stubbed =
     (overlay: ReturnType<typeof overlayFor>) =>
     (client: ComposioClientShape): ComposioClientShape => ({ ...client, ...overlay });
+
   const layer = Layer.effect(
     ComposioClientSingleton,
     Effect.gen(function* () {
       const base = yield* ComposioClientSingleton;
+
       return ComposioClientSingleton.of({
         ...base,
         get: () => Effect.map(base.get(), stubbed(unscoped)),
@@ -134,6 +143,7 @@ export const stubClientResources = (
       });
     })
   );
+
   return { requests: transport.requests, scopes: transport.scopes, layer };
 };
 
@@ -154,5 +164,6 @@ export const routeRequests =
     const route = routes.find(
       ({ method, path }) => request.method === method && request.path.startsWith(path)
     );
+
     return (route?.respond ?? otherwise)();
   };

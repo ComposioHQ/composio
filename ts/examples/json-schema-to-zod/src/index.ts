@@ -9,7 +9,7 @@
  */
 
 import { Composio, jsonSchemaToZodSchema } from '@composio/core';
-import { zodToJsonSchema } from 'zod-to-json-schema';
+import { z } from 'zod/v4';
 import 'dotenv/config';
 
 /**
@@ -33,7 +33,9 @@ async function main() {
 
     const zodSchema = jsonSchemaToZodSchema(tool.inputParameters ?? {});
 
-    console.log(JSON.stringify(zodToJsonSchema(zodSchema), null, 2));
+    console.log(
+      JSON.stringify(z.toJSONSchema(zodSchema, { target: 'draft-7', io: 'input' }), null, 2)
+    );
     // TODO: Add your example implementation here
     console.log('📝 Implement your json-schema-to-zod logic here!');
   } catch (error) {

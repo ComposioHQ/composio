@@ -54,15 +54,19 @@ type MetaSlug = keyof typeof HOOK_BY_SLUG;
 
 const hookForSlug = (hooks: EveProviderHooks, slug: string): EveHook | undefined => {
   const hookName = HOOK_BY_SLUG[slug as MetaSlug];
+
   if (!hookName) return undefined;
+
   return hooks[hookName];
 };
 
 const extractAuthLinks = (result: ToolExecuteResponse): string[] => {
   const links = new Set(extractComposioConnectLinks(result.data));
+
   for (const link of extractComposioConnectLinks(result.error)) {
     links.add(link);
   }
+
   return Array.from(links);
 };
 
@@ -74,14 +78,19 @@ const runHook = async <C>(
   if (!hook) return getDefault();
 
   let pending: Promise<ToolExecuteResponse> | undefined;
+
   const next: Next = () => {
     if (!pending) pending = getDefault();
+
     return pending;
   };
 
   const hookResult = await hook(ctx, next);
+
   if (hookResult !== undefined && hookResult !== null) return hookResult;
+
   if (pending) return pending;
+
   return next();
 };
 
@@ -96,18 +105,21 @@ export async function applyHooks(
   const ctx: EveHookContext = { request: { slug, args }, context, deny: denyEveToolCall };
   const hook = hookForSlug(hooks, slug);
   const result = await runHook(hook, ctx, () => executeTool(ctx.request.slug, ctx.request.args));
-
   const { onAuthLink } = hooks;
+
   if (!onAuthLink) return result;
 
   let current = result;
+
   for (const url of extractAuthLinks(result)) {
     const previous = current;
+
     current = await runHook(
       onAuthLink,
       { url, result: previous, context, deny: denyEveToolCall },
       async () => previous
     );
   }
+
   return current;
 }

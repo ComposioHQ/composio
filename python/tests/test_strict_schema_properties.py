@@ -122,7 +122,7 @@ def test_null_stands_for_omission_without_changing_other_values(
     strict = Draft202012Validator(result.schema)
 
     assert strict.is_valid({"value": None})
-    sent = omit_null_tool_arguments({"value": None}, result.source)
+    sent = omit_null_tool_arguments({"value": None}, result.source, result.plan)
     assert original.is_valid(sent)
     assert sent == ({"value": None} if original.is_valid({"value": None}) else {})
 

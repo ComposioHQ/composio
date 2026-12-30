@@ -24,12 +24,14 @@ export const WELL_KNOWN_NODE_VERSIONS = [...toolchainVersions.node, 'current'] a
 export function nodeDigestFor(nodeVersion: string): string {
   const digests = toolchainVersions.nodeDigests as Record<string, string>;
   const digest = digests[nodeVersion];
+
   if (!digest) {
     throw new Error(
       `No digest pin found for Node.js ${nodeVersion} in toolchain-versions.json (nodeDigests). ` +
         'Add a digest pin for this version, or builds would float on an untagged base image.'
     );
   }
+
   return digest;
 }
 

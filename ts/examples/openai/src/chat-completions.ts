@@ -26,7 +26,6 @@ async function main() {
     console.log('🔄 Setting up Composio and fetching tool...');
 
     const tools = await composio.tools.get('default', 'HACKERNEWS_GET_USER');
-
     const query = "Find information about the HackerNews user 'pg'";
 
     console.log(`🔄 Sending query to OpenAI: "${query}"`);

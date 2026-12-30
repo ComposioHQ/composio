@@ -201,7 +201,6 @@ for _provider_setup in (
     "claude_agent_sdk",
     "crewai",
     "gemini",
-    "google",
     "google_adk",
     "langchain",
     "langgraph",

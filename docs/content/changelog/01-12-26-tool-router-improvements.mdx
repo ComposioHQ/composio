@@ -60,14 +60,16 @@ const tools = await session.tools({
 
 **Python:**
 ```python
-from composio.core.models import before_execute_meta, after_execute_meta
+from composio import before_execute, after_execute
 
-@before_execute_meta
-def before_modifier(tool, toolkit, session_id, params):
+@before_execute
+def before_modifier(tool, toolkit, params):
+    # params is the execute-params mapping: tool inputs live under
+    # params["arguments"], so rewrite them there.
     return params
 
-@after_execute_meta  
-def after_modifier(tool, toolkit, session_id, response):
+@after_execute
+def after_modifier(tool, toolkit, response):
     return response
 
 tools = session.tools(modifiers=[before_modifier, after_modifier])

@@ -16,7 +16,9 @@ export const printWithOpenApiTypeScript = async (
     value => ({ ok: true as const, value }),
     error => ({ ok: false as const, error })
   );
+
   if (!nodes.ok) return nodes;
+
   const components = nodes.value.find(
     (node): node is ts.InterfaceDeclaration =>
       ts.isInterfaceDeclaration(node) && node.name.escapedText === 'components'
@@ -50,5 +52,6 @@ export const printWithOpenApiTypeScript = async (
       ts.factory.createTypeAliasDeclaration([], name, undefined, typeNode),
       sourceFile
     );
+
   return { ok: true, text: printed.replace(/^ {4}/gm, '  ') };
 };

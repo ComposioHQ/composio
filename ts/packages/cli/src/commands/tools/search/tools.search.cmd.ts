@@ -75,6 +75,7 @@ const toolsCmd$SearchBase = Command.make(
 
 export const toolsCmd$Search = withCommandTelemetry(toolsCmd$SearchBase, input => {
   const query = input.query[0] ?? '';
+
   return telemetry.fields({
     toolkits: {
       value: telemetry.optional(input.toolkits),

@@ -13,7 +13,7 @@ _TRACE = os.environ.get("COMPOSIO_TRACE_FILE")
 _STAGING_BASE_URL = "https://staging-backend.composio.dev"
 
 if _TRACE:
-    # Mirrors harness/backend-url.mjs: COMPOSIO_BASE_URL selects the backend and
+    # Mirrors harness/backend-url.ts: COMPOSIO_BASE_URL selects the backend and
     # defaults to staging. The structural checks stay — a base URL carrying a
     # path, query, fragment, or embedded credentials means the caller meant
     # something else, and the host pin below needs a bare root to be meaningful.

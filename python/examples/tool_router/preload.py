@@ -143,7 +143,7 @@ session = composio.create(
 )
 
 tools = session.tools()
-tool_names = [tool.name for tool in tools]
+tool_names = [tool.name for tool in tools]  # ty: ignore[missing-attribute]
 assert "HACKERNEWS_GET_USER" in tool_names
 assert "LOCAL_LOOKUP_INTERNAL_USER" in tool_names
 assert "LOCAL_INTERNAL_ADMIN_GET_ACCOUNT_HEALTH" in tool_names
@@ -152,13 +152,13 @@ assert "LOCAL_INTERNAL_ADMIN_GET_ACCOUNT_AUDIT_LOG" not in tool_names
 
 print("Direct tools exposed to the agent:")
 for tool in tools:
-    print(f"- {tool.name}")
+    print(f"- {tool.name}")  # ty: ignore[missing-attribute]
 
 agent = Agent(
     name="Preload Demo Agent",
     instructions="Use the provided tools to perform the task.",
     model=os.environ.get("OPENAI_MODEL", "gpt-5.5"),
-    tools=tools,
+    tools=tools,  # ty: ignore[invalid-argument-type]
 )
 
 prompt = (
