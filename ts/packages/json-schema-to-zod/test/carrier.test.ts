@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import * as z from 'zod/v4';
 
 import { getJsonSchemaSource, jsonSchemaToZod, jsonSchemaToZodShape } from '../src/index';
-import type { JsonSchema } from '../src/types';
+import type { JsonSchema, JsonSchemaObject } from '../src/types';
+import { createJsonSchemaValidator } from '../src/validation';
 import { objectModel } from './support/object-model';
 
 const issuesOf = (model: z.ZodType, value: unknown) =>
@@ -605,6 +606,34 @@ describe('property schemas of a raw shape', () => {
     });
 
     expect(getJsonSchemaSource(value)).toEqual(tuple);
+  });
+
+  // Ajv does not count the items that `contains` matches as evaluated.
+  it.each<JsonSchemaObject>([
+    { contains: integer, minContains: 0 },
+    { allOf: [{ contains: integer, minContains: 0 }] },
+  ])('exempts the items %j matches from a closed tail', matcher => {
+    const value: JsonSchema = { type: 'array', ...matcher, unevaluatedItems: false };
+    const object = z.object(
+      jsonSchemaToZodShape({ ...modern, type: 'object', properties: { value } })
+    );
+    // SAFETY: Zod exports the declaration of the property, which is a JSON Schema.
+    const exported = z.toJSONSchema(object, { io: 'input' }) as JsonSchema;
+    const validate = createJsonSchemaValidator(exported);
+    const draft7 = new Ajv({ strict: false }).compile(
+      z.toJSONSchema(object, { target: 'draft-7', io: 'input' })
+    );
+
+    for (const accepted of [[], [1], [1, 2]]) {
+      expect(object.safeParse({ value: accepted }).success).toBe(true);
+      expect(validate({ value: accepted }).valid).toBe(true);
+      expect(draft7({ value: accepted })).toBe(true);
+    }
+
+    for (const rejected of [['x'], [1, 'x']]) {
+      expect(object.safeParse({ value: rejected }).success).toBe(false);
+      expect(validate({ value: rejected }).valid).toBe(false);
+    }
   });
 
   it('exports a described tuple property with its new description', () => {

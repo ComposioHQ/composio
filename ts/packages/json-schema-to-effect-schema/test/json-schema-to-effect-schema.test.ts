@@ -303,6 +303,25 @@ describe('input the interpreter cannot represent stays an input failure', () => 
     ['undefined', undefined],
   ];
 
+  it('rejects an input whose getter fails after validation without throwing', () => {
+    let reads = 0;
+    const input = {
+      get value() {
+        reads += 1;
+
+        if (reads > 1) throw new Error('read twice');
+
+        return 1;
+      },
+    };
+    const schema = jsonSchemaToEffectSchema({
+      type: 'object',
+      properties: { value: { type: 'string' } },
+    });
+
+    expect(() => Schema.decodeUnknownOption(schema)(input)).not.toThrow();
+  });
+
   for (const [label, input] of unrepresentable) {
     it(`rejects ${label} without throwing`, () => {
       const schema = jsonSchemaToEffectSchema({ type: 'object' });
