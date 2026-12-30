@@ -89,6 +89,8 @@ describe.concurrent('check-schema-catalog-parity', () => {
   });
 
   it('confirms byte-for-byte TS and Python parity over a synthetic catalog', async () => {
+    const objectA = { type: 'object', properties: { a: { type: 'string' } } };
+    const objectB = { type: 'object', properties: { b: { type: 'number' } } };
     const rows = [
       {
         slug: 'SIMPLE_OPTIONAL',
@@ -121,25 +123,27 @@ describe.concurrent('check-schema-catalog-parity', () => {
         input_parameters: {
           type: 'object',
           properties: {
-            payload: {
-              anyOf: [
-                { type: 'object', properties: { a: { type: 'string' } } },
-                { type: 'object', properties: { b: { type: 'number' } } },
-              ],
-            },
+            payload: { anyOf: [objectA, objectB] },
           },
           required: ['payload'],
+        },
+      },
+      {
+        slug: 'NULLABLE_OBJECT_UNION',
+        input_parameters: { anyOf: [{ ...objectA, nullable: true }, objectB] },
+      },
+      {
+        slug: 'DRAFT_7_IGNORED_NULLABLE_SIBLING',
+        input_parameters: {
+          $schema: 'http://json-schema.org/draft-07/schema#',
+          anyOf: [{ $ref: '#/definitions/A', nullable: true }, objectB],
+          definitions: { A: objectA },
         },
       },
     ];
     const summary = await checkCatalog(rows.map(row => JSON.stringify(row)));
 
-    expect(summary.total).toBe(3);
-    expect(summary.counts['strict.schema']).toBe(0);
-    expect(summary.counts['strict.unsupported']).toBe(0);
-    expect(summary.counts['strict.changes']).toBe(0);
-    expect(summary.counts['strict.plan']).toBe(0);
-    expect(summary.counts['strict.error']).toBe(0);
+    expect(summary).toMatchObject({ total: rows.length, matched: rows.length, mismatched: 0 });
   });
 
   it('skips rows that are not objects on both sides', async () => {

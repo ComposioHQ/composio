@@ -211,6 +211,87 @@ describe('composed resource and closure normalization', () => {
     expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
     expect(createJsonSchemaValidator(source)('valid')).toHaveProperty('valid', true);
   });
+  const objectA = { type: 'object', properties: { a: { type: 'string' } } } satisfies JsonSchema;
+  const objectB = { type: 'object', properties: { b: { type: 'number' } } } satisfies JsonSchema;
+  const ref = { $ref: '#/definitions/A' };
+
+  it.each<[string, JsonSchema]>([
+    ['branch', { anyOf: [{ ...objectA, nullable: true }, objectB] }],
+    ['$ref target', { anyOf: [ref, objectB], definitions: { A: { ...objectA, nullable: true } } }],
+  ])('preserves null in a closed union with a nullable %s', (_, source) => {
+    expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
+    expect(createJsonSchemaValidator(source)(null).valid).toBe(true);
+  });
+  it.each(['allOf', 'anyOf', 'oneOf'])(
+    'types a composed %s that states its own closure',
+    keyword => {
+      const schema = {
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        [keyword]: [objectA, objectB],
+        unevaluatedProperties: false,
+      };
+
+      expect(prepareJsonSchemaObjectPolicy(schema)).toEqual({ ...schema, type: 'object' });
+    }
+  );
+  it('reads a single listed type like the type itself', () => {
+    const union = (type: 'object' | ['object'] | ['object', 'null']) =>
+      prepareJsonSchemaObjectPolicy({ anyOf: [{ ...objectA, type }, objectB] });
+
+    expect(union(['object'])).toHaveProperty('type', 'object');
+    expect(union(['object', 'null'])).not.toHaveProperty('type');
+  });
+  it('leaves a closed union untyped when a boolean branch accepts anything', () => {
+    const source = { anyOf: [objectA, true] } satisfies JsonSchema;
+
+    expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
+    expect(createJsonSchemaValidator(source)('text').valid).toBe(true);
+  });
+  it('ignores a nullable sibling of a Draft 7 $ref when inferring the union type', () => {
+    const source = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      anyOf: [{ ...ref, nullable: true }, objectB],
+      definitions: { A: objectA },
+    };
+
+    expect(prepareJsonSchemaObjectPolicy(source)).toHaveProperty('type', 'object');
+    expect(createJsonSchemaValidator(source)(null).valid).toBe(false);
+  });
+  it('terminates on an unused definition whose union references itself', () => {
+    const Loop = { anyOf: [{ $ref: '#/definitions/Loop' }, objectA] };
+    const prepared = prepareJsonSchemaObjectPolicy({
+      anyOf: [objectA, objectB],
+      definitions: { Loop },
+    });
+
+    expect(prepared).toHaveProperty('type', 'object');
+    expect(prepared.definitions.Loop).not.toHaveProperty('type');
+  });
+  it('infers the type of a deep diamond of nullable references without revisiting it', () => {
+    const nullable = { ...objectA, nullable: true };
+    const depth = 40;
+    const reads = { count: 0 };
+    const end = {
+      ...objectA,
+      get nullable() {
+        if (++reads.count > 1000) throw new Error('The diamond is traversed exponentially.');
+
+        return true;
+      },
+    };
+    const links = Array.from({ length: depth }, (_, index) => {
+      const next = { $ref: `#/definitions/D${index + 1}` };
+
+      return [`D${index}`, { allOf: [nullable, next, next] }];
+    });
+    const source = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      anyOf: [{ $ref: '#/definitions/D0' }, objectB],
+      definitions: { ...Object.fromEntries(links), [`D${depth}`]: end },
+    };
+
+    expect(prepareJsonSchemaObjectPolicy(source)).not.toHaveProperty('type');
+  });
   it('copies schema arrays and literal arrays when specializing a reference', () => {
     const source = {
       allOf: [{ $ref: '#/$defs/T' }],

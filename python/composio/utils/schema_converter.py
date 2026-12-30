@@ -745,7 +745,11 @@ def _compile_object_policy(
             else None
         ),
         rejects_unmatched=additional is False
-        or (additional is _MISSING and bool(declared)),
+        or (
+            additional is _MISSING
+            and bool(declared)
+            and "unevaluatedProperties" not in schema
+        ),
     )
 
 

@@ -33,6 +33,7 @@ from composio.utils.schema_references import SchemaReferenceResolver
 _COMPOSITIONS = frozenset({"allOf", "anyOf", "oneOf"})
 _SAME_LOCATION = frozenset({"then", "else", "dependencies", "dependentSchemas"})
 _PREDICATES = frozenset({"if", "not", "contains", "propertyNames"})
+_SAME_INSTANCE = _COMPOSITIONS | _SAME_LOCATION | {"if", "not"}
 
 
 class _Walk(t.NamedTuple):
@@ -43,6 +44,9 @@ class _Walk(t.NamedTuple):
     predicate: bool = False
     draft: SchemaDraft = "7"
     literal: bool = False
+    # An enclosing schema of the same instance states ``unevaluatedProperties``,
+    # which any property this policy adds would count as evaluated.
+    rest_stated: bool = False
 
 
 def _dialect_profile(schema: dict) -> t.Tuple[SchemaDraft, bool]:
@@ -308,15 +312,17 @@ def prepare_json_schema_object_policy(
         patterns: t.Set[str] = set()
         infer = False
         open_scope = False
-        seen: t.Set[int] = set()
+        # A node can be both a predicate, which declares names, and an
+        # assertion, which also closes the object.
+        seen: t.Set[t.Tuple[int, bool]] = set()
 
         def collect(
             value: t.Any, predicate: bool = False, inherited: SchemaDraft = draft
         ) -> None:
             nonlocal infer, open_scope
-            if not isinstance(value, dict) or id(value) in seen:
+            if not isinstance(value, dict) or (id(value), predicate) in seen:
                 return
-            seen.add(id(value))
+            seen.add((id(value), predicate))
             current_draft = json_schema_draft(value, inherited)
             reference = value.get("$ref")
             if isinstance(reference, str):
@@ -353,6 +359,73 @@ def prepare_json_schema_object_policy(
 
         collect(node)
         return names, patterns, infer, open_scope
+
+    object_answers: t.Dict[int, t.Tuple[dict, bool]] = {}
+
+    def requires_object(root_node: dict) -> bool:
+        """Whether ``root_node`` rejects every non-object instance.
+
+        An iterative postorder walk that shares ``object_answers`` across the
+        document. A node counts as ``False`` while its own answer is pending, so
+        a cycle in a definition no reference reaches, which
+        ``_reject_nonproductive_reference_cycles`` allows, still terminates.
+        Storing the node alongside its boolean keeps temporary rewrite dicts
+        alive so Python cannot recycle their ``id()`` during the pass.
+        """
+        stack: list[tuple[dict, bool]] = [(root_node, False)]
+        while stack:
+            node, expanded = stack.pop()
+            node_id = id(node)
+            if not expanded and node_id in object_answers:
+                continue
+            reference = node.get("$ref")
+            ignore_siblings = isinstance(reference, str) and not root_conjoins
+            if not ignore_siblings and node.get("nullable") is True:
+                object_answers[node_id] = (node, False)
+                continue
+            ref_target = (
+                resolve(reference, node) if isinstance(reference, str) else None
+            )
+            if not expanded:
+                object_answers[node_id] = (node, False)
+                stack.append((node, True))
+                if (
+                    isinstance(ref_target, dict)
+                    and id(ref_target) not in object_answers
+                ):
+                    stack.append((ref_target, False))
+                if not ignore_siblings:
+                    for keyword in ("allOf", "anyOf", "oneOf"):
+                        for branch in node.get(keyword, ()):
+                            if (
+                                isinstance(branch, dict)
+                                and id(branch) not in object_answers
+                            ):
+                                stack.append((branch, False))
+                continue
+            if isinstance(ref_target, dict) and object_answers[id(ref_target)][1]:
+                object_answers[node_id] = (node, True)
+                continue
+            if ignore_siblings:
+                object_answers[node_id] = (node, False)
+                continue
+            object_answers[node_id] = (
+                node,
+                node.get("type") in ("object", ["object"])
+                or any(
+                    isinstance(branch, dict) and object_answers[id(branch)][1]
+                    for branch in node.get("allOf", ())
+                )
+                or any(
+                    all(
+                        isinstance(branch, dict) and object_answers[id(branch)][1]
+                        for branch in node[keyword]
+                    )
+                    for keyword in ("anyOf", "oneOf")
+                    if keyword in node
+                ),
+            )
+        return object_answers[id(root_node)][1]
 
     def walk(value: t.Any, position: SchemaPosition, depth: int, state: _Walk) -> t.Any:
         nonlocal visited
@@ -391,7 +464,8 @@ def prepare_json_schema_object_policy(
         ):
             combined = {key: child for key, child in value.items() if key != "$ref"}
             reference_node = {"$ref": reference}
-            combined["allOf"] = [reference_node, *combined.get("allOf", [])]
+            # Appended, so authored branches stay at the pointers that name them.
+            combined["allOf"] = [*combined.get("allOf", []), reference_node]
             contexts[id(reference_node)] = contexts.get(id(value), value)
             contexts[id(combined)] = contexts.get(id(value), value)
             return walk(combined, position, depth + 1, state)
@@ -405,7 +479,7 @@ def prepare_json_schema_object_policy(
             if isinstance(target, dict):
                 target = inline(target, value, state.draft)
                 siblings = {key: child for key, child in value.items() if key != "$ref"}
-                specialized = {"allOf": [target, siblings]} if siblings else target
+                specialized = {**siblings, "allOf": [target]} if siblings else target
                 return walk(
                     specialized,
                     "schema",
@@ -416,9 +490,16 @@ def prepare_json_schema_object_policy(
                     ),
                 )
 
+        rest = (
+            value.get("unevaluatedProperties")
+            if position == "schema"
+            and keyword_is_active("unevaluatedProperties", state.draft)
+            else None
+        )
+        rest_stated = state.rest_stated or rest not in (None, True)
         result = {}
         for key, child in value.items():
-            same_scope = position == "schema" and key in _COMPOSITIONS | _SAME_LOCATION
+            same_scope = position == "schema" and key in _SAME_INSTANCE
             result[key] = walk(
                 child,
                 dialect_child_position(position, key, child, state.draft),
@@ -429,50 +510,64 @@ def prepare_json_schema_object_policy(
                     else same_scope,
                     predicate=state.predicate
                     or (position == "schema" and key in _PREDICATES),
+                    rest_stated=rest_stated and (same_scope or position != "schema"),
                     literal=state.literal
                     or (position == "schema" and key in LITERAL_DATA_KEYWORDS),
                 ),
             )
         if position == "schema":
             promoted.add(id(result))
+        if position != "schema":
+            return result
         if (
-            position == "schema"
-            and not state.in_composition
+            not state.in_composition
             and not state.predicate
+            and "$ref" not in value
             and (
                 "properties" in value
                 or (_COMPOSITIONS | _SAME_LOCATION).intersection(value)
             )
         ):
             names, patterns, infer, open_scope = scope(value, state.draft)
+            open_scope = open_scope or rest is True
             if (
                 names
                 and infer
                 and not open_scope
                 and "additionalProperties" not in value
             ):
-                properties = t.cast(
-                    dict[str, t.Any], result.setdefault("properties", {})
-                )
-                for name in names:
-                    properties.setdefault(name, True)
-                if patterns:
-                    declared_patterns = t.cast(
-                        dict[str, t.Any], result.setdefault("patternProperties", {})
+                if not rest_stated:
+                    properties = t.cast(
+                        dict[str, t.Any], result.setdefault("properties", {})
                     )
-                    for pattern in patterns:
-                        declared_patterns.setdefault(pattern, True)
-                result["additionalProperties"] = False
+                    for name in names:
+                        properties.setdefault(name, True)
+                    if patterns:
+                        declared_patterns = t.cast(
+                            dict[str, t.Any],
+                            result.setdefault("patternProperties", {}),
+                        )
+                        for pattern in patterns:
+                            declared_patterns.setdefault(pattern, True)
+                    result["additionalProperties"] = False
+                if (
+                    "type" not in value
+                    and _COMPOSITIONS.intersection(value)
+                    and requires_object(value)
+                ):
+                    result["type"] = "object"
             elif (
                 open_scope
+                and not rest_stated
                 and value.get("properties")
                 and "additionalProperties" not in value
             ):
                 result["additionalProperties"] = True
         elif (
-            position == "schema"
-            and (state.predicate or state.in_composition)
+            (state.predicate or state.in_composition)
+            and not rest_stated
             and isinstance(value.get("properties"), dict)
+            and value["properties"]
         ):
             result.setdefault("additionalProperties", True)
         return result

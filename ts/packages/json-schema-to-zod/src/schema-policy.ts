@@ -191,6 +191,7 @@ export const schemaChildPosition = (
 };
 
 type SchemaObject = Record<string, unknown>;
+type JsonNode = SchemaObject | unknown[] | string | number | boolean | null | undefined;
 const isObject = (value: unknown): value is SchemaObject =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
 
@@ -578,41 +579,47 @@ const objectGroup = (
   return result;
 };
 
-const requiresObject = (
-  source: SchemaObject,
+/**
+ * Asks whether a schema of one document rejects every non-object instance. Answers are shared, so
+ * all calls together walk the document at most once. A node counts as `false` while its own answer
+ * is pending, so a cycle in a definition that no reference reaches still terminates.
+ */
+const createObjectRequirement = (
   resolver: JsonSchemaReferenceResolver,
   ignoreRefSiblings: boolean
-): boolean => {
-  if (source.type === 'object' && !(ignoreRefSiblings && typeof source.$ref === 'string'))
-    return true;
+) => {
+  const answers = new WeakMap<object, boolean>();
 
-  if (typeof source.$ref === 'string') {
-    const target = resolver.resolve(source, source.$ref);
+  const requiresObject = (node: unknown): boolean => {
+    if (!isObject(node)) return false;
 
-    if (isObject(target) && requiresObject(target, resolver, ignoreRefSiblings)) return true;
+    const known = answers.get(node);
 
-    if (ignoreRefSiblings) return false;
-  }
+    if (known !== undefined) return known;
 
-  if (
-    Array.isArray(source.allOf) &&
-    source.allOf.some(
-      branch => isObject(branch) && requiresObject(branch, resolver, ignoreRefSiblings)
-    )
-  )
-    return true;
+    answers.set(node, false);
+    const reference = node.$ref;
+    const targetRequiresObject =
+      typeof reference === 'string' && requiresObject(resolver.resolve(node, reference));
+    const siblingsAreIgnored = ignoreRefSiblings && typeof reference === 'string';
+    const answer = siblingsAreIgnored
+      ? targetRequiresObject
+      : node.nullable !== true &&
+        (node.type === 'object' ||
+          (Array.isArray(node.type) && node.type.length === 1 && node.type[0] === 'object') ||
+          targetRequiresObject ||
+          (Array.isArray(node.allOf) && node.allOf.some(requiresObject)) ||
+          ['anyOf', 'oneOf'].some(keyword => {
+            const branches = node[keyword];
 
-  return ['anyOf', 'oneOf'].some(keyword => {
-    const branches = source[keyword];
+            return Array.isArray(branches) && branches.length > 0 && branches.every(requiresObject);
+          }));
 
-    return (
-      Array.isArray(branches) &&
-      branches.length > 0 &&
-      branches.every(
-        branch => isObject(branch) && requiresObject(branch, resolver, ignoreRefSiblings)
-      )
-    );
-  });
+    answers.set(node, answer);
+    return answer;
+  };
+
+  return requiresObject;
 };
 
 const createReferenceInliner = (
@@ -767,8 +774,9 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   };
   const evaluated = assertReferenceGraph(schema, false, resolver);
   const inlineTarget = createReferenceInliner(draft, resolver, contexts);
-  const caches = new Map<string, WeakMap<object, unknown>>();
+  const caches = new Map<string, WeakMap<object, JsonNode>>();
   const explicitOld = ignoresJsonSchemaReferenceSiblings(schema);
+  const requiresObject = createObjectRequirement(resolver, explicitOld);
   const active = new WeakSet<object>();
   const originals = new WeakMap<object, SchemaObject>();
   const wrapped: string[][] = [];
@@ -788,8 +796,9 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
     predicate = false,
     references: ReadonlySet<string> = new Set(),
     path: readonly string[] = [],
-    literal = false
-  ): unknown => {
+    literal = false,
+    restStated = false
+  ): JsonNode => {
     spend();
 
     if (typeof value === 'number' && !Number.isFinite(value))
@@ -798,9 +807,12 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
     if (position === 'value' && !literal && isObject(value) && evaluated.has(value))
       position = 'schema';
 
-    if (typeof value !== 'object' || value === null) return value;
+    if (typeof value !== 'object' || value === null) {
+      // SAFETY: a schema holds JSON data, so what is not an object here is a JSON primitive.
+      return value as JsonNode;
+    }
 
-    const cacheKey = `${position}:${deferred}:${predicate}`;
+    const cacheKey = `${position}:${deferred}:${predicate}:${restStated}`;
 
     let cache = caches.get(cacheKey);
 
@@ -833,7 +845,8 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
               predicate,
               references,
               [...path, String(index)],
-              literal
+              literal,
+              restStated
             )
           )
         );
@@ -894,7 +907,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
 
         contexts.set(reference, source);
         contexts.set(combined, source);
-        return copy(combined, position, deferred, predicate, references, path);
+        return copy(combined, position, deferred, predicate, references, path, false, restStated);
       }
 
       if (
@@ -918,13 +931,20 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
           contexts.set(expanded, source);
           const next = new Set(references).add(source.$ref);
 
-          return copy(expanded, 'schema', true, predicate, next, path);
+          return copy(expanded, 'schema', true, predicate, next, path, false, restStated);
         }
       }
 
       const output: SchemaObject = {};
 
       cache.set(value, output);
+
+      const rest =
+        position === 'schema' && !inactiveKeyword('unevaluatedProperties', draft)
+          ? source.unevaluatedProperties
+          : undefined;
+      // Any property this policy adds would count as evaluated.
+      const statesRest = restStated || (rest !== undefined && rest !== true);
 
       for (const [key, child] of Object.entries(source)) {
         const childPosition = schemaChildPosition(position, key, child, draft);
@@ -949,7 +969,8 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             nextPredicate,
             sameLocation ? references : new Set(),
             [...path, key],
-            literal || (position === 'schema' && literalKeywords.has(key))
+            literal || (position === 'schema' && literalKeywords.has(key)),
+            nextDeferred && statesRest
           ),
         });
       }
@@ -961,34 +982,33 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
       const composed = compositions.some(keyword => Array.isArray(source[keyword]));
 
       if (deferred || predicate) {
-        if (source.additionalProperties === undefined && named) output.additionalProperties = true;
+        if (named && !statesRest && source.additionalProperties === undefined)
+          output.additionalProperties = true;
       } else if (
         source.$ref === undefined &&
         source.additionalProperties === undefined &&
         group.names.size > 0 &&
         group.implicit
       ) {
-        if (group.open) {
-          if (named) output.additionalProperties = true;
+        if (group.open || rest === true) {
+          if (named && !statesRest) output.additionalProperties = true;
         } else {
-          output.properties = {
-            ...Object.fromEntries([...group.names].map(name => [name, true])),
-            ...(isObject(output.properties) ? output.properties : {}),
-          };
-
-          if (group.patterns.size > 0)
-            output.patternProperties = {
-              ...Object.fromEntries([...group.patterns].map(pattern => [pattern, true])),
-              ...(isObject(output.patternProperties) ? output.patternProperties : {}),
+          if (!statesRest) {
+            output.properties = {
+              ...Object.fromEntries([...group.names].map(name => [name, true])),
+              ...(isObject(output.properties) ? output.properties : {}),
             };
 
-          output.additionalProperties = false;
+            if (group.patterns.size > 0)
+              output.patternProperties = {
+                ...Object.fromEntries([...group.patterns].map(pattern => [pattern, true])),
+                ...(isObject(output.patternProperties) ? output.patternProperties : {}),
+              };
 
-          if (
-            composed &&
-            source.type === undefined &&
-            requiresObject(source, resolver, explicitOld)
-          )
+            output.additionalProperties = false;
+          }
+
+          if (composed && source.type === undefined && requiresObject(source))
             output.type = 'object';
         }
       }

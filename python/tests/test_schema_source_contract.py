@@ -10,6 +10,7 @@ from composio.utils.schema_converter import (
     json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
 )
+from composio.utils.schema_policy import prepare_json_schema_object_policy
 from composio.utils.shared import (
     alias_tool_input_schema,
     get_signature_format_from_schema_params,
@@ -713,3 +714,161 @@ def test_owned_model_export_preserves_authored_title_without_synthetic_title():
         }
     )
     assert named.model_json_schema()["title"] == "Authored"
+
+
+_A: dict[str, object] = {"type": "object", "properties": {"a": {"type": "string"}}}
+_B = {"type": "object", "properties": {"b": {"type": "number"}}}
+_UNTYPED = {"properties": {"c": {"type": "string"}}}
+_TEXT = {"type": "string"}
+
+
+@pytest.mark.parametrize(
+    "schema, typed",
+    [
+        pytest.param({"anyOf": [_A, _B]}, True, id="anyOf-objects"),
+        pytest.param({"oneOf": [_A, _B]}, True, id="oneOf-objects"),
+        pytest.param({"anyOf": [_A, _TEXT]}, False, id="anyOf-object-or-string"),
+        pytest.param({"anyOf": [_A, True]}, False, id="anyOf-object-or-anything"),
+        pytest.param({"anyOf": [_A, _UNTYPED]}, False, id="anyOf-untyped-branch"),
+        pytest.param(
+            {"anyOf": [{**_A, "type": ["object"]}, _B]}, True, id="listed-type"
+        ),
+        pytest.param(
+            {"anyOf": [{**_A, "type": ["object", "null"]}, _B]},
+            False,
+            id="listed-types",
+        ),
+        pytest.param({"allOf": [_A, _UNTYPED]}, True, id="allOf-one-object"),
+        pytest.param({"allOf": [_UNTYPED]}, False, id="allOf-untyped"),
+        pytest.param({"anyOf": [{"oneOf": [_A, _B]}, _A]}, True, id="nested-objects"),
+        pytest.param({"anyOf": [{"oneOf": [_A, _TEXT]}, _B]}, False, id="nested-mixed"),
+        pytest.param(
+            {"anyOf": [{"$ref": "#/$defs/A"}, _B], "$defs": {"A": _A}},
+            True,
+            id="referenced-object",
+        ),
+        pytest.param(
+            {"anyOf": [{"$ref": "#/$defs/T"}, _B], "$defs": {"T": _TEXT}},
+            False,
+            id="referenced-string",
+        ),
+    ],
+)
+@pytest.mark.parametrize(
+    "dialect",
+    [
+        {},
+        {"$schema": "http://json-schema.org/draft-07/schema#"},
+        {"$schema": "https://json-schema.org/draft/2020-12/schema"},
+    ],
+    ids=["unversioned", "draft-07", "2020-12"],
+)
+def test_closed_composition_is_typed_only_when_it_rejects_non_objects(
+    dialect, schema, typed
+):
+    prepared = prepare_json_schema_object_policy({**dialect, **schema})
+
+    assert prepared["additionalProperties"] is False
+    assert prepared.get("type") == ("object" if typed else None)
+
+
+@pytest.mark.parametrize("keyword", ["allOf", "anyOf", "oneOf"])
+def test_an_authored_closure_does_not_hide_the_object_type(keyword):
+    schema = {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        keyword: [_A, _B],
+        "unevaluatedProperties": False,
+    }
+
+    assert prepare_json_schema_object_policy(schema) == {**schema, "type": "object"}
+
+
+def test_draft7_reference_siblings_stay_ignored_by_object_closure():
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$ref": "#/definitions/A",
+        "properties": {"z": {"type": "string"}},
+        "definitions": {"A": _A},
+    }
+
+    assert prepare_json_schema_object_policy(schema) == {
+        **schema,
+        "definitions": {"A": {**_A, "additionalProperties": False}},
+    }
+
+
+def test_draft7_nullable_ref_sibling_does_not_make_an_object_union_nullable():
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "anyOf": [{"$ref": "#/definitions/A", "nullable": True}, _B],
+        "definitions": {"A": _A},
+    }
+
+    assert prepare_json_schema_object_policy(schema)["type"] == "object"
+    with pytest.raises(ValidationError):
+        TypeAdapter(json_schema_to_pydantic_type(schema)).validate_python(None)
+
+
+@pytest.mark.parametrize(
+    "dialect, keyword",
+    [
+        pytest.param({}, "$defs", id="unversioned"),
+        pytest.param(
+            {"$schema": "http://json-schema.org/draft-07/schema#"},
+            "definitions",
+            id="draft-07",
+        ),
+    ],
+)
+def test_unused_self_referencing_union_terminates(dialect, keyword):
+    loop = {"anyOf": [{"$ref": f"#/{keyword}/Loop"}, _A]}
+    schema = {**dialect, "anyOf": [_A, _B], keyword: {"Loop": loop}}
+
+    prepared = prepare_json_schema_object_policy(schema)
+
+    assert prepared["type"] == "object"
+    assert "type" not in prepared[keyword]["Loop"]
+
+
+def test_open_single_branch_anyof_enforces_sibling_required():
+    schema = {"anyOf": [_A], "additionalProperties": True, "required": ["a"]}
+    adapter = TypeAdapter(json_schema_to_pydantic_type(schema))
+
+    assert adapter.validate_python({"a": "ok"}).model_dump() == {"a": "ok"}
+    with pytest.raises(ValidationError, match="required"):
+        adapter.validate_python({})
+
+
+def test_nullable_object_union_keeps_null_and_deep_chain_does_not_overflow():
+    nullable_union = {
+        "anyOf": [{**_A, "nullable": True}, _B],
+    }
+    prepared = prepare_json_schema_object_policy(nullable_union)
+    assert "type" not in prepared
+    assert (
+        TypeAdapter(json_schema_to_pydantic_type(nullable_union)).validate_python(None)
+        is None
+    )
+    open_union = {"allOf": [_A, _B], "additionalProperties": True}
+    assert TypeAdapter(json_schema_to_pydantic_type(open_union)).validate_python(
+        {"a": "ok", "b": 1}
+    ).model_dump() == {"a": "ok", "b": 1}
+
+    shared = {
+        "type": "object",
+        "properties": {
+            "x": {"anyOf": [{"$ref": "#/$defs/A"}, {"$ref": "#/$defs/A"}]},
+            "y": {"anyOf": [{"$ref": "#/$defs/A"}, _B]},
+        },
+        "$defs": {"A": _A},
+    }
+    prepared_shared = prepare_json_schema_object_policy(shared)
+    assert prepared_shared["properties"]["x"]["type"] == "object"
+    assert prepared_shared["properties"]["y"]["type"] == "object"
+
+    defs: dict[str, dict[str, object]] = {
+        f"D{i}": {"anyOf": [{"$ref": f"#/$defs/D{i + 1}"}]} for i in range(140)
+    }
+    defs["D140"] = _A
+    deep = {"anyOf": [{"$ref": "#/$defs/D0"}, _B], "$defs": defs}
+    assert prepare_json_schema_object_policy(deep)["type"] == "object"
