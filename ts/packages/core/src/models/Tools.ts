@@ -82,6 +82,8 @@ import { isRateLimitResponse } from '../utils/rateLimit';
 import { executeWithSessionModifiers } from '../utils/sessionExecuteModifiers';
 
 const TOOL_ROUTER_SESSION_TOOLS_PAGE_LIMIT = 500;
+// No real session comes close to this many pages; the cap stops a server that keeps sending new cursors.
+const TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES = 100;
 
 type ToolRouterSessionExecuteOptions = {
   experimental?: NonNullable<SessionExecuteParams['experimental']>;
@@ -817,8 +819,10 @@ export class Tools<
     requestOptions?: ComposioRequestOptions
   ): Promise<ToolList> {
     const tools: ToolList = [];
+    const seenCursors = new Set<string>();
 
     let cursor: string | null | undefined;
+    let pages = 0;
 
     do {
       const sessionToolsParams = {
@@ -836,6 +840,25 @@ export class Tools<
           .filter((tool): tool is Tool => tool !== undefined)
       );
       cursor = response.next_cursor;
+      pages += 1;
+
+      if (cursor) {
+        if (seenCursors.has(cursor)) {
+          throw new ComposioToolFetchError(
+            'Could not list session tools: the API repeated a pagination cursor',
+            { meta: { sessionId }, possibleFixes: ['Retry the request'] }
+          );
+        }
+
+        if (pages >= TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES) {
+          throw new ComposioToolFetchError(
+            `Could not list session tools: the API returned more than ${TOOL_ROUTER_SESSION_TOOLS_MAX_PAGES} pages`,
+            { meta: { sessionId }, possibleFixes: ['Retry the request'] }
+          );
+        }
+
+        seenCursors.add(cursor);
+      }
     } while (cursor);
 
     let modifiedTools = tools;

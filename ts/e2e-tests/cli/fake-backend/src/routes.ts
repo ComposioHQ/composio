@@ -27,6 +27,21 @@ import {
 
 const LOGO = 'https://logos.composio.test/toolkit.svg';
 
+const TRIGGER_TYPES = [
+  {
+    slug: 'HACKERNEWS_NEW_STORY',
+    name: 'New story',
+    description: 'Fires when a story is posted.',
+    instructions: 'No setup needed.',
+    type: 'poll',
+    types: ['poll'],
+    toolkit: { slug: 'hackernews', name: 'Hacker News', logo: LOGO },
+    config: {},
+    payload: {},
+    version: '20260101_00',
+  },
+];
+
 // --- request bodies -----------------------------------------------------------
 
 const SessionCreateBody = z.looseObject({ user_id: z.string() });
@@ -682,6 +697,38 @@ const CATALOG_ROUTES: ReadonlyArray<Route> = [
         .filter(tool => !toolkit || tool.toolkit === toolkit)
         .filter(tool => !slugs || slugs.includes(tool.slug))
         .map(tool => toolDetails(tool, world));
+
+      return { json: singlePage(items) };
+    },
+  }),
+  // Ahead of `tools/:slug`, which would otherwise take `enum` for a slug.
+  backend({
+    name: 'tools.retrieveEnum',
+    method: 'GET',
+    path: '/api/:v/tools/enum',
+    typed: true,
+    auth: 'key',
+    handle: ({ world }) => ({ json: world.tools.map(tool => tool.slug) }),
+  }),
+  backend({
+    name: 'triggersTypes.retrieveEnum',
+    method: 'GET',
+    path: '/api/:v/triggers_types/enum',
+    typed: true,
+    auth: 'key',
+    handle: () => ({ json: TRIGGER_TYPES.map(trigger => trigger.slug) }),
+  }),
+  backend({
+    name: 'triggersTypes.list',
+    method: 'GET',
+    path: '/api/:v/triggers_types',
+    typed: true,
+    auth: 'key',
+    handle: ({ query }) => {
+      const toolkits = query.getAll('toolkit_slugs').flatMap(value => value.split(','));
+      const items = TRIGGER_TYPES.filter(
+        trigger => toolkits.length === 0 || toolkits.includes(trigger.toolkit.slug)
+      );
 
       return { json: singlePage(items) };
     },

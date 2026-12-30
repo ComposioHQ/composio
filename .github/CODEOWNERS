@@ -1,3 +1,13 @@
 docs/ @Sushmithamallesh @olearycrew
 ts/ @jkomyno
 python/ @jkomyno
+
+# Workflows, release scripts, pinned release keys and installers decide what gets signed and
+# what clients trust.
+/.github/workflows/** @jkomyno
+/.github/actions/** @jkomyno
+/.github/scripts/cli-release/** @jkomyno
+/ts/packages/cli/release-keys.pem @jkomyno
+/install.sh @jkomyno
+/install/*.sh @jkomyno
+/install.ps1 @jkomyno

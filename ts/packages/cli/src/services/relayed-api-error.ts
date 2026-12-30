@@ -31,10 +31,10 @@ export const ApiErrorEnvelope = Schema.StructWithRest(
 
 /**
  * The error `@composio/client` fails with for the same backend response, for a
- * response the CLI received without the client (relayed by the Dashboard, or
- * fetched by `composio run`'s `proxy()`), so error mapping, connection tips,
- * telemetry and the client's own guards need no second code path. The status
- * classes and the message follow the client's own rules.
+ * response the CLI received without the client (relayed by the Dashboard), so
+ * error mapping, connection tips, telemetry and the client's own guards need no
+ * second code path. The status classes and the message follow the client's own
+ * rules.
  */
 export const relayedApiError = (
   method: string,

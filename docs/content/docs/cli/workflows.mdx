@@ -65,6 +65,10 @@ If a tool execution fails, `execute()` rejects with the tool's error message and
 
 `execute()` writes `File` and `Blob` inputs to a private temporary directory and removes it when the call finishes. When `composio run` has a session directory, `execute()` also writes the argument JSON to a private file. Otherwise, it passes the JSON on the child process's command line, where sensitive values may appear in process listings.
 
+`proxy()` checks your tool permissions before each request, like `composio proxy`. If a toolkit has several connected accounts and none is aliased `default`, choose one: `proxy("gmail", { account: "work" })`.
+
+Scripts don't load `.env` files from the current directory. Call `process.loadEnvFile()` in a script that needs them.
+
 Run a single scripted workflow:
 
 ```bash

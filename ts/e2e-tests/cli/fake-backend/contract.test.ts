@@ -149,6 +149,24 @@ const SAMPLES: ReadonlyArray<Sample> = [
     path: () => '/api/v3.1/tools/SLACK_SEND_MESSAGE',
   },
   {
+    operation: 'tools.retrieveEnum',
+    variant: 'all tool slugs',
+    method: 'GET',
+    path: () => '/api/v3.1/tools/enum',
+  },
+  {
+    operation: 'triggersTypes.retrieveEnum',
+    variant: 'all trigger slugs',
+    method: 'GET',
+    path: () => '/api/v3.1/triggers_types/enum',
+  },
+  {
+    operation: 'triggersTypes.list',
+    variant: 'all trigger types',
+    method: 'GET',
+    path: () => '/api/v3.1/triggers_types',
+  },
+  {
     operation: 'toolRouter.session.create',
     variant: 'consumer user',
     method: 'POST',

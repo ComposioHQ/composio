@@ -403,13 +403,16 @@ export const buildCompanionModules = (outputDir: string) =>
  * The `bun build` arguments of every CLI executable: the host build, the
  * release cross-compiles and the e2e Docker images. Build the executable only
  * through `compileExecutable` (or `bun scripts/build-binary.ts`), so a flag
- * added here reaches every build that tests or ships the CLI.
+ * added here reaches every build that tests or ships the CLI. `defines` are
+ * extra `--define`s that only a caller's own code passes, never the
+ * environment: `scripts/self-update-check.ts` passes its throwaway release key.
  */
 export const executableBuildArgs = (
   env: BuildEnv,
   outfile: string,
   bunTarget?: ReleaseTarget['bunTarget'],
-  entrypoint = './src/bin.ts'
+  entrypoint = './src/bin.ts',
+  defines: Readonly<Record<string, string>> = {}
 ): ReadonlyArray<string> => [
   'build',
   entrypoint,
@@ -418,7 +421,18 @@ export const executableBuildArgs = (
   'DEBUG_OVERRIDE_*',
   ...posthogBakeArgs(env.posthogProjectApiKey),
   ...buildCliReleaseVersionDefineArgs(env.releaseTag),
+  ...Object.entries(defines).flatMap(([name, value]) => [
+    '--define',
+    `${name}=${JSON.stringify(value)}`,
+  ]),
   '--compile',
+  // Leaves the Bun command line out of the executable, which is about half of the runtime's
+  // size. Nothing can re-execute the CLI as `bun` (`BUN_BE_BUN`).
+  '--trim',
+  // Bun would otherwise run the preloads of a `bunfig.toml` and apply the `.env` files of
+  // whatever directory the CLI starts in, before any CLI code. That directory is not trusted.
+  '--no-compile-autoload-bunfig',
+  '--no-compile-autoload-dotenv',
   '--production',
   // Bun 1.4.5 supports ESM bytecode for compiled binaries. Limit eager
   // bytecode to module scope to keep the download cost of faster startup low.
@@ -436,15 +450,17 @@ export const executableBuildArgs = (
 /**
  * Compile the CLI executable to `outfile`, for `bunTarget` or the host. Returns `outfile`.
  * `entrypoint` replaces `src/bin.ts` only to measure what the same build of
- * another program weighs (`scripts/size-report.ts`).
+ * another program weighs (`scripts/size-report.ts`). `defines`: see
+ * `executableBuildArgs`.
  */
 export const compileExecutable = (
   outfile: string,
   bunTarget?: ReleaseTarget['bunTarget'],
-  entrypoint?: string
+  entrypoint?: string,
+  defines?: Readonly<Record<string, string>>
 ) =>
   Effect.gen(function* () {
-    const args = executableBuildArgs(yield* BuildEnv, outfile, bunTarget, entrypoint);
+    const args = executableBuildArgs(yield* BuildEnv, outfile, bunTarget, entrypoint, defines);
 
     yield* Effect.logDebug(`Running bun ${args.join(' ')}`);
 

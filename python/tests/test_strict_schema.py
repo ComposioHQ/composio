@@ -1478,13 +1478,16 @@ class TestStrictUnionsAtScale:
         source = _union_tool(
             {"anyOf": [OBJECT_BRANCH, {"$ref": f"#/$defs/{entry}"}]}, definitions
         )
-        start = time.perf_counter()
+        # CPU time, so other work on a busy machine does not count.
+        start = time.process_time()
         assert to_strict_json_schema(source).unsupported == []
-        elapsed = time.perf_counter() - start
+        elapsed = time.process_time() - start
 
         for omitted in _omit_both_ways({"payload": {"x": None}}, source):
             assert omitted == {"payload": {}}
-        assert elapsed < 1
+        # Coverage makes the largest case take about a second, and a quadratic
+        # classifier takes minutes, so the bound sits well clear of both.
+        assert elapsed < 5
 
     def test_finds_an_object_at_the_end_of_a_long_chain(self):
         definitions = _reference_chain(450, lambda ref: {"anyOf": [ref]}, OBJECT_BRANCH)

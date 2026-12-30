@@ -5,7 +5,7 @@ import { GitHubApiError } from '../scripts/lib/github.ts';
 import { Issues, WORKFLOW_BOT, type Issue } from '../scripts/issue-triage/issues.ts';
 import { Jev, JevError, type JevAnswers } from '../scripts/issue-triage/jev.ts';
 import { Unreachable } from '../scripts/issue-triage/http.ts';
-import { REDIRECT_PENDING, REDIRECTED } from '../scripts/issue-triage/route.ts';
+import { REDIRECT_COMMENT, REDIRECT_PENDING, REDIRECTED } from '../scripts/issue-triage/route.ts';
 import {
   admission,
   apply,
@@ -16,7 +16,7 @@ import {
   type Classification,
   type EventPayload,
 } from '../scripts/issue-triage/workflow.ts';
-import { answers, fakePlain, plainLayer, runWith } from './issue-triage-harness.ts';
+import { answers } from './issue-triage-harness.ts';
 
 type Step = {
   id?: string;
@@ -82,15 +82,14 @@ describe('workflow', () => {
       'CLASSIFICATION',
       'GITHUB_TOKEN',
       'ISSUE_NUMBERS',
-      'PLAIN_API_KEY',
     ]);
-    expect(scriptStep(app)?.env?.PLAIN_API_KEY).toBe('${{ secrets.PLAIN_API_KEY }}');
+    expect(rawWorkflow).not.toContain('PLAIN_API_KEY');
     expect(rawWorkflow).not.toContain('ANTHROPIC_API_KEY');
     expect(rawWorkflow).not.toContain('actions/github-script');
 
     expect(workflow.on.issues.types).toEqual(['opened', 'reopened', 'edited', 'labeled']);
     expect(workflow.on.issue_comment.types).toEqual(['created']);
-    expect(workflow.on.workflow_dispatch.inputs.issue_number.required).toBe(false);
+    expect(workflow.on.workflow_dispatch.inputs.issue_number.required).toBe(true);
 
     for (const job of [auth, cls, app]) {
       const checkout = job.steps.find(step => step.uses?.startsWith('actions/checkout@'));
@@ -104,8 +103,8 @@ describe('workflow', () => {
 
   test('apply runs per issue group, serialized, and never cancels a sibling batch', () => {
     const app = workflow.jobs.apply;
-
     // The job-level pre-filter must match the script's admission rule.
+
     expect(workflow.jobs.authorize.if).toContain(
       `contains(github.event.issue.labels.*.name, '${REDIRECTED}')`
     );
@@ -141,7 +140,7 @@ describe('workflow', () => {
   });
 });
 
-// --- In-memory GitHub, real routing and Plain client over a fake Plain backend ---
+// --- In-memory GitHub with real routing ---
 
 type Fail = (op: string, arg: string) => GitHubApiError | undefined;
 const boom = (status = 500) =>
@@ -151,24 +150,23 @@ interface WorldInit {
   readonly state?: 'open' | 'closed';
   readonly labels?: string[];
   readonly closedBy?: string;
-  readonly author?: { login: string; id?: number };
   readonly pullRequest?: boolean;
-  readonly openFailed?: number[];
   readonly permission?: boolean | GitHubApiError;
+  readonly reporterReplied?: boolean;
 }
 
+const noFailure = (): Fail | undefined => undefined;
+
 function createWorld(init: WorldInit = {}) {
-  const plain = fakePlain();
   const w = {
     state: init.state ?? 'open',
     labels: new Set(init.labels ?? []),
     closedBy: init.closedBy ?? (init.state === 'closed' ? WORKFLOW_BOT : ''),
-    comments: [] as string[],
+    comments: new Array<string>(),
     repoLabels: new Set<string>(),
-    calls: [] as string[],
+    calls: new Array<string>(),
     permissionChecks: 0,
-    failOn: undefined as Fail | undefined,
-    plain: plain.state,
+    failOn: noFailure(),
     outputs: new Map<string, string>(),
   };
 
@@ -184,10 +182,9 @@ function createWorld(init: WorldInit = {}) {
     number,
     title: 'Synthetic title',
     body: 'Synthetic body',
-    url: `https://example.invalid/issues/${number}`,
     state: w.state,
     labels: [...w.labels],
-    author: init.author ?? { login: 'synthetic-reporter', id: 4242 },
+    author: 'reporter',
     closedByWorkflow: w.closedBy === WORKFLOW_BOT,
     isPullRequest: init.pullRequest === true,
   });
@@ -200,7 +197,6 @@ function createWorld(init: WorldInit = {}) {
 
         return error ? Effect.fail(error) : Effect.sync(() => issue(number));
       },
-      listOpen: () => Effect.succeed(init.openFailed ?? []),
       canWrite: () =>
         Effect.suspend(() => {
           w.permissionChecks++;
@@ -219,6 +215,8 @@ function createWorld(init: WorldInit = {}) {
       removeLabel: (_, label) => hit('removeLabel', label, () => w.labels.delete(label)),
       hasWorkflowComment: (_, marker) =>
         Effect.sync(() => w.comments.some(body => body.includes(marker))),
+      repliedAfter: () =>
+        hit('repliedAfter', '', () => {}).pipe(Effect.as(init.reporterReplied === true)),
       comment: (_, body) => hit('comment', '', () => w.comments.push(body)),
       setState: (_, state) =>
         hit(state === 'closed' ? 'close' : 'reopen', '', () => {
@@ -230,11 +228,7 @@ function createWorld(init: WorldInit = {}) {
   );
 
   const run = async <A, E>(
-    effect: Effect.Effect<
-      A,
-      E,
-      Issues | Jev | WorkflowRun | StepOutputs | import('../scripts/issue-triage/plain.ts').Plain
-    >,
+    effect: Effect.Effect<A, E, Issues | Jev | WorkflowRun | StepOutputs>,
     options: {
       eventName?: string;
       payload?: EventPayload;
@@ -246,7 +240,6 @@ function createWorld(init: WorldInit = {}) {
     w.outputs.clear();
     const layer = Layer.mergeAll(
       issues,
-      plainLayer('mock-plain-key'),
       StepOutputs.memory(w.outputs),
       Layer.succeed(
         Jev,
@@ -259,16 +252,15 @@ function createWorld(init: WorldInit = {}) {
           payload: options.payload ?? {},
           actor: options.actor ?? 'maintainer',
           attempt: options.attempt ?? 1,
-          repository: 'ComposioHQ/composio',
         })
       )
     );
-    const exit = await runWith(effect.pipe(Effect.provide(layer)), plain.fetch);
+    const exit = await Effect.runPromise(Effect.exit(effect.pipe(Effect.provide(layer))));
 
     return Exit.isSuccess(exit) ? undefined : Option.getOrThrow(Cause.findErrorOption(exit.cause));
   };
 
-  return { ...w, world: w, plainState: plain.state, run, sorted: () => [...w.labels].sort() };
+  return { ...w, world: w, run, sorted: () => [...w.labels].sort() };
 }
 
 const opened = { eventName: 'issues', payload: { action: 'opened' } } as const;
@@ -282,7 +274,6 @@ const fresh = (overrides: Partial<JevAnswers>): Classification => ({
   answers: answers(overrides),
 });
 const none: Classification = { kind: 'none' };
-const sweep: Classification = { kind: 'sweep' };
 
 describe('authorize', () => {
   const issuePayload = (login: string, labels: string[], extra: object = {}): EventPayload => ({
@@ -298,7 +289,7 @@ describe('authorize', () => {
 
     for (const payload of [
       issuePayload('other', ['support: redirected']),
-      issuePayload('reporter', ['support: forwarded']),
+      issuePayload('reporter', ['support: needs human']),
       issuePayload('reporter', ['support: redirected'], { pull_request: {} }),
     ]) {
       expect(admission('issue_comment', payload, 'reporter')).toBe('deny');
@@ -308,7 +299,7 @@ describe('authorize', () => {
   test.each([
     ['triage', 'check-permission'],
     ['support', 'check-permission'],
-    ['support: forwarded', 'check-permission'],
+    ['support: forwarded', 'deny'],
     ['bug', 'deny'],
   ])('a %p label event needs %p', (name, expected) => {
     expect(admission('issues', { action: 'labeled', label: { name } }, 'maintainer')).toBe(
@@ -335,42 +326,12 @@ describe('authorize', () => {
 });
 
 describe('classify', () => {
-  test('a blank dispatch sweeps open forward-failed issues, batched by issue group', async () => {
-    const w = createWorld({ openFailed: [9, 3, 73] });
+  test('a numbered dispatch on a redirected issue skips Jev and keeps its issue group', async () => {
+    const w = createWorld({ labels: ['support', 'support: redirected'] });
 
-    expect(await w.run(classify, { payload: { inputs: { issue_number: ' ' } } })).toBeUndefined();
-    expect(JSON.parse(w.outputs.get('classification') ?? '')).toEqual({ kind: 'sweep' });
-    expect(JSON.parse(w.outputs.get('batches') ?? '')).toEqual([
-      { group: 3, numbers: [3] },
-      { group: 9, numbers: [9, 73] },
-    ]);
-    expect(w.calls).toEqual([]);
-
-    const idle = createWorld();
-
-    expect(await idle.run(classify, { payload: { inputs: null } })).toBeUndefined();
-    expect(idle.outputs.size).toBe(0);
-
-    const many = createWorld({ openFailed: Array.from({ length: 300 }, (_, i) => i + 1) });
-
-    await many.run(classify);
-    const groups = JSON.parse(many.outputs.get('batches') ?? '') as {
-      group: number;
-      numbers: number[];
-    }[];
-
-    expect(groups).toHaveLength(64);
-    expect(groups.flatMap(group => group.numbers).sort((a, b) => a - b)).toEqual(
-      Array.from({ length: 300 }, (_, i) => i + 1)
-    );
-  });
-
-  test('a numbered dispatch on forward failed skips Jev and keeps its issue group', async () => {
-    const w = createWorld({ labels: ['support', 'support: forward failed'] });
-
-    expect(await w.run(classify, { payload: { inputs: { issue_number: '42' } } })).toBeUndefined();
+    expect(await w.run(classify, { payload: { inputs: { issue_number: '106' } } })).toBeUndefined();
     expect(JSON.parse(w.outputs.get('classification') ?? '')).toEqual({ kind: 'none' });
-    expect(JSON.parse(w.outputs.get('batches') ?? '')).toEqual([{ group: 42, numbers: [42] }]);
+    expect(JSON.parse(w.outputs.get('batches') ?? '')).toEqual([{ group: 42, numbers: [106] }]);
   });
 
   test('a Jev failure is handed to apply as failed', async () => {
@@ -396,7 +357,7 @@ describe('classify', () => {
     ).toBeUndefined();
     expect(closed.outputs.size).toBe(0);
 
-    for (const input of ['abc', '0', '-1', '1.5']) {
+    for (const input of ['', 'abc', '0', '-1', '1.5']) {
       expect(
         await createWorld().run(classify, { payload: { inputs: { issue_number: input } } })
       ).toMatchObject({
@@ -511,8 +472,9 @@ describe('apply', () => {
     const w = createWorld({ labels: ['support', 'support: needs human', 'triage'] });
 
     expect(await w.run(applyOne(fresh({ hosted_problem: 0.9 })), triageLabeled)).toBeUndefined();
-    expect(w.sorted()).toEqual(['support', 'support: forwarded']);
-    expect(w.plainState.operations).toEqual(['supportThread', 'upsertCustomer', 'createThread']);
+    expect(w.sorted()).toEqual(['support', 'support: redirected']);
+    expect(w.comments).toEqual([REDIRECT_COMMENT]);
+    expect(w.world.state).toBe('closed');
   });
 
   test('a classification failure records the triage label and fails the job', async () => {
@@ -523,137 +485,120 @@ describe('apply', () => {
     expect(w.sorted()).toEqual(['triage']);
   });
 
-  test('numbered retry of forward failed goes straight to Plain, keeps the failed state until success, and reuses the thread', async () => {
-    const w = createWorld({ labels: ['support', 'support: forward failed'] });
+  test('a maintainer support label redirects the issue to the dashboard', async () => {
+    const w = createWorld({ labels: ['support'] });
 
-    w.plainState.down = true;
-    expect(await w.run(applyOne(none))).toMatchObject({ _tag: 'ApplyFailed' });
-    expect(w.sorted()).toEqual(['support', 'support: forward failed']);
-    expect(w.plainState.operations).toEqual(['supportThread']);
+    expect(
+      await w.run(applyOne(none), {
+        eventName: 'issues',
+        payload: { action: 'labeled', label: { name: 'support' } },
+      })
+    ).toBeUndefined();
+    expect(w.comments).toEqual([REDIRECT_COMMENT]);
+    expect(w.world.state).toBe('closed');
+    expect(w.sorted()).toEqual(['support', 'support: redirected']);
+  });
 
-    // Plain recovers, but cleanup fails after the thread exists: the failed marker must survive.
-    w.plainState.down = false;
-    w.plainState.operations = [];
+  test('a reporter reply reopens a workflow-closed redirect for a maintainer, never a human-closed one', async () => {
+    const redirected = { state: 'closed' as const, labels: ['support', 'support: redirected'] };
+    const w = createWorld(redirected);
+
+    expect(await w.run(applyOne(none), reply)).toBeUndefined();
+    expect(w.calls.indexOf(`addLabels:${REDIRECT_PENDING}`)).toBeLessThan(
+      w.calls.indexOf('reopen')
+    );
+    expect(w.world.state).toBe('open');
+    expect(w.sorted()).toEqual(['support', 'support: needs human']);
+    expect(w.comments).toEqual([]);
+
+    const human = createWorld({ ...redirected, closedBy: 'synthetic-maintainer' });
+
+    expect(await human.run(applyOne(none), reply)).toBeUndefined();
+    expect(human.calls).toEqual([]);
+    expect(human.world.state).toBe('closed');
+  });
+
+  test('a reporter reply resumes a handoff or a redirect that an earlier failure left open', async () => {
+    // The label write fails after the reopen: the pending marker lets the next reply finish.
+    const w = createWorld({ state: 'closed', labels: ['support', 'support: redirected'] });
+
     w.world.failOn = (op, arg) =>
-      op === 'removeLabel' && arg === 'support: forward failed' ? boom() : undefined;
-    expect(await w.run(applyOne(none))).toBeDefined();
-    expect(w.plainState.thread).toBe(true);
-    expect(w.world.labels.has('support: forward failed')).toBe(true);
-
+      op === 'addLabels' && arg === 'support: needs human' ? boom() : undefined;
+    expect(await w.run(applyOne(none), reply)).toBeDefined();
+    expect(w.world.state).toBe('open');
+    expect(w.sorted()).toEqual(['support', 'support: redirected', REDIRECT_PENDING]);
     w.world.failOn = undefined;
-    w.plainState.operations = [];
-    expect(await w.run(applyOne(none))).toBeUndefined();
-    expect(w.plainState.operations).toEqual(['supportThread']);
-    expect(w.sorted()).toEqual(['support', 'support: forwarded']);
+    expect(await w.run(applyOne(none), reply)).toBeUndefined();
+    expect(w.sorted()).toEqual(['support', 'support: needs human']);
+
+    // The close fails after the comment: a reply hands it over, and a rerun of the first job does not close it.
+    const stuck = createWorld();
+    const classification = fresh({ account_specific: 0.95 });
+
+    stuck.world.failOn = op => (op === 'close' ? boom() : undefined);
+    expect(await stuck.run(applyOne(classification), opened)).toBeDefined();
+    stuck.world.failOn = undefined;
+    expect(await stuck.run(applyOne(none), reply)).toBeUndefined();
+    expect(stuck.sorted()).toEqual(['support', 'support: needs human']);
+    expect(await stuck.run(applyOne(classification), { ...opened, attempt: 2 })).toBeUndefined();
+    expect(stuck.world.state).toBe('open');
+    expect(stuck.sorted()).toEqual(['support', 'support: needs human']);
+
+    // A redirect a maintainer reopened carries no marker, so a reply leaves it alone.
+    const reopened = createWorld({ labels: ['support', 'support: redirected'] });
+
+    expect(await reopened.run(applyOne(none), reply)).toBeUndefined();
+    expect(reopened.calls).toEqual([]);
   });
 
-  test('re-running apply retries Plain forwarding with saved Jev answers', async () => {
-    const w = createWorld();
-    const classification = fresh({ hosted_problem: 0.9 });
+  test('re-running a failed support-label redirect finishes it', async () => {
+    const labeled = {
+      eventName: 'issues',
+      payload: { action: 'labeled', label: { name: 'support' } },
+    } as const;
+    const w = createWorld({ labels: ['support'] });
 
-    w.plainState.down = true;
-    expect(await w.run(applyOne(classification), opened)).toBeDefined();
-    expect(w.sorted()).toEqual(['support', 'support: forward failed']);
-
-    w.plainState.down = false;
-    w.plainState.operations = [];
-    expect(await w.run(applyOne(classification), { ...opened, attempt: 2 })).toBeUndefined();
-    expect(w.plainState.operations).toEqual(['supportThread', 'upsertCustomer', 'createThread']);
-    expect(w.sorted()).toEqual(['support', 'support: forwarded']);
+    w.world.failOn = op => (op === 'close' ? boom() : undefined);
+    expect(await w.run(applyOne(none), labeled)).toBeDefined();
+    expect(w.world.state).toBe('open');
+    w.world.failOn = undefined;
+    expect(await w.run(applyOne(none), { ...labeled, attempt: 2 })).toBeUndefined();
+    expect(w.world.state).toBe('closed');
+    expect(w.comments).toHaveLength(1);
+    expect(w.sorted()).toEqual(['support', 'support: redirected']);
   });
 
-  test('a Plain customer without a GitHub user ID fails visibly and keeps the failed state', async () => {
+  test('a rerun after the reporter replied keeps the handoff', async () => {
     const w = createWorld({
-      labels: ['support', 'support: forward failed'],
-      author: { login: 'synthetic-reporter' },
+      labels: ['support', 'support: needs human'],
+      reporterReplied: true,
     });
-    const error = await w.run(applyOne(none));
+    const labeled = {
+      eventName: 'issues',
+      payload: { action: 'labeled', label: { name: 'support' } },
+    } as const;
 
-    expect(error).toMatchObject({ _tag: 'ApplyFailed' });
-    expect(error?.message).toContain('GitHub author ID is unavailable');
-    expect(w.plainState.operations).toEqual(['supportThread']);
-    expect(w.sorted()).toEqual(['support', 'support: forward failed']);
-  });
+    expect(await w.run(applyOne(none), { ...labeled, attempt: 2 })).toBeUndefined();
+    expect(w.world.state).toBe('open');
+    expect(w.comments).toEqual([]);
+    expect(w.sorted()).toEqual(['support', 'support: needs human']);
 
-  test('sweep re-checks each issue under its lock and only retries open forward-failed issues', async () => {
-    for (const init of [
-      { state: 'closed' as const, labels: ['support', 'support: forward failed'] },
-      { labels: ['support', 'support: forwarded'] },
-    ]) {
-      const w = createWorld(init);
+    const first = createWorld({ labels: ['support'], reporterReplied: true });
 
-      expect(await w.run(applyOne(sweep))).toBeUndefined();
-      expect(w.calls).toEqual([]);
-      expect(w.plainState.operations).toEqual([]);
-    }
-
-    const ok = createWorld({ labels: ['support', 'support: forward failed', 'triage'] });
-
-    expect(await ok.run(applyOne(sweep))).toBeUndefined();
-    expect(ok.sorted()).toEqual(['support', 'support: forwarded']);
+    expect(await first.run(applyOne(none), labeled)).toBeUndefined();
+    expect(first.calls).not.toContain('repliedAfter');
   });
 
   test('a batch keeps going after an issue fails to load', async () => {
-    const w = createWorld({ labels: ['support', 'support: forward failed'] });
+    const w = createWorld();
 
     w.world.failOn = (op, arg) => (op === 'get' && arg === '106' ? boom() : undefined);
-    const error = await w.run(applyOne(sweep, [106, 42]));
+    const error = await w.run(applyOne(fresh({ is_bug: 0.9 }), [106, 42]), opened);
 
     expect(error).toMatchObject({
       _tag: 'ApplyFailed',
       failures: [{ issue: 106, message: 'mock write failure' }],
     });
-    expect(w.sorted()).toEqual(['support', 'support: forwarded']);
-  });
-
-  test('reporter recovery is resumable after every failure point and never reopens human-closed issues', async () => {
-    const redirected = { state: 'closed' as const, labels: ['support', 'support: redirected'] };
-    // Plain failure after the reopen: open + forward failed, picked up by the normal sweep.
-    const a = createWorld(redirected);
-
-    a.plainState.down = true;
-    expect(await a.run(applyOne(none), reply)).toBeDefined();
-    expect(a.world.state).toBe('open');
-    expect(a.sorted()).toEqual(['support', 'support: forward failed']);
-    a.plainState.down = false;
-    expect(await a.run(applyOne(sweep))).toBeUndefined();
-    expect(a.sorted()).toEqual(['support', 'support: forwarded']);
-
-    // Reopen failure: still closed and redirected, so the reporter's next reply resumes.
-    const b = createWorld(redirected);
-
-    b.world.failOn = op => (op === 'reopen' ? boom() : undefined);
-    expect(await b.run(applyOne(none), reply)).toBeDefined();
-    expect(b.world.state).toBe('closed');
-    expect(b.plainState.operations).toEqual([]);
-    b.world.failOn = undefined;
-    expect(await b.run(applyOne(none), reply)).toBeUndefined();
-    expect(b.world.state).toBe('open');
-    expect(b.sorted()).toEqual(['support', 'support: forwarded']);
-
-    // Failure after Plain returned: thread exists, issue open and still marked failed, so the sweep finishes it.
-    const c = createWorld(redirected);
-
-    c.world.failOn = (op, arg) =>
-      op === 'addLabels' && arg === 'support: forwarded' ? boom() : undefined;
-    expect(await c.run(applyOne(none), reply)).toBeDefined();
-    expect(
-      c.world.state === 'open' &&
-        c.plainState.thread &&
-        c.world.labels.has('support: forward failed')
-    ).toBe(true);
-    c.world.failOn = undefined;
-    c.plainState.operations = [];
-    expect(await c.run(applyOne(sweep))).toBeUndefined();
-    expect(c.plainState.operations).toEqual(['supportThread']);
-    expect(c.sorted()).toEqual(['support', 'support: forwarded']);
-
-    // Closed by a human: never reopened, nothing written, Plain untouched.
-    const human = createWorld({ ...redirected, closedBy: 'synthetic-maintainer' });
-
-    expect(await human.run(applyOne(none), reply)).toBeUndefined();
-    expect(human.calls).toEqual([]);
-    expect(human.plainState.operations).toEqual([]);
-    expect(human.world.state).toBe('closed');
+    expect(w.sorted()).toEqual(['bug']);
   });
 });

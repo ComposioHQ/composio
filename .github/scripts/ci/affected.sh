@@ -35,8 +35,16 @@ everything() {
   exit 0
 }
 touches() { # <glob>... ; status 0 when the diff touches any glob
-  local rc=0
-  git diff --quiet "$base" HEAD -- "${@/#/:(glob)}" || rc=$?
+  local rc=0 glob
+  local paths=()
+  for glob in "$@"; do
+    if [[ $glob == '!'* ]]; then
+      paths+=(":(glob,exclude)${glob#!}")
+    else
+      paths+=(":(glob)$glob")
+    fi
+  done
+  git diff --quiet "$base" HEAD -- "${paths[@]}" || rc=$?
   (( rc != 0 ))
 }
 

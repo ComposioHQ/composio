@@ -18,6 +18,8 @@ Scope detection fails safe. With no usable base commit, every scope is affected.
 
 `ci-scopes.json` is the only place a suite's paths are listed. A suite that `ci.yml` calls has no trigger or path filter of its own.
 
+Prefix a glob with `!` to exclude matching files from that scope. Git applies exclusions after all positive globs. Filing CLI changesets and updating `ts/packages/cli/CHANGELOG.md` still runs the docs and release checks. A source change in the same diff still runs its usual suites.
+
 | Scope                   | Runs                                                   | Pull request | Push to `next` | Blocks the gate |
 | ----------------------- | ------------------------------------------------------ | ------------ | -------------- | --------------- |
 | `ts-test`               | `ts.test.yml`                                          | yes          | yes            | yes             |

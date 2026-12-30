@@ -5,7 +5,6 @@ import { requireSubcommand, runCommand } from '../lib/runtime.ts';
 import { GitHub } from '../lib/github.ts';
 import { Issues } from './issues.ts';
 import { Jev } from './jev.ts';
-import { Plain } from './plain.ts';
 import { apply, ApplyInput, authorize, classify, WorkflowRun } from './workflow.ts';
 
 const GitHubIssues = Layer.unwrap(
@@ -18,13 +17,7 @@ const GitHubIssues = Layer.unwrap(
   )
 );
 
-const Services = Layer.mergeAll(
-  WorkflowRun.layer,
-  StepOutputs.layer,
-  GitHubIssues,
-  Jev.layer,
-  Plain.layer
-);
+const Services = Layer.mergeAll(WorkflowRun.layer, StepOutputs.layer, GitHubIssues, Jev.layer);
 
 const command = Command.make('issue-triage', {}, () => requireSubcommand('issue-triage')).pipe(
   Command.withDescription('Triage a new issue in three workflow jobs.'),

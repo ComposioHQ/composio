@@ -578,43 +578,46 @@ const objectGroup = (
   return result;
 };
 
+/**
+ * Whether a schema rejects every non-object instance. A node counts as `false` while its own answer
+ * is pending, so a cycle in a definition that no reference reaches still terminates.
+ */
 const requiresObject = (
   source: SchemaObject,
   resolver: JsonSchemaReferenceResolver,
   ignoreRefSiblings: boolean
 ): boolean => {
-  if (source.nullable === true) return false;
+  const answers = new Map<object, boolean>();
 
-  if (source.type === 'object' && !(ignoreRefSiblings && typeof source.$ref === 'string'))
-    return true;
+  const visit = (node: unknown): boolean => {
+    if (!isObject(node)) return false;
 
-  if (typeof source.$ref === 'string') {
-    const target = resolver.resolve(source, source.$ref);
+    const known = answers.get(node);
 
-    if (isObject(target) && requiresObject(target, resolver, ignoreRefSiblings)) return true;
+    if (known !== undefined) return known;
 
-    if (ignoreRefSiblings) return false;
-  }
+    answers.set(node, false);
+    const reference = node.$ref;
+    const targetRequiresObject =
+      typeof reference === 'string' && visit(resolver.resolve(node, reference));
+    const siblingsAreIgnored = ignoreRefSiblings && typeof reference === 'string';
+    const answer = siblingsAreIgnored
+      ? targetRequiresObject
+      : node.nullable !== true &&
+        (node.type === 'object' ||
+          targetRequiresObject ||
+          (Array.isArray(node.allOf) && node.allOf.some(visit)) ||
+          ['anyOf', 'oneOf'].some(keyword => {
+            const branches = node[keyword];
 
-  if (
-    Array.isArray(source.allOf) &&
-    source.allOf.some(
-      branch => isObject(branch) && requiresObject(branch, resolver, ignoreRefSiblings)
-    )
-  )
-    return true;
+            return Array.isArray(branches) && branches.length > 0 && branches.every(visit);
+          }));
 
-  return ['anyOf', 'oneOf'].some(keyword => {
-    const branches = source[keyword];
+    answers.set(node, answer);
+    return answer;
+  };
 
-    return (
-      Array.isArray(branches) &&
-      branches.length > 0 &&
-      branches.every(
-        branch => isObject(branch) && requiresObject(branch, resolver, ignoreRefSiblings)
-      )
-    );
-  });
+  return visit(source);
 };
 
 const createReferenceInliner = (

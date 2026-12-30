@@ -716,7 +716,7 @@ def test_owned_model_export_preserves_authored_title_without_synthetic_title():
     assert named.model_json_schema()["title"] == "Authored"
 
 
-_A = {"type": "object", "properties": {"a": {"type": "string"}}}
+_A: dict[str, object] = {"type": "object", "properties": {"a": {"type": "string"}}}
 _B = {"type": "object", "properties": {"b": {"type": "number"}}}
 _UNTYPED = {"properties": {"c": {"type": "string"}}}
 _TEXT = {"type": "string"}
@@ -776,6 +776,48 @@ def test_draft7_reference_siblings_stay_ignored_by_object_closure():
         **schema,
         "definitions": {"A": {**_A, "additionalProperties": False}},
     }
+
+
+def test_draft7_nullable_ref_sibling_does_not_make_an_object_union_nullable():
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "anyOf": [{"$ref": "#/definitions/A", "nullable": True}, _B],
+        "definitions": {"A": _A},
+    }
+
+    assert prepare_json_schema_object_policy(schema)["type"] == "object"
+    with pytest.raises(ValidationError):
+        TypeAdapter(json_schema_to_pydantic_type(schema)).validate_python(None)
+
+
+@pytest.mark.parametrize(
+    "dialect, keyword",
+    [
+        pytest.param({}, "$defs", id="unversioned"),
+        pytest.param(
+            {"$schema": "http://json-schema.org/draft-07/schema#"},
+            "definitions",
+            id="draft-07",
+        ),
+    ],
+)
+def test_unused_self_referencing_union_terminates(dialect, keyword):
+    loop = {"anyOf": [{"$ref": f"#/{keyword}/Loop"}, _A]}
+    schema = {**dialect, "anyOf": [_A, _B], keyword: {"Loop": loop}}
+
+    prepared = prepare_json_schema_object_policy(schema)
+
+    assert prepared["type"] == "object"
+    assert "type" not in prepared[keyword]["Loop"]
+
+
+def test_open_single_branch_anyof_enforces_sibling_required():
+    schema = {"anyOf": [_A], "additionalProperties": True, "required": ["a"]}
+    adapter = TypeAdapter(json_schema_to_pydantic_type(schema))
+
+    assert adapter.validate_python({"a": "ok"}).model_dump() == {"a": "ok"}
+    with pytest.raises(ValidationError, match="required"):
+        adapter.validate_python({})
 
 
 def test_nullable_object_union_keeps_null_and_deep_chain_does_not_overflow():
