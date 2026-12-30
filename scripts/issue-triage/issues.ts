@@ -27,10 +27,9 @@ export const GitHubIssue = Schema.Struct({
   number: PositiveInt,
   title: Schema.NullOr(Schema.String),
   body: Schema.optionalKey(Schema.NullOr(Schema.String)),
-  html_url: Schema.String,
   state: Schema.Literals(['open', 'closed']),
   labels: Schema.Array(LabelName),
-  user: Schema.NullOr(Schema.Struct({ login: Schema.String, id: Schema.Number })),
+  user: Schema.NullOr(Login),
   closed_by: Schema.optionalKey(Schema.NullOr(Login)),
   pull_request: Schema.optionalKey(Schema.Unknown),
 });
@@ -40,10 +39,9 @@ export interface Issue {
   readonly number: number;
   readonly title: string;
   readonly body: string;
-  readonly url: string;
   readonly state: 'open' | 'closed';
   readonly labels: readonly string[];
-  readonly author: { readonly login: string; readonly id?: number };
+  readonly author: string | null;
   readonly closedByWorkflow: boolean;
   readonly isPullRequest: boolean;
 }
@@ -52,10 +50,9 @@ export const toIssue = (raw: typeof GitHubIssue.Type): Issue => ({
   number: raw.number,
   title: raw.title ?? '',
   body: raw.body ?? '',
-  url: raw.html_url,
   state: raw.state,
   labels: raw.labels.map(label => label.name),
-  author: raw.user ?? { login: 'unknown' },
+  author: raw.user?.login ?? null,
   closedByWorkflow: raw.closed_by?.login === WORKFLOW_BOT,
   isPullRequest: raw.pull_request !== undefined,
 });
@@ -74,12 +71,12 @@ export class Issues extends Context.Service<
   Issues,
   {
     readonly get: (number: number) => Op<Issue>;
-    readonly listOpen: (label: string) => Op<ReadonlyArray<number>>;
     readonly canWrite: (login: string) => Op<boolean>;
     readonly ensureLabel: (label: LabelSpec) => Op;
     readonly addLabels: (number: number, labels: ReadonlyArray<string>) => Op;
     readonly removeLabel: (number: number, label: string) => Op;
     readonly hasWorkflowComment: (number: number, marker: string) => Op<boolean>;
+    readonly repliedAfter: (number: number, marker: string, author: string) => Op<boolean>;
     readonly comment: (number: number, body: string) => Op;
     readonly setState: (
       number: number,
@@ -115,18 +112,6 @@ export class Issues extends Context.Service<
             request('GET', issue(number), GitHubIssue).pipe(
               Effect.map(toIssue),
               Effect.provideService(GitHub, github)
-            ),
-          listOpen: label =>
-            list(
-              `${repo}/issues?state=open&labels=${encodeURIComponent(label)}`,
-              Schema.Struct({
-                number: PositiveInt,
-                pull_request: Schema.optionalKey(Schema.Unknown),
-              })
-            ).pipe(
-              Effect.map(issues =>
-                issues.filter(item => item.pull_request === undefined).map(item => item.number)
-              )
             ),
           canWrite: login =>
             read(
@@ -173,6 +158,27 @@ export class Issues extends Context.Service<
                     comment.user?.login === WORKFLOW_BOT && (comment.body ?? '').includes(marker)
                 )
               )
+            ),
+          // True when `author` commented after the workflow's latest comment carrying `marker`.
+          repliedAfter: (number, marker, author) =>
+            list(
+              `${issue(number)}/comments`,
+              Schema.Struct({
+                user: Schema.NullOr(Login),
+                body: Schema.optionalKey(Schema.NullOr(Schema.String)),
+              })
+            ).pipe(
+              Effect.map(comments => {
+                const marked = comments.findLastIndex(
+                  comment =>
+                    comment.user?.login === WORKFLOW_BOT && (comment.body ?? '').includes(marker)
+                );
+
+                return (
+                  marked >= 0 &&
+                  comments.slice(marked + 1).some(comment => comment.user?.login === author)
+                );
+              })
             ),
           comment: (number, body) => send('POST', `${issue(number)}/comments`, { body }),
           setState: (number, state, reason) =>
