@@ -35,6 +35,6 @@
   ],
   "sideEffects": false,
   "dependencies": {
-    "@babel/helper-validator-identifier": "^8.1.5"
+    "@babel/helper-validator-identifier": "^8.1.8"
   }
 }

@@ -49,11 +49,11 @@
   "license": "ISC",
   "peerDependencies": {
     "@composio/core": "workspace:^",
-    "@google/adk": "^2.5.0"
+    "@google/adk": "^2.7.0"
   },
   "devDependencies": {
     "@composio/core": "workspace:*",
-    "@google/adk": "^2.5.0",
+    "@google/adk": "^2.7.0",
     "tsdown": "catalog:",
     "typescript": "catalog:",
     "vitest": "catalog:"
