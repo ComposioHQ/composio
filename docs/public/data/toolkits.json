@@ -9891,7 +9891,7 @@
     ],
     "toolCount": 235,
     "triggerCount": 0,
-    "version": "20261230_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "SUPABASE_ACCEPT_INVITE_EXTERNAL_JIT_ACCESS",
@@ -102230,7 +102230,7 @@
     ],
     "toolCount": 248,
     "triggerCount": 16,
-    "version": "20261208_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "LAUNCH_DARKLY_ADD_MEMBER_TO_TEAMS",
@@ -178233,7 +178233,7 @@
     ],
     "toolCount": 25,
     "triggerCount": 0,
-    "version": "00000000_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "AGENTY_MCP_CAPTURE_SCREENSHOT",
@@ -189175,7 +189175,7 @@
     ],
     "toolCount": 15,
     "triggerCount": 0,
-    "version": "00000000_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "ALPIC_MCP_CREATE_INTENT_CATEGORY",
@@ -189292,7 +189292,7 @@
                 "type": "string",
                 "description": "Scopes to request from the user, comma separated",
                 "required": false,
-                "default": "openid"
+                "default": "openid,profile,email,offline_access"
               }
             ]
           },
@@ -316807,7 +316807,7 @@
     ],
     "toolCount": 96,
     "triggerCount": 0,
-    "version": "20261211_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "COLLEGE_FOOTBALL_DATA_ADVANCED_BOX_SCORE",
@@ -333276,7 +333276,7 @@
     ],
     "toolCount": 25,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "CREATIFY_MCP_COMPOSER_ADS_READ",
@@ -364044,7 +364044,7 @@
     ],
     "toolCount": 14,
     "triggerCount": 0,
-    "version": "20261018_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "DESCRIPT_MCP_CANCEL_JOB",
@@ -398944,7 +398944,7 @@
     ],
     "toolCount": 19,
     "triggerCount": 0,
-    "version": "00000000_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "EVERWAY_MCP_ADD_ITINERARY_ITEM",
@@ -399081,7 +399081,7 @@
                 "type": "string",
                 "description": "Scopes to request from the user, comma separated",
                 "required": false,
-                "default": "openid,profile,email,offline_access"
+                "default": "mcp,offline_access"
               }
             ]
           },
@@ -415532,7 +415532,7 @@
     ],
     "toolCount": 3,
     "triggerCount": 0,
-    "version": "00000000_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "FIRSTMONDAY_MCP_GET_JOB",
@@ -429758,7 +429758,7 @@
     ],
     "toolCount": 10,
     "triggerCount": 0,
-    "version": "20261224_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "TRYFUNDABLE_GET_DEAL",
@@ -429767,8 +429767,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per lookup",
-            "discount": "100"
+            "description": "$0.06 per lookup",
+            "discount": "50"
           }
         }
       },
@@ -429779,8 +429779,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per lookup",
-            "discount": "100"
+            "description": "$0.06 per lookup",
+            "discount": "50"
           }
         }
       },
@@ -429791,8 +429791,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per lookup",
-            "discount": "100"
+            "description": "$0.06 per lookup",
+            "discount": "50"
           }
         }
       },
@@ -429803,8 +429803,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per deal row returned",
-            "discount": "100"
+            "description": "$0.06 per deal row returned",
+            "discount": "50"
           }
         }
       },
@@ -429815,8 +429815,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per row returned",
-            "discount": "100"
+            "description": "$0.06 per row returned",
+            "discount": "50"
           }
         }
       },
@@ -429827,8 +429827,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per row returned",
-            "discount": "100"
+            "description": "$0.06 per row returned",
+            "discount": "50"
           }
         }
       },
@@ -429839,8 +429839,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.01 per search with matches",
-            "discount": "100"
+            "description": "$0.01 per search with matches",
+            "discount": "50"
           }
         }
       },
@@ -429851,8 +429851,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per row returned",
-            "discount": "100"
+            "description": "$0.06 per row returned",
+            "discount": "50"
           }
         }
       },
@@ -429863,8 +429863,8 @@
         "instant": {
           "supported": true,
           "price": {
-            "description": "Limited time offer: free. $0.06 per row returned",
-            "discount": "100"
+            "description": "$0.06 per row returned",
+            "discount": "50"
           }
         }
       },
@@ -433419,7 +433419,7 @@
     ],
     "toolCount": 8,
     "triggerCount": 0,
-    "version": "00000000_00",
+    "version": "20270101_00",
     "tools": [
       {
         "slug": "GEMINI_NOTEBOOK_CREATE_NOTEBOOK",
@@ -433502,7 +433502,7 @@
                 "type": "string",
                 "description": "Scopes to request from the user, comma separated",
                 "required": false,
-                "default": "https://www.googleapis.com/auth/notebook,https://www.googleapis.com/auth/notebook.readonly"
+                "default": "https://www.googleapis.com/auth/notebook"
               }
             ]
           },
@@ -510604,7 +510604,7 @@
     ],
     "toolCount": 61,
     "triggerCount": 0,
-    "version": "20261225_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "INSTAGRAM_CREATE_CAROUSEL_CONTAINER",
@@ -561292,7 +561292,7 @@
     ],
     "toolCount": 11,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "LOTTIEFILES_MCP_CREATOR_ACCOUNT",
@@ -647394,7 +647394,7 @@
     ],
     "toolCount": 85,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "OPENSEO_MCP_ADD_RANK_TRACKING_KEYWORDS",
@@ -658609,7 +658609,7 @@
     ],
     "toolCount": 22,
     "triggerCount": 0,
-    "version": "00000000_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "PADLET_MCP_ANALYZE_POST_ATTACHMENTS",
@@ -730527,6 +730527,2429 @@
     ]
   },
   {
+    "slug": "red_hat_hybrid_cloud_console",
+    "name": "Red Hat Hybrid Cloud Console",
+    "logo": "https://logos.composio.dev/api/red_hat_hybrid_cloud_console",
+    "description": "Manage Red Hat Hybrid Cloud Console inventory, security, compliance, remediation, content, subscriptions, notifications, and related cloud services.",
+    "category": "it operations",
+    "authSchemes": [
+      "S2S_OAUTH2"
+    ],
+    "toolCount": 473,
+    "triggerCount": 0,
+    "version": "00000000_00",
+    "tools": [
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_ASSIGN_RULE",
+        "name": "Compliance Assign Rule",
+        "description": "Assign a Rule to a Tailoring; a timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_ASSIGN_RULES",
+        "name": "Compliance Assign Rules",
+        "description": "Bulk assign Rules to a Tailoring. The Compliance OpenAPI marks this operation deprecated and does not document a replacement. A timeout can leave the outcome uncertain. The list replaces the current one: rules left out are unassigned, and leaving out ids unassigns all of them. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_ASSIGN_SYSTEM",
+        "name": "Compliance Assign System",
+        "description": "Assign a System to a Policy; a timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_ASSIGN_SYSTEMS",
+        "name": "Compliance Assign Systems",
+        "description": "Bulk assign Systems to a Policy. The Compliance OpenAPI marks this operation deprecated and does not document a replacement. A timeout can leave the outcome uncertain. The list replaces the current one: systems left out are unassigned, and leaving out ids unassigns all of them. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_CREATE_POLICY",
+        "name": "Compliance Create Policy",
+        "description": "Create a Policy; a timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_CREATE_TAILORING",
+        "name": "Compliance Create Tailoring",
+        "description": "Create a Tailoring. The Compliance OpenAPI marks this operation deprecated and does not document a replacement. A timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_DELETE_POLICY",
+        "name": "Compliance Delete Policy",
+        "description": "Delete a Policy; a timeout can leave the outcome uncertain. Also deletes the policy's tailorings, system assignments and test results. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_DELETE_REPORT",
+        "name": "Compliance Delete Report",
+        "description": "Delete the test results of a report; a timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_POLICY",
+        "name": "Compliance Get Policy",
+        "description": "Get a compliance policy with its profile, OS major version, compliance threshold, business objective, and assigned-system count."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_PROFILE",
+        "name": "Compliance Get Profile",
+        "description": "Get a security-guide profile with its reference, title, description, and value overrides."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_PROFILE_RULE",
+        "name": "Compliance Get Profile Rule",
+        "description": "Return a Rule assigned to a Profile."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_PROFILE_TREE",
+        "name": "Compliance Get Profile Tree",
+        "description": "Return the Rule Tree of a Profile. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_REPORT",
+        "name": "Compliance Get Report",
+        "description": "Get a compliance report with its profile, threshold, compliance percentage, and assigned, compliant, reported, unsupported, and never-reported system counts."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_REPORT_SYSTEM",
+        "name": "Compliance Get Report System",
+        "description": "Return one system as recorded in a specific Compliance report, including its report-scoped system data; unlike COMPLIANCE_GET_SYSTEM, this requires both report and system IDs."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_REPORT_TEST_RESULT",
+        "name": "Compliance Get Report Test Result",
+        "description": "Get one test result from a compliance report, including its system, score, compliance and support state, security-guide version, and failed-rule count."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_REPORT_TEST_RESULT_RULE_TREE",
+        "name": "Compliance Get Report Test Result Rule Tree",
+        "description": "Return the Rule Tree of a Test Result."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_RULE",
+        "name": "Compliance Get Rule",
+        "description": "Get a rule from a security guide, including its title, severity, rationale, references, value checks, and remediation availability."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_RULE_GROUP",
+        "name": "Compliance Get Rule Group",
+        "description": "Get a security-guide rule group with its reference, title, rationale, description, and precedence."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_SECURITY_GUIDE",
+        "name": "Compliance Get Security Guide",
+        "description": "Get a SCAP security guide with its reference, title, version, description, and supported OS major version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_SECURITY_GUIDE_RULE_TREE",
+        "name": "Compliance Get Security Guide Rule Tree",
+        "description": "Return the Rule Tree of a Security Guide. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_SYSTEM",
+        "name": "Compliance Get System",
+        "description": "Return current Compliance information for one system by system ID; unlike COMPLIANCE_GET_REPORT_SYSTEM, this is not scoped to a report."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_TAILORING",
+        "name": "Compliance Get Tailoring",
+        "description": "Get a policy tailoring with its profile, security guide and version, OS version, and value overrides."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_TAILORING_FILE_JSON",
+        "name": "Compliance Get Tailoring File Json",
+        "description": "Download a specific policy tailoring as a managed JSON file using its policy ID and tailoring UUID or OS minor version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_TAILORING_FILE_TOML",
+        "name": "Compliance Get Tailoring File Toml",
+        "description": "Download a specific policy tailoring as a managed TOML osbuild blueprint generated by OpenSCAP, using its policy ID and tailoring UUID or OS minor version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_TAILORING_RULE_TREE",
+        "name": "Compliance Get Tailoring Rule Tree",
+        "description": "Return the Rule Tree of a Tailoring. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_GET_VALUE_DEFINITION",
+        "name": "Compliance Get Value Definition",
+        "description": "Return one editable profile value definition from a security guide, including its reference ID, title, description, value type, and default value."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_POLICIES",
+        "name": "Compliance List Policies",
+        "description": "List compliance policies with their profiles, OS major versions, thresholds, business objectives, and assigned-system counts; returns paging links and metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_POLICY_SYSTEMS",
+        "name": "Compliance List Policy Systems",
+        "description": "Return Systems assigned to a Policy."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_POLICY_SYSTEMS_OS",
+        "name": "Compliance List Policy Systems Os",
+        "description": "Return OS versions represented by systems available to a specific policy. This feature is frontend-only. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_PROFILES",
+        "name": "Compliance List Profiles",
+        "description": "List profiles for a security guide, including each profile's reference, title, description, and value overrides; returns paging links and metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_PROFILE_RULES",
+        "name": "Compliance List Profile Rules",
+        "description": "Return Rules assigned to a Profile."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORTS",
+        "name": "Compliance List Reports",
+        "description": "List paginated Compliance reports available to the account, with report metadata and optional filters; unlike COMPLIANCE_LIST_SYSTEM_REPORTS, this is not restricted to one system."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORTS_OS",
+        "name": "Compliance List Reports Os",
+        "description": "Return OS versions represented across Compliance reports. This feature is frontend-only. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORT_RULE_RESULTS",
+        "name": "Compliance List Report Rule Results",
+        "description": "Return Rule Results under a Report."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORT_STATS",
+        "name": "Compliance List Report Stats",
+        "description": "Return detailed stats for a Report. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORT_SYSTEMS",
+        "name": "Compliance List Report Systems",
+        "description": "Return Systems assigned to a Report."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORT_SYSTEMS_OS",
+        "name": "Compliance List Report Systems Os",
+        "description": "Return OS versions represented by systems in a specific Compliance report. This feature is frontend-only. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORT_TEST_RESULTS",
+        "name": "Compliance List Report Test Results",
+        "description": "Return Test Results under a Report."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORT_TEST_RESULTS_OS",
+        "name": "Compliance List Report Test Results Os",
+        "description": "Return OS versions represented by test results in a specific Compliance report. This feature is frontend-only. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_REPORT_TEST_RESULTS_SGS",
+        "name": "Compliance List Report Test Results Sgs",
+        "description": "Return the list of available Security Guide versions. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_RULES",
+        "name": "Compliance List Rules",
+        "description": "List rules for a security guide, including severity, rationale, references, value checks, and remediation availability; returns paging links and metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_RULE_GROUPS",
+        "name": "Compliance List Rule Groups",
+        "description": "List rule groups for a security guide, including each group's reference, title, rationale, description, and precedence; returns paging links and metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_SECURITY_GUIDES",
+        "name": "Compliance List Security Guides",
+        "description": "List SCAP security guides with their references, titles, versions, descriptions, and supported OS major versions; returns paging links and metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_SECURITY_GUIDES_OS",
+        "name": "Compliance List Security Guides Os",
+        "description": "List OS major versions covered by available security guides. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_SUPPORTED_PROFILES",
+        "name": "Compliance List Supported Profiles",
+        "description": "List paginated Compliance profiles supported by RHEL versions, including profile titles and reference IDs, with OS-version, title, and reference-ID filters."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_SYSTEMS",
+        "name": "Compliance List Systems",
+        "description": "List accessible systems with inventory state, groups, tags, OS versions, and assigned compliance policies; returns paging links and metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_SYSTEMS_OS",
+        "name": "Compliance List Systems Os",
+        "description": "List OS versions found on accessible systems. The Compliance OpenAPI marks this operation deprecated and does not document a replacement."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_SYSTEMS_POLICIES",
+        "name": "Compliance List Systems Policies",
+        "description": "Return Policies assigned to a System."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_SYSTEM_REPORTS",
+        "name": "Compliance List System Reports",
+        "description": "List paginated Compliance reports for one specific system, with report metadata and optional title filters; unlike COMPLIANCE_LIST_REPORTS, this requires a system ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_TAILORINGS",
+        "name": "Compliance List Tailorings",
+        "description": "List a policy's tailorings with their profiles, security-guide versions, OS versions, and value overrides; returns paging links and metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_TAILORING_RULES",
+        "name": "Compliance List Tailoring Rules",
+        "description": "Return Rules assigned to a Tailoring."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_LIST_VALUE_DEFINITIONS",
+        "name": "Compliance List Value Definitions",
+        "description": "List paginated editable profile fields for a security guide, returning value-definition metadata and supporting title and reference-ID filters."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_UNASSIGN_RULE",
+        "name": "Compliance Unassign Rule",
+        "description": "Unassign a Rule from a Tailoring; a timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_UNASSIGN_SYSTEM",
+        "name": "Compliance Unassign System",
+        "description": "Unassign a System from a Policy; a timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_UPDATE_POLICY",
+        "name": "Compliance Update Policy",
+        "description": "Update a Policy; a timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_COMPLIANCE_UPDATE_TAILORING",
+        "name": "Compliance Update Tailoring",
+        "description": "Replace a Tailoring's complete value-overrides map; overrides omitted from value_overrides are removed. A timeout can leave the outcome uncertain. Requires the Compliance administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_ADD_UPLOAD",
+        "name": "Content Sources Add Upload",
+        "description": "Add uploads to a repository; a timeout can leave the outcome uncertain. Creates a new snapshot of the repository. Requires the Repositories administrator role or repository upload permission."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_BULK_CREATE_REPOSITORIES",
+        "name": "Content Sources Bulk Create Repositories",
+        "description": "Bulk create repositories; a timeout can leave the outcome uncertain. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_BULK_DELETE_REPOSITORIES",
+        "name": "Content Sources Bulk Delete Repositories",
+        "description": "Bulk delete repositories; a timeout can leave the outcome uncertain. Also deletes all snapshots of the repository, takes it out of the templates that use it and cancels its running introspection or snapshot. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_BULK_DELETE_SNAPSHOTS",
+        "name": "Content Sources Bulk Delete Snapshots",
+        "description": "Delete several snapshots from a repository; a timeout can leave the outcome uncertain. Templates that use a deleted snapshot are switched to another snapshot of the repository. A published snapshot and the last snapshot of a repository cannot be deleted. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_BULK_EXPORT_REPOSITORIES",
+        "name": "Content Sources Bulk Export Repositories",
+        "description": "Bulk export repositories; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_BULK_IMPORT_REPOSITORIES",
+        "name": "Content Sources Bulk Import Repositories",
+        "description": "Bulk import repositories; a timeout can leave the outcome uncertain. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_BULK_REMOVE_RPMS",
+        "name": "Content Sources Bulk Remove Rpms",
+        "description": "Remove RPMs from the latest snapshot of an upload repository; a timeout can leave the outcome uncertain. Creates a new snapshot and updates templates that use the latest snapshot. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_CREATE_COVERAGE_REPORT",
+        "name": "Content Sources Create Coverage Report",
+        "description": "Create coverage report; a timeout can leave the outcome uncertain. Requires the Lightwell Lens feature to be enabled for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_CREATE_REPOSITORY",
+        "name": "Content Sources Create Repository",
+        "description": "Create Repository; a timeout can leave the outcome uncertain. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_CREATE_SNAPSHOT",
+        "name": "Content Sources Create Snapshot",
+        "description": "Snapshot a repository; a timeout can leave the outcome uncertain. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_CREATE_TEMPLATE",
+        "name": "Content Sources Create Template",
+        "description": "Create Template; a timeout can leave the outcome uncertain. Requires the Content Template administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_CREATE_UPLOAD",
+        "name": "Content Sources Create Upload",
+        "description": "Create an upload; a timeout can leave the outcome uncertain. Requires the Repositories administrator role or repository upload permission."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_DELETE_COVERAGE_REPORT",
+        "name": "Content Sources Delete Coverage Report",
+        "description": "Delete coverage report; a timeout can leave the outcome uncertain. Requires the Lightwell Lens feature to be enabled for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_DELETE_REPOSITORY",
+        "name": "Content Sources Delete Repository",
+        "description": "Delete a repository; a timeout can leave the outcome uncertain. Also deletes all snapshots of the repository, takes it out of the templates that use it and cancels its running introspection or snapshot. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_DELETE_SNAPSHOT",
+        "name": "Content Sources Delete Snapshot",
+        "description": "Delete a snapshot; a timeout can leave the outcome uncertain. Templates that use a deleted snapshot are switched to another snapshot of the repository. A published snapshot and the last snapshot of a repository cannot be deleted. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_DELETE_TEMPLATE",
+        "name": "Content Sources Delete Template",
+        "description": "Delete a template; a timeout can leave the outcome uncertain. Systems assigned to the template are unassigned. Requires the Content Template administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_DOWNLOAD_MAVEN_PACKAGE_FILE",
+        "name": "Content Sources Download Maven Package File",
+        "description": "Download a Maven Package File."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_DOWNLOAD_NPM_PACKAGE_FILE",
+        "name": "Content Sources Download Npm Package File",
+        "description": "Download one exact, case-sensitive npm package filename from a repository release as a managed file, up to 3 GiB; verify the listing SHA-256 when available."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_DOWNLOAD_PYTHON_PACKAGE_FILE",
+        "name": "Content Sources Download Python Package File",
+        "description": "Download a Python Package File."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_FETCH_GPG_KEY",
+        "name": "Content Sources Fetch Gpg Key",
+        "description": "Fetch gpgkey from URL; retry the read after a timeout. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_FETCH_TEMPLATE_ADVISORY_I_DS",
+        "name": "Content Sources Fetch Template Advisory I Ds",
+        "description": "Return the advisory IDs associated with one Content Sources template; this returns identifiers rather than full advisory records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_COVERAGE_REPORT",
+        "name": "Content Sources Get Coverage Report",
+        "description": "Get a coverage report by UUID, including processing status, package-match totals, ecosystem coverage counts and percentages, and CVE severity counts. Requires the Lightwell Lens feature to be enabled for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_GPG_KEY_FILE",
+        "name": "Content Sources Get Gpg Key File",
+        "description": "Get the GPG key file for a repository."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_JAVA_PACKAGE_DETAIL",
+        "name": "Content Sources Get Java Package Detail",
+        "description": "Get a Java package version from a repository, including its Maven group, author, license, project details, and available rebuilds."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_JS_PACKAGE_DETAIL",
+        "name": "Content Sources Get Js Package Detail",
+        "description": "Get one JavaScript package version from a repository, including its scope, rebuilds, and tarball filename, path, checksum, and size."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_JS_PACKAGE_VERSIONS",
+        "name": "Content Sources Get Js Package Versions",
+        "description": "List versions of a JavaScript package in a repository, including each version's rebuilds and tarball details."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_LATEST_REPO_CONFIGURATION_FILE",
+        "name": "Content Sources Get Latest Repo Configuration File",
+        "description": "Get latest configuration file for a repository."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_PYTHON_PACKAGE_DETAIL",
+        "name": "Content Sources Get Python Package Detail",
+        "description": "Return metadata and build records for one exact Python package name and version in a repository; unlike the versions tool, this selects a single release."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_PYTHON_PACKAGE_VERSIONS",
+        "name": "Content Sources Get Python Package Versions",
+        "description": "Return the upstream versions and rebuilds available for one Python package in a repository; unlike the detail tool, no exact version is selected."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_REPOSITORY",
+        "name": "Content Sources Get Repository",
+        "description": "Get a repository's configuration, content counts, introspection state, latest snapshot and task state, publication state, and URLs."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_REPO_CONFIGURATION_FILE",
+        "name": "Content Sources Get Repo Configuration File",
+        "description": "Get configuration file of a repository."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_TASK",
+        "name": "Content Sources Get Task",
+        "description": "Get a Content Sources task with its type, status, timestamps, error, related object, dependencies, and dependents."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_TEMPLATE",
+        "name": "Content Sources Get Template",
+        "description": "Get a repository template with its architecture, version, repositories, snapshots, RHSM environment, and latest update task."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_GET_TEMPLATE_REPO_CONFIGURATION_FILE",
+        "name": "Content Sources Get Template Repo Configuration File",
+        "description": "Get configuration file for all repositories in a template."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_INTROSPECT",
+        "name": "Content Sources Introspect",
+        "description": "Introspect a repository; a timeout can leave the outcome uncertain. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_COVERAGE_REPORTS",
+        "name": "Content Sources List Coverage Reports",
+        "description": "List coverage reports and return each matching resource with pagination metadata. Requires the Lightwell Lens feature to be enabled for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_COVERAGE_REPORT_PACKAGES",
+        "name": "Content Sources List Coverage Report Packages",
+        "description": "List coverage report packages. Requires the Lightwell Lens feature to be enabled for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_FEATURES",
+        "name": "Content Sources List Features",
+        "description": "List Features within the application, whether they are enabled, and whether the requesting user can use them."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_JAVA_PACKAGE_VERSIONS",
+        "name": "Content Sources List Java Package Versions",
+        "description": "Return all version builds for one Maven package selected by repository UUID, group ID, and artifact name."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_MAVEN_PACKAGE_FILES",
+        "name": "Content Sources List Maven Package Files",
+        "description": "List paginated Maven artifact files for one exact full release, including JARs, POMs, and classifiers; returns file metadata for selecting a later download."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_NPM_PACKAGE_FILES",
+        "name": "Content Sources List Npm Package Files",
+        "description": "List npm Package Files and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_PACKAGES",
+        "name": "Content Sources List Packages",
+        "description": "List Packages and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_POPULAR_REPOSITORIES",
+        "name": "Content Sources List Popular Repositories",
+        "description": "List paginated commonly used repository suggestions, optionally searching by repository name or URL; these are suggestions, not the account's configured repositories."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_PUBLIC_REPOSITORIES",
+        "name": "Content Sources List Public Repositories",
+        "description": "List paginated pre-created public repositories available to every account for image-building RPM searches; these entries do not appear in the normal repositories API."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_PYTHON_PACKAGE_FILES",
+        "name": "Content Sources List Python Package Files",
+        "description": "List paginated Python distribution-file metadata for one exact full release; use the returned filename and SHA-256 to select and verify a later download."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_REPOSITORIES",
+        "name": "Content Sources List Repositories",
+        "description": "List Repositories and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_REPOSITORIES_ENVIRONMENTS",
+        "name": "Content Sources List Repositories Environments",
+        "description": "List Repositories Environments."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_REPOSITORIES_PACKAGE_GROUPS",
+        "name": "Content Sources List Repositories Package Groups",
+        "description": "List Repositories Package Groups."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_REPOSITORIES_RPMS",
+        "name": "Content Sources List Repositories Rpms",
+        "description": "List Repositories RPMs and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_REPOSITORY_PARAMETERS",
+        "name": "Content Sources List Repository Parameters",
+        "description": "Return the supported architectures, distribution versions and minor versions, extended-release streams, and Red Hat product features used when creating repositories."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_SNAPSHOTS_BY_DATES",
+        "name": "Content Sources List Snapshots By Dates",
+        "description": "Get nearest snapshot by date for a list of repositories; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_SNAPSHOTS_FOR_REPOS",
+        "name": "Content Sources List Snapshots For Repos",
+        "description": "List snapshots of a repository."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_SNAPSHOTS_FOR_TEMPLATES",
+        "name": "Content Sources List Snapshots For Templates",
+        "description": "List snapshots for a template."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_SNAPSHOT_ERRATAS",
+        "name": "Content Sources List Snapshot Erratas",
+        "description": "List Snapshot Errata and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_SNAPSHOT_RPMS",
+        "name": "Content Sources List Snapshot Rpms",
+        "description": "List Snapshot RPMs and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_TASKS",
+        "name": "Content Sources List Tasks",
+        "description": "List Tasks and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_TEMPLATES",
+        "name": "Content Sources List Templates",
+        "description": "List Templates and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_TEMPLATE_ERRATAS",
+        "name": "Content Sources List Template Erratas",
+        "description": "List Template Errata and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_LIST_TEMPLATE_RPMS",
+        "name": "Content Sources List Template Rpms",
+        "description": "List Template RPMs and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_PUBLISH_SNAPSHOT",
+        "name": "Content Sources Publish Snapshot",
+        "description": "Publish or unpublish a snapshot; a timeout can leave the outcome uncertain. Only accounts allowed to administer partner repositories can use this tool."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_ENVIRONMENTS",
+        "name": "Content Sources Search Environments",
+        "description": "Search environments; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_PACKAGE_GROUP",
+        "name": "Content Sources Search Package Group",
+        "description": "Search package groups; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_REPOSITORY_MODULE_STREAMS",
+        "name": "Content Sources Search Repository Module Streams",
+        "description": "List modules and their streams for repositories; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_RPM",
+        "name": "Content Sources Search Rpm",
+        "description": "Search RPMs; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_SNAPSHOT_ENVIRONMENTS",
+        "name": "Content Sources Search Snapshot Environments",
+        "description": "Search environments within snapshots; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_SNAPSHOT_MODULE_STREAMS",
+        "name": "Content Sources Search Snapshot Module Streams",
+        "description": "List modules and their streams for snapshots; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_SNAPSHOT_PACKAGE_GROUPS",
+        "name": "Content Sources Search Snapshot Package Groups",
+        "description": "Search package groups within snapshots; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_SEARCH_SNAPSHOT_RPMS",
+        "name": "Content Sources Search Snapshot Rpms",
+        "description": "Search RPMs within snapshots; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_UPDATE_FULL_UPDATE_REPOSITORY",
+        "name": "Content Sources Update Full Update Repository",
+        "description": "Replace the complete Content Sources repository; left-out values are cleared; a timeout can leave the outcome uncertain. Changing url cancels the running introspection or snapshot and starts a new introspection, plus a new snapshot when snapshot is on. Turning snapshot on starts an introspection and a snapshot. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_UPDATE_PARTIAL_UPDATE_TEMPLATE",
+        "name": "Content Sources Update Partial Update Template",
+        "description": "Update selected attributes of a Content Sources template. If supplied, repository_uuids replaces the current repository list and removes any repositories left out of that list from the template. Requires the Content Template administrator role. A timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_UPDATE_REPOSITORY",
+        "name": "Content Sources Update Repository",
+        "description": "Partial Update Repository; a timeout can leave the outcome uncertain. Changing url cancels the running introspection or snapshot and starts a new introspection, plus a new snapshot when snapshot is on. Turning snapshot on starts an introspection and a snapshot. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_UPDATE_TEMPLATE",
+        "name": "Content Sources Update Template",
+        "description": "Replace the complete Content Sources template; left-out values are cleared. If supplied, repository_uuids replaces the current repository list and removes any repositories left out of that list from the template. Requires the Content Template administrator role. A timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_UPLOAD_CHUNK",
+        "name": "Content Sources Upload Chunk",
+        "description": "Upload a file chunk; a timeout can leave the outcome uncertain. Requires the Repositories administrator role or repository upload permission."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_CONTENT_SOURCES_VALIDATE_REPOSITORY_PARAMETERS",
+        "name": "Content Sources Validate Repository Parameters",
+        "description": "Validate parameters prior to creating a repository; retry the read after a timeout. Requires the Repositories administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_EXPORT_CREATE_EXPORT",
+        "name": "Export Create Export",
+        "description": "Schedule an export of stored Red Hat Hybrid Cloud Console data. The returned job ID and status can be used to monitor and download it. A timeout can leave the outcome uncertain; reconcile export state before replaying."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_EXPORT_DELETE_EXPORT",
+        "name": "Export Delete Export",
+        "description": "Delete an export job if it exists. A timeout can leave the outcome uncertain; reconcile export state before replaying."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_EXPORT_DOWNLOAD_EXPORT",
+        "name": "Export Download Export",
+        "description": "Download a completed stored-data export as a ZIP file."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_EXPORT_GET_EXPORT_STATUS",
+        "name": "Export Get Export Status",
+        "description": "Return an export job's identifier, lifecycle status, and source status."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_EXPORT_LIST_EXPORTS",
+        "name": "Export List Exports",
+        "description": "List export jobs and their lifecycle status one page at a time."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_COMPOSE_BLUEPRINT",
+        "name": "Image Builder Compose Blueprint",
+        "description": "Create new compose from blueprint; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_COMPOSE_IMAGE",
+        "name": "Image Builder Compose Image",
+        "description": "Compose image; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_CREATE_BLUEPRINT",
+        "name": "Image Builder Create Blueprint",
+        "description": "Create blueprint; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_DELETE_BLUEPRINT",
+        "name": "Image Builder Delete Blueprint",
+        "description": "Delete all versions of a blueprint. Deleted composes still count towards quota; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_DELETE_COMPOSE",
+        "name": "Image Builder Delete Compose",
+        "description": "Delete a compose. The compose still counts towards quota; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_EXPORT_BLUEPRINT",
+        "name": "Image Builder Export Blueprint",
+        "description": "Export a blueprint definition, including its distribution, description, content sources, customizations, bootc settings, snapshot date, and export metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_FIXUP_BLUEPRINT",
+        "name": "Image Builder Fixup Blueprint",
+        "description": "Apply linter fixes to a blueprint. This removes all stored user passwords from the updated blueprint; set them again in the Red Hat console before building images that need them. This Image Builder capability is experimental. A timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_ARCHITECTURES",
+        "name": "Image Builder Get Architectures",
+        "description": "Get the architectures and their image types available for a given distribution."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_BLUEPRINT",
+        "name": "Image Builder Get Blueprint",
+        "description": "Return one Image Builder blueprint by UUID, including its distribution, image requests, customizations, and metadata; select a version or omit it to get the latest."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_BLUEPRINT_COMPOSES",
+        "name": "Image Builder Get Blueprint Composes",
+        "description": "Get composes associated with a blueprint."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_COMPOSE_METADATA",
+        "name": "Image Builder Get Compose Metadata",
+        "description": "Get metadata of an image compose."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_COMPOSE_STATUS",
+        "name": "Image Builder Get Compose Status",
+        "description": "Get status of an image compose."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_DISTRIBUTION",
+        "name": "Image Builder Get Distribution",
+        "description": "Get details for a specific distribution."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_DISTRIBUTIONS",
+        "name": "Image Builder Get Distributions",
+        "description": "Get the distributions available to this user."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_OSCAP_CUSTOMIZATIONS",
+        "name": "Image Builder Get Oscap Customizations",
+        "description": "Get the customizations for a given distribution and profile."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_OSCAP_CUSTOMIZATIONS_FOR_POLICY",
+        "name": "Image Builder Get Oscap Customizations For Policy",
+        "description": "Get the customizations for a compliance policy."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_OSCAP_PROFILES",
+        "name": "Image Builder Get Oscap Profiles",
+        "description": "Get the available profiles for a given distribution."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_GET_PACKAGES",
+        "name": "Image Builder Get Packages",
+        "description": "Search packages available for an image distribution and architecture; returns package names and summaries with result count and paging links."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_LIST_BLUEPRINTS",
+        "name": "Image Builder List Blueprints",
+        "description": "Get a collection of blueprints."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_LIST_COMPOSES",
+        "name": "Image Builder List Composes",
+        "description": "Get a collection of previous compose requests for the logged in user."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_RECOMMEND_PACKAGE",
+        "name": "Image Builder Recommend Package",
+        "description": "List recommended packages; this read-only Image Builder capability is experimental."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_IMAGE_BUILDER_UPDATE_BLUEPRINT",
+        "name": "Image Builder Update Blueprint",
+        "description": "Replace the complete Image Builder blueprint; left-out values are cleared; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_ACK",
+        "name": "Insights Create Ack",
+        "description": "Add an acknowledgement for a rule by rule ID, or return the organization's existing acknowledgement for that rule; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_HOSTACK",
+        "name": "Insights Create Hostack",
+        "description": "Add an acknowledgement for a rule, by rule ID, system, and account; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_RATING",
+        "name": "Insights Create Rating",
+        "description": "Add or update a rating for a rule by rule ID and return the resulting rating; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_RULE_ACK_HOSTS",
+        "name": "Insights Create Rule Ack Hosts",
+        "description": "Acknowledge this rule for the specified hosts. For hosts that already have an acknowledgement on this rule, this overwrites the existing justification with the supplied one. A timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_RULE_UNACK_HOSTS",
+        "name": "Insights Create Rule Unack Hosts",
+        "description": "Delete acknowledgements for one or more hosts to this rule; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_USER_PREFERENCES",
+        "name": "Insights Create User Preferences",
+        "description": "Save the user's weekly report subscription choice and return the resulting subscription state; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_WEEKLYREPORTAUTOSUBSCRIBE",
+        "name": "Insights Create Weeklyreportautosubscribe",
+        "description": "Set the auto-subscription status of the current user to the supplied is_auto_subscribed value; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_CREATE_WEEKLYREPORTSUBSCRIPTION",
+        "name": "Insights Create Weeklyreportsubscription",
+        "description": "Set the subscription status of the current user to the supplied is_subscribed value; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_DELETE_ACK",
+        "name": "Insights Delete Ack",
+        "description": "Delete a rule acknowledgement by rule ID when it exists; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_DELETE_HOSTACK",
+        "name": "Insights Delete Hostack",
+        "description": "Delete a host-specific rule acknowledgement using the host acknowledgement ID returned by the list tool; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_ACK",
+        "name": "Insights Get Ack",
+        "description": "Display a specific acknowledgement (disabling) of a rule."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_DISABLED_RULES",
+        "name": "Insights Get Disabled Rules",
+        "description": "Get the detail on whether the given rule is disabled, and the scope, by rule_id."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_HOSTACK",
+        "name": "Insights Get Hostack",
+        "description": "Display a specific acknowledgement (disabling) of a rule on a system."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_KCS",
+        "name": "Insights Get Kcs",
+        "description": "Get active Advisor rules for a KCS solution node; returns the corresponding Red Hat Customer Portal rule URLs."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_PATHWAY",
+        "name": "Insights Get Pathway",
+        "description": "Returns an individual Pathway based on slug."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_PATHWAY_REPORTS",
+        "name": "Insights Get Pathway Reports",
+        "description": "Get the list of systems for each rule in this pathway."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_RATING",
+        "name": "Insights Get Rating",
+        "description": "Retrieve the ratings for a single rule."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_RULE",
+        "name": "Insights Get Rule",
+        "description": "Retrieve a single rule and its associated details."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_RULECATEGORY",
+        "name": "Insights Get Rulecategory",
+        "description": "Return one Insights rule category by integer ID; categories group rules by areas such as availability, stability, security, and performance."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_STATS_OVERVIEW",
+        "name": "Insights Get Stats Overview",
+        "description": "Return visible pathway counts and incident, critical, and important recommendation counts for the connected user."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_STATS_REPORTS",
+        "name": "Insights Get Stats Reports",
+        "description": "Show statistics of reports impacting across categories and risks."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_STATS_RULES",
+        "name": "Insights Get Stats Rules",
+        "description": "Show statistics of rule usage across categories and risks."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_STATS_SYSTEMS",
+        "name": "Insights Get Stats Systems",
+        "description": "Show statistics of systems being impacted across categories and risks."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_SYSTEM",
+        "name": "Insights Get System",
+        "description": "Retrieve the reports for a single system."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_SYSTEMTYPE",
+        "name": "Insights Get Systemtype",
+        "description": "Get one Advisor system type with its numeric ID, role, and product code."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_GET_TOPIC",
+        "name": "Insights Get Topic",
+        "description": "Retrieve a single topic by slug."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_ACKS",
+        "name": "Insights List Acks",
+        "description": "List the rules that have been acknowledged (disabled)."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_DISABLED_RULES",
+        "name": "Insights List Disabled Rules",
+        "description": "Shows a list of rules that are disabled, either organisation-wide (Ack) or system-specific (HostAck)."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_EXPORT_HITS",
+        "name": "Insights List Export Hits",
+        "description": "Get each host and all rules currently affecting it."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_EXPORT_REPORTS",
+        "name": "Insights List Export Reports",
+        "description": "Return filtered rule-system report rows with rule ID, host ID, report time, impact date, URL, and details; correlate IDs with the rule and system exports."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_EXPORT_RULES",
+        "name": "Insights List Export Rules",
+        "description": "Return filtered Insights rule definitions, including risk, category, resolution, playbook, reboot, and impacted-system data; unlike the reports export, this is rule metadata rather than rule-system rows."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_EXPORT_SYSTEMS",
+        "name": "Insights List Export Systems",
+        "description": "List of systems with details and hit counts."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_HOSTACKS",
+        "name": "Insights List Hostacks",
+        "description": "List host acknowledgements that hide Advisor rules for specific systems, including rule, system, justification, creator, and timestamps; returns paged results."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_KCS",
+        "name": "Insights List Kcs",
+        "description": "List active Advisor rules that have KCS solutions; returns each Red Hat Customer Portal rule URL and KCS solution node ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_PATHWAYS",
+        "name": "Insights List Pathways",
+        "description": "List Advisor pathways with descriptions, risk, publication state, playbook and reboot indicators, categories, and impacted-system and severity counts; returns paged results."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_PATHWAY_RULES",
+        "name": "Insights List Pathway Rules",
+        "description": "List paginated rules for one pathway slug, with category and text filters; the provider states that acknowledgements and host acknowledgements are not applied."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_PATHWAY_SYSTEMS",
+        "name": "Insights List Pathway Systems",
+        "description": "Get all impacted systems for an account for a specific Pathway."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_RATINGS",
+        "name": "Insights List Ratings",
+        "description": "List Advisor rules rated by the current user and the user's rating for each rule; returns paged results."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_RULECATEGORYS",
+        "name": "Insights List Rulecategorys",
+        "description": "Return all Insights rule categories in decreasing importance, including categories such as availability, stability, security, and performance; use GET_RULECATEGORY for one ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_RULES",
+        "name": "Insights List Rules",
+        "description": "List all active rules for this account."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_RULE_SYSTEMS",
+        "name": "Insights List Rule Systems",
+        "description": "List all systems affected by this rule."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_RULE_SYSTEMS_DETAILS",
+        "name": "Insights List Rule Systems Details",
+        "description": "List account systems whose current upload reports an Advisor rule, including system identity, upload and staleness dates, hit counts, OS, groups, tags, and workspaces; returns paged results."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_STATS",
+        "name": "Insights List Stats",
+        "description": "List links to the available Advisor statistics endpoints."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_SYSTEMS",
+        "name": "Insights List Systems",
+        "description": "Returns systems with their hit count and last upload time."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_SYSTEMTYPES",
+        "name": "Insights List Systemtypes",
+        "description": "List all Advisor system types with their numeric IDs, roles, and product codes."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_SYSTEM_REPORTS",
+        "name": "Insights List System Reports",
+        "description": "Return the latest reports for an inventory host whose active rules are not acknowledged by the organization; return an empty list when the host is not found."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_TOPICS",
+        "name": "Insights List Topics",
+        "description": "List the rule topics and their impacted systems counts."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_TOPIC_RULES_WITH_TAGS",
+        "name": "Insights List Topic Rules With Tags",
+        "description": "Lists the available rules that have this tag."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_TOPIC_SYSTEMS",
+        "name": "Insights List Topic Systems",
+        "description": "List all systems affected by this rule topic."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_USER_PREFERENCES",
+        "name": "Insights List User Preferences",
+        "description": "Get the account-wide show-satellite-hosts setting and the user's weekly report subscription setting, with Data-Driven Forms display metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_WEEKLYREPORTAUTOSUBSCRIBES",
+        "name": "Insights List Weeklyreportautosubscribes",
+        "description": "Return the organization's weekly-report automatic-subscription status and organization ID; unlike LIST_WEEKLYREPORTSUBSCRIPTIONS, this is the account auto-subscription setting."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_LIST_WEEKLYREPORTSUBSCRIPTIONS",
+        "name": "Insights List Weeklyreportsubscriptions",
+        "description": "Return the current user's weekly-report subscription status for this account; unlike LIST_WEEKLYREPORTAUTOSUBSCRIBES, this is the user's explicit subscription."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_UPDATE_ACK",
+        "name": "Insights Update Ack",
+        "description": "Update a rule acknowledgement by rule ID and optionally replace its justification; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INSIGHTS_UPDATE_HOSTACK",
+        "name": "Insights Update Hostack",
+        "description": "Update the justification for this host acknowledgement; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_CREATE_ENDPOINT",
+        "name": "Integrations Create Endpoint",
+        "description": "Create a third-party integration endpoint without setting credential properties; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_DELETE_ENDPOINT",
+        "name": "Integrations Delete Endpoint",
+        "description": "Delete a non-system integration endpoint and unlink it from behavior groups; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_DISABLE_ENDPOINT",
+        "name": "Integrations Disable Endpoint",
+        "description": "Disable an integration endpoint while retaining its configuration; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_ENABLE_ENDPOINT",
+        "name": "Integrations Enable Endpoint",
+        "description": "Enable an integration endpoint for subsequent notification operations; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_GET_DETAILED_ENDPOINT_HISTORY",
+        "name": "Integrations Get Detailed Endpoint History",
+        "description": "Retrieve extended outcome details for one endpoint notification history entry."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_GET_ENDPOINT",
+        "name": "Integrations Get Endpoint",
+        "description": "Retrieve the public, non-credential information for one integration endpoint."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_GET_ENDPOINT_HISTORY",
+        "name": "Integrations Get Endpoint History",
+        "description": "Return notification delivery history for one integration endpoint."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_GET_OR_CREATE_DRAWER_SUBSCRIPTION_ENDPOINT",
+        "name": "Integrations Get Or Create Drawer Subscription Endpoint",
+        "description": "Get or create the system drawer subscription endpoint for an RBAC audience; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_GET_OR_CREATE_EMAIL_SUBSCRIPTION_ENDPOINT",
+        "name": "Integrations Get Or Create Email Subscription Endpoint",
+        "description": "Get or create the system email subscription endpoint for an RBAC audience; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_LIST_ENDPOINTS",
+        "name": "Integrations List Endpoints",
+        "description": "List integration endpoints with provider filters and pagination controls."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_TEST_ENDPOINT",
+        "name": "Integrations Test Endpoint",
+        "description": "Send one test notification through an integration endpoint; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_UPDATE_ENDPOINT",
+        "name": "Integrations Update Endpoint",
+        "description": "Replace the complete integration endpoint configuration without setting credential properties; left-out values are cleared; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INTEGRATIONS_UPDATE_EVENT_TYPES_LINKED_TO_ENDPOINT",
+        "name": "Integrations Update Event Types Linked To Endpoint",
+        "description": "Replace the complete list of event types linked to an integration endpoint. Red Hat deletes every existing behavior group that uses the endpoint and creates an Integration <endpoint name> behavior group for the supplied event types; left-out links are removed. A timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_ADD_HOST_LIST_TO_GROUP",
+        "name": "Inventory Add Host List To Group",
+        "description": "Add host IDs to the provided group; requires inventory:groups:write; a timeout can leave the outcome uncertain. Hosts that are in another group are moved out of it."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_CLONE_VIEW",
+        "name": "Inventory Clone View",
+        "description": "Clone an inventory view; this Inventory capability is beta; requires inventory:views:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_CREATE_GROUP",
+        "name": "Inventory Create Group",
+        "description": "Create a new group matching the provided name and list of hosts IDs; requires inventory:groups:write; a timeout can leave the outcome uncertain. Hosts that are in another group are moved out of it."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_CREATE_STALENESS",
+        "name": "Inventory Create Staleness",
+        "description": "Create account staleness record; requires staleness:staleness:write; a timeout can leave the outcome uncertain. Hosts that pass the configured deletion time are removed from Inventory."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_CREATE_VIEW",
+        "name": "Inventory Create View",
+        "description": "Create a new inventory view; this Inventory capability is beta; requires inventory:views:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_ALL_HOSTS",
+        "name": "Inventory Delete All Hosts",
+        "description": "Delete all hosts on the account; this irreversibly deletes all hosts in the organization; requires inventory:hosts:write; a timeout can leave the outcome uncertain. Also deletes the hosts' Compliance results and policy assignments and removes them from Patch."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_DEFAULT_VIEW",
+        "name": "Inventory Delete Default View",
+        "description": "Unpin the default view; this Inventory capability is beta; requires inventory:views:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_GROUPS",
+        "name": "Inventory Delete Groups",
+        "description": "Delete a list of groups; requires inventory:groups:write; a timeout can leave the outcome uncertain. Hosts in the groups are kept and become ungrouped; the RBAC workspace of each group is deleted too. The ungrouped group cannot be deleted."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_HOSTS_BY_FILTER",
+        "name": "Inventory Delete Hosts By Filter",
+        "description": "Delete the entire list of hosts filtered by the given parameters; at least one nonempty filter is required, and every host matching a broad filter can be deleted; requires inventory:hosts:write; a timeout can leave the outcome uncertain. Also deletes the hosts' Compliance results and policy assignments and removes them from Patch."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_HOSTS_FROM_DIFFERENT_GROUPS",
+        "name": "Inventory Delete Hosts From Different Groups",
+        "description": "Delete a list of hosts from the groups they are in; requires inventory:groups:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_HOSTS_FROM_GROUP",
+        "name": "Inventory Delete Hosts From Group",
+        "description": "Delete one or more hosts from a group; requires inventory:groups:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_HOST_BY_ID",
+        "name": "Inventory Delete Host By Id",
+        "description": "Delete hosts by IDs; requires inventory:hosts:write; a timeout can leave the outcome uncertain. Also deletes the hosts' Compliance results and policy assignments and removes them from Patch."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_STALENESS",
+        "name": "Inventory Delete Staleness",
+        "description": "Delete an account staleness; requires staleness:staleness:write; a timeout can leave the outcome uncertain. The default staleness and deletion times apply again."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_DELETE_VIEW",
+        "name": "Inventory Delete View",
+        "description": "Delete an inventory view; this Inventory capability is beta; requires inventory:views:write; a timeout can leave the outcome uncertain. Only the creator of the view can do this; system views cannot be changed or deleted."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_DEFAULT_STALENESS",
+        "name": "Inventory Get Default Staleness",
+        "description": "Return Red Hat's default conventional and immutable host stale, warning, and deletion thresholds in seconds; requires staleness:staleness:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_GROUPS_BY_ID",
+        "name": "Inventory Get Groups By Id",
+        "description": "Find groups by their IDs; requires inventory:groups:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_HOST_BY_ID",
+        "name": "Inventory Get Host By Id",
+        "description": "Find hosts by their IDs; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_HOST_EXISTS",
+        "name": "Inventory Get Host Exists",
+        "description": "Find one host by insights_id, if it exists; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_HOST_SYSTEM_PROFILE_BY_ID",
+        "name": "Inventory Get Host System Profile By Id",
+        "description": "Return one or more hosts system profile; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_HOST_TAGS",
+        "name": "Inventory Get Host Tags",
+        "description": "Get the tags on a host; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_HOST_TAG_COUNT",
+        "name": "Inventory Get Host Tag Count",
+        "description": "Get the number of tags on a host or hosts; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_HOST_VIEWS",
+        "name": "Inventory Get Host Views",
+        "description": "Read aggregated host and application data; this Inventory capability is beta; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_OPERATING_SYSTEM",
+        "name": "Inventory Get Operating System",
+        "description": "Get all operating system versions and counts on the account; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_SAP_SIDS",
+        "name": "Inventory Get Sap Sids",
+        "description": "Get all sap sids values and counts on the account; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_SAP_SYSTEM",
+        "name": "Inventory Get Sap System",
+        "description": "Get all sap system values and counts on the account; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_STALENESS",
+        "name": "Inventory Get Staleness",
+        "description": "Return the account's configured conventional and immutable host stale, warning, and deletion thresholds in seconds; requires staleness:staleness:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_TAGS",
+        "name": "Inventory Get Tags",
+        "description": "Get the active host tags for a given account; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_GET_VIEW_BY_ID",
+        "name": "Inventory Get View By Id",
+        "description": "Get a single inventory view; this Inventory capability is beta; requires inventory:views:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_LIST_GROUPS",
+        "name": "Inventory List Groups",
+        "description": "List groups; requires inventory:groups:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_LIST_HOSTS",
+        "name": "Inventory List Hosts",
+        "description": "List hosts; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_LIST_HOSTS_BY_GROUP",
+        "name": "Inventory List Hosts By Group",
+        "description": "List hosts in a group; requires inventory:hosts:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_LIST_RESOURCE_TYPES",
+        "name": "Inventory List Resource Types",
+        "description": "List available RBAC resource types with each type's value, path, and resource count; requires the RBAC administrator permission rbac:*:*."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_LIST_RESOURCE_TYPE_GROUPS",
+        "name": "Inventory List Resource Type Groups",
+        "description": "List inventory groups in RBAC resource-type format with group details and host counts; requires the RBAC administrator permission rbac:*:*."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_LIST_VIEWS",
+        "name": "Inventory List Views",
+        "description": "List inventory views; this Inventory capability is beta; requires inventory:views:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_MERGE_FACTS",
+        "name": "Inventory Merge Facts",
+        "description": "Merge facts under a namespace; requires inventory:hosts:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_PATCH_GROUP_BY_ID",
+        "name": "Inventory Patch Group By Id",
+        "description": "Update a group's name or host membership. host_ids replaces the complete membership list: hosts left out of it become ungrouped, an empty list removes all hosts, and leaving out the field keeps the current hosts. Hosts that are in another group are moved out of it. Requires inventory:groups:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_PATCH_HOST_BY_ID",
+        "name": "Inventory Patch Host By Id",
+        "description": "Update the Ansible host name or display name of one or more inventory hosts; requires inventory:hosts:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_PATCH_VIEW",
+        "name": "Inventory Patch View",
+        "description": "Update an inventory view; this Inventory capability is beta; requires inventory:views:write; a timeout can leave the outcome uncertain. Only the creator of the view can do this; system views cannot be changed or deleted."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_REPLACE_FACTS",
+        "name": "Inventory Replace Facts",
+        "description": "Replace the complete set of facts under a host namespace; left-out facts are cleared; requires inventory:hosts:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_SET_DEFAULT_VIEW",
+        "name": "Inventory Set Default View",
+        "description": "Set the default view; this Inventory capability is beta; requires inventory:views:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_UPDATE_HOST_CHECKIN",
+        "name": "Inventory Update Host Checkin",
+        "description": "Update staleness timestamps for a host matching the provided facts; requires inventory:hosts:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_INVENTORY_UPDATE_STALENESS",
+        "name": "Inventory Update Staleness",
+        "description": "Update account staleness record; requires staleness:staleness:write; a timeout can leave the outcome uncertain. Hosts that pass the configured deletion time are removed from Inventory."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_MALWARE_DETECTION_GET_HITS",
+        "name": "Malware Detection Get Hits",
+        "description": "Return one page of malware detection hits, with filters and a continuation cursor. Requires a Malware detection viewer, editor or administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_APPEND_BEHAVIOR_GROUP_TO_EVENT_TYPE",
+        "name": "Notifications Append Behavior Group To Event Type",
+        "description": "Add a behavior group to the given event type; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_CREATE_BEHAVIOR_GROUP",
+        "name": "Notifications Create Behavior Group",
+        "description": "Create a behavior group; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_DELETE_BEHAVIOR_GROUP",
+        "name": "Notifications Delete Behavior Group",
+        "description": "Delete a behavior group; a timeout can leave the outcome uncertain. Also deletes all of its configured actions. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_DELETE_BEHAVIOR_GROUP_FROM_EVENT_TYPE",
+        "name": "Notifications Delete Behavior Group From Event Type",
+        "description": "Delete a behavior group from an event type; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_FIND_BEHAVIOR_GROUPS_BY_BUNDLE_ID",
+        "name": "Notifications Find Behavior Groups By Bundle Id",
+        "description": "List behavior groups in a bundle."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_GET_APPLICATION_BY_NAME_AND_BUNDLE_NAME",
+        "name": "Notifications Get Application By Name And Bundle Name",
+        "description": "Retrieve an application by bundle and application names."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_GET_BUNDLE_BY_NAME",
+        "name": "Notifications Get Bundle By Name",
+        "description": "Return one Notifications bundle selected by name, including its bundle details; use the facets tools when only filter choices are needed."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_GET_DAILY_DIGEST_TIME_PREFERENCE",
+        "name": "Notifications Get Daily Digest Time Preference",
+        "description": "Retrieve the daily digest time."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_GET_DRAWER_ENTRIES",
+        "name": "Notifications Get Drawer Entries",
+        "description": "Retrieve drawer notifications entries."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_GET_EVENTS",
+        "name": "Notifications Get Events",
+        "description": "Retrieve the event log entries. Requires permission to read notification events, which the default viewer role does not include."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_GET_EVENT_TYPES_BY_NAME_AND_BUNDLE_AND_APPLICATION_NAME",
+        "name": "Notifications Get Event Types By Name And Bundle And Application Name",
+        "description": "Retrieve an event type by bundle, application and event type names."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_LIST_APPLICATIONS_FACETS",
+        "name": "Notifications List Applications Facets",
+        "description": "Return configured notification applications for filter UIs, including each application ID, name, and display name; optionally restrict results by bundle name."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_LIST_BEHAVIOR_GROUPS_AFFECTED_BY_REMOVAL_OF_ENDPOINT",
+        "name": "Notifications List Behavior Groups Affected By Removal Of Endpoint",
+        "description": "List the behavior groups affected by the removal of an endpoint."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_LIST_BUNDLE_FACETS",
+        "name": "Notifications List Bundle Facets",
+        "description": "List configured notification bundles for UI filters; returns each bundle's name, display name, and ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_LIST_EVENT_TYPES",
+        "name": "Notifications List Event Types",
+        "description": "List all event types and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_LIST_EVENT_TYPES_AFFECTED_BY_REMOVAL_OF_BEHAVIOR_GROUP",
+        "name": "Notifications List Event Types Affected By Removal Of Behavior Group",
+        "description": "List the event types affected by the removal of a behavior group."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_LIST_LINKED_BEHAVIOR_GROUPS",
+        "name": "Notifications List Linked Behavior Groups",
+        "description": "List the behavior groups linked to an event type."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_LIST_SEVERITIES",
+        "name": "Notifications List Severities",
+        "description": "Return the notification severity values currently available for selecting or filtering event severities."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_SAVE_DAILY_DIGEST_TIME_PREFERENCE",
+        "name": "Notifications Save Daily Digest Time Preference",
+        "description": "Set the daily digest time; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_UPDATE_BEHAVIOR_GROUP",
+        "name": "Notifications Update Behavior Group",
+        "description": "Update a behavior group; endpoint_ids and event_type_ids replace their complete stored lists, so left-out members are removed; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_UPDATE_BEHAVIOR_GROUP_ACTIONS",
+        "name": "Notifications Update Behavior Group Actions",
+        "description": "Replace the complete list of behavior group actions; left-out actions are removed; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_UPDATE_EVENT_TYPE_BEHAVIORS",
+        "name": "Notifications Update Event Type Behaviors",
+        "description": "Replace the complete list of behavior groups for an event type; left-out groups are removed; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_UPDATE_EVENT_TYPE_ENDPOINTS",
+        "name": "Notifications Update Event Type Endpoints",
+        "description": "Replace the complete list of endpoints for an event type; left-out endpoints are removed; a timeout can leave the outcome uncertain. Requires the Notifications administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_NOTIFICATIONS_UPDATE_NOTIFICATION_READ_STATUS",
+        "name": "Notifications Update Notification Read Status",
+        "description": "Update drawer notifications status; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_ADVISORIES",
+        "name": "Patch Export Advisories",
+        "description": "Export filtered advisories applicable across the account's systems as one unpaginated managed JSON file, up to 64 MiB; use LIST_ADVISORIES for paginated records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_ADVISORY_SYSTEMS",
+        "name": "Patch Export Advisory Systems",
+        "description": "Export filtered systems to which one advisory applies as one unpaginated managed JSON file, up to 64 MiB; requires an advisory ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_PACKAGES",
+        "name": "Patch Export Packages",
+        "description": "Export filtered installed-package data across the account's systems as one unpaginated managed JSON file, up to 64 MiB; use LIST_PACKAGES for paginated records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_PACKAGE_SYSTEMS",
+        "name": "Patch Export Package Systems",
+        "description": "Export filtered systems with one package installed as one unpaginated managed JSON file, up to 64 MiB; unlike LIST_PACKAGE_SYSTEMS, this returns a file rather than a page."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_SYSTEMS",
+        "name": "Patch Export Systems",
+        "description": "Export filtered Patch system records for the account as one unpaginated managed JSON file, up to 64 MiB; use LIST_SYSTEMS for paginated records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_SYSTEM_ADVISORIES",
+        "name": "Patch Export System Advisories",
+        "description": "Export filtered advisories applicable to one inventory system as one unpaginated managed JSON file, up to 64 MiB; requires an inventory ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_SYSTEM_PACKAGES",
+        "name": "Patch Export System Packages",
+        "description": "Export filtered package details for one inventory system as one unpaginated managed JSON file, up to 64 MiB; use GET_SYSTEM_PACKAGES for paginated records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_EXPORT_TEMPLATE_SYSTEMS",
+        "name": "Patch Export Template Systems",
+        "description": "Export systems belonging to a template."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_GET_ADVISORY",
+        "name": "Patch Get Advisory",
+        "description": "Get an advisory by name, including its type, severity, CVEs, packages, dates, reboot requirement, references, synopsis, description, solution, and release versions."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_GET_LATEST_PACKAGE",
+        "name": "Patch Get Latest Package",
+        "description": "Return metadata of selected package."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_GET_SYSTEM",
+        "name": "Patch Get System",
+        "description": "Return details about a system by given inventory id."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_GET_SYSTEM_PACKAGES",
+        "name": "Patch Get System Packages",
+        "description": "List paginated package records for one inventory system, including package and update-status data; unlike EXPORT_SYSTEM_PACKAGES, this returns a page rather than a file."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_GET_SYSTEM_VMAAS_JSON",
+        "name": "Patch Get System Vmaas Json",
+        "description": "Return system's json request for VMaaS."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_GET_SYSTEM_YUM_UPDATES",
+        "name": "Patch Get System Yum Updates",
+        "description": "Return system's yum_updates (client side evaluation data)."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_ADVISORIES",
+        "name": "Patch List Advisories",
+        "description": "List paginated full advisory records applicable across the account's systems, with advisory, system, group, tag, and workload filters; use LIST_ADVISORIES_IDS for identifiers only."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_ADVISORIES_IDS",
+        "name": "Patch List Advisories Ids",
+        "description": "List paginated advisory identifiers applicable across the account's systems; unlike LIST_ADVISORIES, this omits full advisory records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_ADVISORY_SYSTEMS",
+        "name": "Patch List Advisory Systems",
+        "description": "List paginated full system records to which one advisory applies, with status, template, OS, group, tag, and workload filters; use the IDS variant for identifiers only."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_ADVISORY_SYSTEMS_IDS",
+        "name": "Patch List Advisory Systems Ids",
+        "description": "List paginated system identifiers to which one advisory applies; unlike LIST_ADVISORY_SYSTEMS, this omits full system records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_PACKAGES",
+        "name": "Patch List Packages",
+        "description": "List paginated full installed-package records across the account's systems, with package, system-count, group, tag, and workload filters; use EXPORT_PACKAGES for an unpaginated file."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_PACKAGE_SYSTEMS",
+        "name": "Patch List Package Systems",
+        "description": "List paginated full system records with one package installed, including Satellite and updatable filters; use the IDS variant for identifiers only."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_PACKAGE_SYSTEMS_IDS",
+        "name": "Patch List Package Systems Ids",
+        "description": "List paginated system identifiers with one package installed; unlike LIST_PACKAGE_SYSTEMS, this omits full system records and the updatable filter."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_PACKAGE_VERSIONS",
+        "name": "Patch List Package Versions",
+        "description": "Return all package versions installed on some system."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_SYSTEMS",
+        "name": "Patch List Systems",
+        "description": "List paginated full Patch system records with package, advisory, staleness, template, OS, group, tag, and workload filters; use LIST_SYSTEMS_IDS for identifiers only."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_SYSTEMS_BY_IDS",
+        "name": "Patch List Systems By Ids",
+        "description": "List systems by inventory IDs; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_SYSTEMS_IDS",
+        "name": "Patch List Systems Ids",
+        "description": "List paginated Patch system identifiers using account system filters; unlike LIST_SYSTEMS, this omits full system records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_SYSTEM_ADVISORIES",
+        "name": "Patch List System Advisories",
+        "description": "List paginated full advisory records applicable to one inventory system, with search, type, severity, and publication-date filters; use the IDS variant for identifiers only."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_SYSTEM_ADVISORIES_IDS",
+        "name": "Patch List System Advisories Ids",
+        "description": "List paginated advisory identifiers applicable to one inventory system; unlike LIST_SYSTEM_ADVISORIES, this omits full advisory records."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_SYSTEM_TAGS",
+        "name": "Patch List System Tags",
+        "description": "Return systems tags applicable to this application."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_TEMPLATES",
+        "name": "Patch List Templates",
+        "description": "Show all templates for an account."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_TEMPLATE_SYSTEMS",
+        "name": "Patch List Template Systems",
+        "description": "List paginated full system records applicable to one Patch template, with OS, group, tag, and workload filters; use the IDS variant for identifiers only."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_LIST_TEMPLATE_SYSTEMS_IDS",
+        "name": "Patch List Template Systems Ids",
+        "description": "List paginated system identifiers applicable to one Patch template; unlike LIST_TEMPLATE_SYSTEMS, this omits full system records and supports fewer filters."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_REMOVE_TEMPLATE_SYSTEMS",
+        "name": "Patch Remove Template Systems",
+        "description": "Remove systems from template; a timeout can leave the outcome uncertain. Requires the Content Template administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_UPDATE_TEMPLATE_SYSTEMS",
+        "name": "Patch Update Template Systems",
+        "description": "Add systems to a template; a timeout can leave the outcome uncertain. A system can have only one template, so a system from another template is moved to this one. Requires the Content Template administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_VIEW_ADVISORIES_SYSTEMS",
+        "name": "Patch View Advisories Systems",
+        "description": "View advisory-system pairs for selected systems and installable advisories; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PATCH_VIEW_SYSTEMS_ADVISORIES",
+        "name": "Patch View Systems Advisories",
+        "description": "View system-advisory pairs for selected systems and installable advisories; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PLAYBOOK_DISPATCHER_LIST_RUNS",
+        "name": "Playbook Dispatcher List Runs",
+        "description": "List Playbook runs for the connected Red Hat account."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_PLAYBOOK_DISPATCHER_LIST_RUN_HOSTS",
+        "name": "Playbook Dispatcher List Run Hosts",
+        "description": "List hosts involved in Playbook runs. A host involved in multiple runs appears once per run; Red Hat does not merge or deduplicate those entries."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_ADD_PRINCIPAL_TO_GROUP",
+        "name": "Rbac Add Principal To Group",
+        "description": "Update group membership by adding users to the group; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_ADD_ROLE_TO_GROUP",
+        "name": "Rbac Add Role To Group",
+        "description": "Update a group's access by adding a role to the group; a timeout can leave the outcome uncertain. Changing the Default access group turns it into the organization's own group, Custom default access. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_CREATE_GROUP",
+        "name": "Rbac Create Group",
+        "description": "Create a group in a tenant; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_CREATE_ROLE",
+        "name": "Rbac Create Role",
+        "description": "Create a role for a tenant; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_DELETE_GROUP",
+        "name": "Rbac Delete Group",
+        "description": "Delete a group in the tenant; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_DELETE_PRINCIPAL_FROM_GROUP",
+        "name": "Rbac Delete Principal From Group",
+        "description": "Update group membership by removing user or service-account principals from the group; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_DELETE_ROLE",
+        "name": "Rbac Delete Role",
+        "description": "Delete a role in the tenant; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_DELETE_ROLE_FROM_GROUP",
+        "name": "Rbac Delete Role From Group",
+        "description": "Update a group's access by removing roles from the group; a timeout can leave the outcome uncertain. Changing the Default access group turns it into the organization's own group, Custom default access. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_GET_GROUP",
+        "name": "Rbac Get Group",
+        "description": "Return one tenant RBAC group by UUID, including its name, principals, roles, timestamps, and default or system flags. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_GET_OPT_IN_STATUS",
+        "name": "Rbac Get Opt In Status",
+        "description": "Get whether the current tenant has opted into V2."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_GET_PRINCIPALS_FROM_GROUP",
+        "name": "Rbac Get Principals From Group",
+        "description": "Get a list of principals from a group in the tenant. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_GET_ROLE",
+        "name": "Rbac Get Role",
+        "description": "Return one tenant RBAC role by UUID, including its name, description, access rules, permissions, counts, and default or system flags. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_LIST_GROUPS",
+        "name": "Rbac List Groups",
+        "description": "List paginated tenant RBAC groups with membership, role, UUID, scope, and default or system filters; results default to ascending group-name order. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_LIST_PERMISSIONS",
+        "name": "Rbac List Permissions",
+        "description": "List the permissions for a tenant. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_LIST_PERMISSION_OPTIONS",
+        "name": "Rbac List Permission Options",
+        "description": "List the available options for fields of permissions for a tenant. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_LIST_PRINCIPALS",
+        "name": "Rbac List Principals",
+        "description": "List the principals for a tenant. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_LIST_ROLES",
+        "name": "Rbac List Roles",
+        "description": "List paginated tenant RBAC roles with name, scope, principal, application, permission, and tenant filters; results default to ascending role-name order. Requires RBAC read access, for example the User Access administrator role; without it only system roles can be listed."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_LIST_ROLES_FOR_GROUPS",
+        "name": "Rbac List Roles For Groups",
+        "description": "List the roles for a group in the tenant. Requires RBAC read access, for example the User Access administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_PATCH_ROLE",
+        "name": "Rbac Patch Role",
+        "description": "Patch a role in the tenant; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_UPDATE_GROUP",
+        "name": "Rbac Update Group",
+        "description": "Replace the complete RBAC group definition; left-out values are cleared; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RBAC_UPDATE_ROLE",
+        "name": "Rbac Update Role",
+        "description": "Replace the complete RBAC role definition and access list; left-out values are cleared; a timeout can leave the outcome uncertain. Requires the User Access administrator role or an Organization Administrator."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_BULK_GET_REMEDIATION_PLAYBOOK",
+        "name": "Remediations Bulk Get Remediation Playbook",
+        "description": "Return one generated playbook for the selected remediation plans; requires remediations:remediation:read; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_CANCEL_PLAYBOOK_RUNS",
+        "name": "Remediations Cancel Playbook Runs",
+        "description": "Cancel execution of the remediation; a timeout can leave the outcome uncertain. Requires remediations:remediation:execute."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_CHECK_EXECUTABLE",
+        "name": "Remediations Check Executable",
+        "description": "Check if remediation is executable. Requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_CREATE_REMEDIATION",
+        "name": "Remediations Create Remediation",
+        "description": "Create Remediation; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DELETE_REMEDIATION",
+        "name": "Remediations Delete Remediation",
+        "description": "Remove Remediation; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DELETE_REMEDIATIONS",
+        "name": "Remediations Delete Remediations",
+        "description": "Bulk Delete Remediations; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DELETE_REMEDIATION_ISSUE",
+        "name": "Remediations Delete Remediation Issue",
+        "description": "Remove Remediation Plan Issue; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DELETE_REMEDIATION_ISSUES",
+        "name": "Remediations Delete Remediation Issues",
+        "description": "Bulk Remove Remediation Plan Issues; a timeout can leave the outcome uncertain. Requires remediations:remediation:write."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DELETE_REMEDIATION_ISSUE_SYSTEM",
+        "name": "Remediations Delete Remediation Issue System",
+        "description": "Remove Remediation Issue System; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DELETE_REMEDIATION_SYSTEM",
+        "name": "Remediations Delete Remediation System",
+        "description": "Remove system from all issues in remediation; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DELETE_REMEDIATION_SYSTEMS",
+        "name": "Remediations Delete Remediation Systems",
+        "description": "Bulk Remove Remediation Plan Systems; a timeout can leave the outcome uncertain. Requires remediations:remediation:write."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_DOWNLOAD_PLAYBOOKS",
+        "name": "Remediations Download Playbooks",
+        "description": "Download a ZIP file containing the playbooks for selected remediation plans; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GENERATE",
+        "name": "Remediations Generate",
+        "description": "Generate an Ansible Playbook; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_CONFIG",
+        "name": "Remediations Get Config",
+        "description": "Get organization-wide configuration."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_CONFIG_DEFAULTS",
+        "name": "Remediations Get Config Defaults",
+        "description": "Get system default values for organization-wide configuration fields."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_CONFIG_OVERRIDES",
+        "name": "Remediations Get Config Overrides",
+        "description": "Get custom override values for organization-wide configuration fields."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_DIAGNOSIS",
+        "name": "Remediations Get Diagnosis",
+        "description": "Get diagnosis details for a host, including the diagnosis ID, the host's Insights ID, and issue-specific diagnostic data."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_PLAYBOOK_RUN_DETAILS",
+        "name": "Remediations Get Playbook Run Details",
+        "description": "Get details on execution of the remediation. Requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_PLAYBOOK_RUN_SYSTEMS",
+        "name": "Remediations Get Playbook Run Systems",
+        "description": "Get details on systems being executed on in specific playbook run. Requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_PLAYBOOK_RUN_SYSTEM_DETAILS",
+        "name": "Remediations Get Playbook Run System Details",
+        "description": "Get details and updated log of system being executed on in specific playbook run. Requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_REMEDIATION",
+        "name": "Remediations Get Remediation",
+        "description": "Get Remediation; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_REMEDIATION_CONNECTION_STATUS",
+        "name": "Remediations Get Remediation Connection Status",
+        "description": "Get the connection status of systems targeted by a remediation plan, grouped by executor and status; requires remediations:remediation:execute."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_REMEDIATION_ISSUES",
+        "name": "Remediations Get Remediation Issues",
+        "description": "Get Remediation Plan Issues; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_REMEDIATION_ISSUE_SYSTEMS",
+        "name": "Remediations Get Remediation Issue Systems",
+        "description": "Get Remediation Plan Issue Systems; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_REMEDIATION_PLAYBOOK",
+        "name": "Remediations Get Remediation Playbook",
+        "description": "Get Remediation Playbook; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_REMEDIATION_SYSTEMS",
+        "name": "Remediations Get Remediation Systems",
+        "description": "Get Remediation Plan Systems; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_REMEDIATION_SYSTEM_ISSUES",
+        "name": "Remediations Get Remediation System Issues",
+        "description": "Get Remediation System Issues; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_RESOLUTIONS_FOR_ISSUE",
+        "name": "Remediations Get Resolutions For Issue",
+        "description": "Get resolutions available for an issue, including each resolution's ID, description, reboot requirement, and resolution risk."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_GET_RESOLUTIONS_FOR_ISSUES",
+        "name": "Remediations Get Resolutions For Issues",
+        "description": "Get the resolutions available for the given issues in one batch; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_LIST_PLAYBOOK_RUNS",
+        "name": "Remediations List Playbook Runs",
+        "description": "List of executions of this remediation. Requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_LIST_REMEDIATIONS",
+        "name": "Remediations List Remediations",
+        "description": "List Remediations; requires remediations:remediation:read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_RUN_REMEDIATION",
+        "name": "Remediations Run Remediation",
+        "description": "Execute remediation; this executes a remediation playbook that can change real machines; requires remediations:remediation:execute; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_UPDATE_REMEDIATION",
+        "name": "Remediations Update Remediation",
+        "description": "Update Remediation; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_REMEDIATIONS_UPDATE_REMEDIATION_ISSUE",
+        "name": "Remediations Update Remediation Issue",
+        "description": "Update Remediation Issue; requires remediations:remediation:write; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_ADD_ADDITIONAL_REPOSITORIES",
+        "name": "Rhsm Add Additional Repositories",
+        "description": "Add Additional Repositories; activation keys control how machines register and receive subscription settings; a timeout can leave the outcome uncertain. The organization needs a Red Hat subscription; the free Developer subscription is sufficient."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_CHECK_ORG_SCA_CAPABILITY",
+        "name": "Rhsm Check Org Sca Capability",
+        "description": "Get the organization's Simple Content Access status and capability, plus its available system-purpose roles, service levels, and usage values."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_CREATE_ACTIVATION_KEYS",
+        "name": "Rhsm Create Activation Keys",
+        "description": "Create activation key; activation keys control how machines register and receive subscription settings; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_CREATE_MANIFEST",
+        "name": "Rhsm Create Manifest",
+        "description": "Create Manifest; a timeout can leave the outcome uncertain. Requires the Subscriptions administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_GET_ACTIVATION_KEY",
+        "name": "Rhsm Get Activation Key",
+        "description": "Get activation key; activation keys control how machines register and receive subscription settings."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_GET_MANIFEST",
+        "name": "Rhsm Get Manifest",
+        "description": "Get a manifest by UUID, including its type, version, and Simple Content Access state; set include to entitlements to return attached entitlements and their validity. System, RHUI, Hypervisor, and SAM manifest types are unsupported."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_GET_PRODUCT",
+        "name": "Rhsm Get Product",
+        "description": "Get a product by SKU, including capacity, service and usage attributes, provided products, and subscription contract details. The organization needs a Red Hat subscription; the free Developer subscription is sufficient."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_GET_PRODUCTS_EXPORT",
+        "name": "Rhsm Get Products Export",
+        "description": "Download a CSV file containing all subscriptions."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_GET_STATUS_COUNTS",
+        "name": "Rhsm Get Status Counts",
+        "description": "Get user's subscription quantities by status."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_ACTIVATION_KEYS",
+        "name": "Rhsm List Activation Keys",
+        "description": "List activation keys; activation keys control how machines register and receive subscription settings."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_AVAILABLE_REPOSITORIES",
+        "name": "Rhsm List Available Repositories",
+        "description": "List Available Repositories; activation keys control how machines register and receive subscription settings."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_CLOUD_ACCOUNTS",
+        "name": "Rhsm List Cloud Accounts",
+        "description": "List Cloud Accounts and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_GOLD_IMAGES",
+        "name": "Rhsm List Gold Images",
+        "description": "List gold images available from the organization's subscriptions, grouped by AWS, Microsoft Azure, or Google Compute Engine provider; returns an empty result when no eligible SKUs exist."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_MANIFESTS",
+        "name": "Rhsm List Manifests",
+        "description": "List all manifests for a user."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_MARKETPLACE_PURCHASES",
+        "name": "Rhsm List Marketplace Purchases",
+        "description": "List paginated marketplace purchases for the organization, with offering, marketplace account, marketplace, date, and sorting data and filters."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_MARKETPLACE_PURCHASES_SKU_DETAILS",
+        "name": "Rhsm List Marketplace Purchases Sku Details",
+        "description": "List Marketplace Purchases SKU Details."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_PRODUCTS",
+        "name": "Rhsm List Products",
+        "description": "List all the products from user's subscription."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_PRODUCTS_RHEL_EXTENDED_UPDATE_SUPPORT_PRODUCTS",
+        "name": "Rhsm List Products Rhel Extended Update Support Products",
+        "description": "List currently supported RHEL Extended Update Support product-to-repository mappings, including product engineering IDs and versioned repository configurations. Requires a paid Extended Update Support subscription."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_PRODUCTS_RHEL_EXTENDED_UPDATE_SUPPORT_VERSIONS",
+        "name": "Rhsm List Products Rhel Extended Update Support Versions",
+        "description": "List currently supported RHEL versions for Extended Update Support."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_LIST_VERSIONS_MANIFESTS",
+        "name": "Rhsm List Versions Manifests",
+        "description": "List supported Satellite manifest versions from 6.0 onward, with each version's value and description."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_REMOVE_ACTIVATION_KEYS",
+        "name": "Rhsm Remove Activation Keys",
+        "description": "Delete activation key; activation keys control how machines register and receive subscription settings; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_REMOVE_ACTIVATION_KEY_ADDITIONAL_REPOSITORIES",
+        "name": "Rhsm Remove Activation Key Additional Repositories",
+        "description": "Delete Additional Repositories; activation keys control how machines register and receive subscription settings; a timeout can leave the outcome uncertain. The organization needs a Red Hat subscription; the free Developer subscription is sufficient."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_REMOVE_MANIFEST",
+        "name": "Rhsm Remove Manifest",
+        "description": "Remove manifest profile; a timeout can leave the outcome uncertain. Requires the Subscriptions administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_DELETE_OPT_IN_CONFIG",
+        "name": "RHSM Subscriptions V1 Delete Opt-In Config",
+        "description": "Delete the subscription-watch opt-in configuration for the organization derived from the authenticated connection. A timeout can leave the outcome uncertain; reconcile the opt-in state before replaying."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_FETCH_BILLING_ACCOUNT_IDS_FOR_ORG",
+        "name": "RHSM Subscriptions V1 Fetch Instance Billing Account IDs",
+        "description": "Fetch billing account IDs associated with product instances in a Red Hat organization. Requires the subscription-watch opt-in for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_FETCH_SUBSCRIPTION_BILLING_ACCOUNT_IDS_FOR_ORG",
+        "name": "RHSM Subscriptions V1 Fetch Subscription Billing Account IDs",
+        "description": "Fetch billing account IDs associated with subscriptions in a Red Hat organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_GET_INSTANCES_BY_PRODUCT",
+        "name": "RHSM Subscriptions V1 Get Instances by Product",
+        "description": "Return one filtered page of Subscription Watch instances for a product. Requires the subscription-watch opt-in for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_GET_OPT_IN_CONFIG",
+        "name": "RHSM Subscriptions V1 Get Opt-In Config",
+        "description": "Get the subscription-watch opt-in configuration for the current Red Hat account."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_GET_ORG_PREFERENCES",
+        "name": "RHSM Subscriptions V1 Get Organization Preferences",
+        "description": "Get utilization preferences for the organization derived from the authenticated connection, including the default threshold when no custom value is configured."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_LIST_CAPACITY_REPORT_BY_METRIC_ID",
+        "name": "RHSM Subscriptions V1 List Capacity Report by Metric ID",
+        "description": "Return one page of subscription capacity snapshots for a Red Hat product and metric."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_LIST_INSTANCE_GUESTS",
+        "name": "RHSM Subscriptions V1 List Instance Guests",
+        "description": "Return one page of guest hosts associated with a Subscription Watch instance. Requires the subscription-watch opt-in for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_LIST_TALLY_REPORT_DATA",
+        "name": "RHSM Subscriptions V1 List Tally Report Data",
+        "description": "Return one page of tally data for a Red Hat product and metric. Running-total format carries prior values forward, while future periods have zero and has_data false. Requires the subscription-watch opt-in for the organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V1_UPDATE_OPT_IN_CONFIG",
+        "name": "RHSM Subscriptions V1 Create or Update Opt-In Config",
+        "description": "Create or update the current account's subscription-watch opt-in configuration. The organization is derived from the authenticated connection. A timeout can leave the outcome uncertain; reconcile the opt-in state before replaying."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_SUBSCRIPTIONS_V2_LIST_SKU_CAPACITY_REPORT",
+        "name": "RHSM Subscriptions V2 List SKU Capacity Report",
+        "description": "Return one page of SKU capacity totals from the organization's active subscriptions for a Swatch product."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_UPDATE_ACTIVATION_KEYS",
+        "name": "Rhsm Update Activation Keys",
+        "description": "Update activation key; activation keys control how machines register and receive subscription settings; a timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_RHSM_UPDATE_MANIFEST",
+        "name": "Rhsm Update Manifest",
+        "description": "Update a manifest; a timeout can leave the outcome uncertain. Requires the Subscriptions administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_ACCESSIBLE_HOST_UUIDS",
+        "name": "Roadmap Get Accessible Host Uuids",
+        "description": "Host UUIDs the caller is permitted to read."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_APP_STREAMS",
+        "name": "Roadmap Get App Streams",
+        "description": "Application streams lifecycle information."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_APP_STREAM_ITEMS",
+        "name": "Roadmap Get App Stream Items",
+        "description": "App stream module and package lifecycle information."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_MAJOR_VERSION",
+        "name": "Roadmap Get Major Version",
+        "description": "App stream modules and packages for a specific RHEL version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_RELEVANT_APP_STREAMS",
+        "name": "Roadmap Get Relevant App Streams",
+        "description": "App streams based on hosts in inventory."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_RELEVANT_APP_STREAMS_FOR_HOSTS",
+        "name": "Roadmap Get Relevant App Streams For Hosts",
+        "description": "App streams for a specified list of hosts; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_RELEVANT_RHEL_FOR_HOSTS",
+        "name": "Roadmap Get Relevant Rhel For Hosts",
+        "description": "RHEL lifecycle dates for a specified list of hosts; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_RELEVANT_SYSTEMS",
+        "name": "Roadmap Get Relevant Systems",
+        "description": "RHEL lifecycle dates for systems in inventory."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_RELEVANT_UPCOMING_FOR_HOSTS",
+        "name": "Roadmap Get Relevant Upcoming For Hosts",
+        "description": "Upcoming changes for a specified list of hosts; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_SYSTEMS",
+        "name": "Roadmap Get Systems",
+        "description": "Return lifecycle data for all RHEL versions."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_SYSTEMS_MAJOR",
+        "name": "Roadmap Get Systems Major",
+        "description": "RHEL lifecycle dates for a specific major version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_SYSTEMS_MAJOR_FULL",
+        "name": "Roadmap Get Systems Major Full",
+        "description": "Full lifecycle dates for a specific major version of RHEL."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_SYSTEMS_MAJOR_FULL_ALL",
+        "name": "Roadmap Get Systems Major Full All",
+        "description": "Full lifecycle dates for all major versions of RHEL."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_SYSTEMS_MAJOR_MINOR",
+        "name": "Roadmap Get Systems Major Minor",
+        "description": "RHEL lifecycle dates for a specific major and minor version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_UPCOMING",
+        "name": "Roadmap Get Upcoming",
+        "description": "Upcoming changes, deprecations, additions, and enhancements."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_GET_UPCOMING_RELEVANT",
+        "name": "Roadmap Get Upcoming Relevant",
+        "description": "Upcoming changes, deprecations, additions, and enhancements relevant to requester's systems."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_LIST_MODULES_MAJOR_VERSION",
+        "name": "Roadmap List Modules Major Version",
+        "description": "List app stream modules for a specific RHEL version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_LIST_PACKAGES_MAJOR_VERSION",
+        "name": "Roadmap List Packages Major Version",
+        "description": "List app stream packages for a specific RHEL version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROADMAP_LIST_STREAMS_MAJOR_VERSION",
+        "name": "Roadmap List Streams Major Version",
+        "description": "List app streams for a specific RHEL version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROS_GET_EXECUTIVE_REPORT_FOR_SYSTEMS",
+        "name": "Ros Get Executive Report For Systems",
+        "description": "Return the Resource Optimization executive report across systems in the connected organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROS_GET_PERFORMANCE_HISTORY_FOR_SYSTEM",
+        "name": "Ros Get Performance History For System",
+        "description": "Return the documented performance history for one system by inventory ID. Only the first page is returned because Red Hat does not document pagination inputs for this operation."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROS_GET_SERVICE_CONFIGURATION_INFO",
+        "name": "Ros Get Service Configuration Info",
+        "description": "Check whether Red Hat Resource Optimization is configured for the connected organization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROS_GET_SUGGESTIONS_FOR_SYSTEM",
+        "name": "Ros Get Suggestions For System",
+        "description": "Generate and return Resource Optimization suggestions for one system by inventory ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROS_GET_SYSTEM_DETAILS",
+        "name": "Ros Get System Details",
+        "description": "Return Resource Optimization details for one system by inventory ID."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROS_LIST_SUGGESTED_INSTANCE_TYPES",
+        "name": "Ros List Suggested Instance Types",
+        "description": "Generate and return one page of instance types suggested by Resource Optimization."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_ROS_LIST_SYSTEMS",
+        "name": "Ros List Systems",
+        "description": "List one page of systems that have a Resource Optimization performance profile."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_DELETE_NOTIFICATIONS_FEATURE",
+        "name": "Vulnerability Delete Notifications Feature",
+        "description": "Delete already sent notifications for CVEs; a timeout can leave the outcome uncertain. Deletes the sent-notification records of the whole organization, so notifications for the same CVEs can be sent again."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_ANNOUNCEMENT",
+        "name": "Vulnerability Get Announcement",
+        "description": "Return the current Vulnerability service announcement issued by Red Hat product managers or subject-matter experts, including important service alerts and updates."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_CVES_AFFECTED_SYSTEMS",
+        "name": "Vulnerability Get Cves Affected Systems",
+        "description": "Determine affected systems for a given CVE."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_CVES_AFFECTED_SYSTEMS_IDS",
+        "name": "Vulnerability Get Cves Affected Systems Ids",
+        "description": "Get identification numbers of affected systems for a given CVE."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_CVES_WITHOUT_ERRATA_FEATURE",
+        "name": "Vulnerability Get Cves Without Errata Feature",
+        "description": "Get a feature flag status for CVEs without errata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_CVE_DETAILS",
+        "name": "Vulnerability Get Cve Details",
+        "description": "Get a CVE's description, CVSS 2 and 3 scores and vectors, impact, dates, business risk, status, known-exploit state, remediating advisories, affected-system counts, and associated Insights rules."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_DASHBAR",
+        "name": "Vulnerability Get Dashbar",
+        "description": "Return aggregate counts of exploitable, rule-associated, critical, and important CVEs, optionally filtered by host attributes."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_DASHBOARD",
+        "name": "Vulnerability Get Dashboard",
+        "description": "Get a macro level overview of aggregated vulnerabilities."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_EXECUTIVE_REPORT",
+        "name": "Vulnerability Get Executive Report",
+        "description": "Return an account-level executive vulnerability overview, including analyzed RHEL systems, security-rule counts, and CVE severity percentages."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_OS_EXPOSURE_REPORT",
+        "name": "Vulnerability Get Os Exposure Report",
+        "description": "Generate CVE exposure report by RHEL version."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_RISK",
+        "name": "Vulnerability Get Risk",
+        "description": "Return the five numeric CVE business-risk choices from 0 (not defined) to 4 (critical) and their IDs; use an ID when updating a CVE's business risk."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_STATUS",
+        "name": "Vulnerability Get Status",
+        "description": "Access available status values."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_SYSTEMS_CVES",
+        "name": "Vulnerability Get Systems Cves",
+        "description": "Get a CVE report for a system."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_SYSTEMS_CVES_IDS",
+        "name": "Vulnerability Get Systems Cves Ids",
+        "description": "Get a CVE identification number report for a system."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_SYSTEM_CVE_PACKAGES",
+        "name": "Vulnerability Get System Cve Packages",
+        "description": "Get affected and fixed packages for a system CVE."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_SYSTEM_DETAILS",
+        "name": "Vulnerability Get System Details",
+        "description": "Get vulnerability details for an inventory system, including OS, host type, tags, upload and evaluation times, staleness, opt-out state, and RHSM lock."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_TEMPLATE_PLAYBOOK",
+        "name": "Vulnerability Get Template Playbook",
+        "description": "Get an Ansible Playbook template for CVEs with security rules."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_VULNERABILITIES_OVERVIEW",
+        "name": "Vulnerability Get Vulnerabilities Overview",
+        "description": "Get a vulnerabilities overview."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_VULNERABILITIES_OVERVIEW_BY_FILTER",
+        "name": "Vulnerability Get Vulnerabilities Overview By Filter",
+        "description": "Read a paged vulnerability overview for the requested CVEs matching the optional text filter; returns each CVE's CVSS score, impact, and synopsis; retry the read after a timeout."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_GET_VULNERABILITY_IDS",
+        "name": "Vulnerability Get Vulnerability Ids",
+        "description": "Get an overview of Vulnerabilities' identification numbers."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_LIST_SYSTEMS",
+        "name": "Vulnerability List Systems",
+        "description": "List systems and return each matching resource with pagination metadata."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_LIST_SYSTEMS_IDS",
+        "name": "Vulnerability List Systems Ids",
+        "description": "List systems identification numbers along with opt out state."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_PATCH_BULK_SYSTEMS_OPT_OUT",
+        "name": "Vulnerability Patch Bulk Systems Opt Out",
+        "description": "Opt a system in or out of the vulnerability service; a timeout can leave the outcome uncertain. Requires the Vulnerability administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_PATCH_CVES_WITHOUT_ERRATA_FEATURE",
+        "name": "Vulnerability Patch Cves Without Errata Feature",
+        "description": "Set a feature flag for CVEs without errata; a timeout can leave the outcome uncertain. Requires the Vulnerability administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_PATCH_CVE_RISK",
+        "name": "Vulnerability Patch Cve Risk",
+        "description": "Set business risk for a CVE; a timeout can leave the outcome uncertain. Requires the Vulnerability administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_PATCH_CVE_STATUS",
+        "name": "Vulnerability Patch Cve Status",
+        "description": "Set status for a CVE; a timeout can leave the outcome uncertain. Requires the Vulnerability administrator role."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_VULNERABILITY_PATCH_STATUS",
+        "name": "Vulnerability Patch Status",
+        "description": "Set the status for system vulnerabilities. If inventory_id is omitted, this sets the status on every system affected by each specified CVE, overwriting existing per-system statuses. Requires the Vulnerability administrator role. A timeout can leave the outcome uncertain."
+      },
+      {
+        "slug": "RED_HAT_HYBRID_CLOUD_CONSOLE_WHO_AM_I",
+        "name": "Who Am I",
+        "description": "Return the connected service account's allowlisted RBAC applications and permissions; requires api.console and assigned User Access roles."
+      }
+    ],
+    "triggers": [],
+    "authConfigDetails": [
+      {
+        "mode": "S2S_OAUTH2",
+        "name": "red_hat_hybrid_cloud_console_service_account",
+        "fields": {
+          "auth_config_creation": {
+            "required": [
+              {
+                "name": "client_id",
+                "displayName": "Service Account Client ID",
+                "type": "string",
+                "description": "The Client ID shown for a service account in Red Hat Hybrid Cloud Console under Settings > Service Accounts. A service account has no rights until an Organization Administrator adds it to a User Access group with the roles required by the tools you plan to use.",
+                "required": true,
+                "default": null
+              },
+              {
+                "name": "client_secret",
+                "displayName": "Service Account Client Secret",
+                "type": "string",
+                "description": "The Client Secret generated with the service account in Red Hat Hybrid Cloud Console under Settings > Service Accounts. Keep it secret. A service account has no rights until an Organization Administrator adds it to a User Access group with the roles required by the tools you plan to use.",
+                "required": true,
+                "default": null
+              }
+            ],
+            "optional": [
+              {
+                "name": "scopes",
+                "displayName": "Scopes",
+                "type": "string",
+                "description": "Scopes to request for the token, comma separated",
+                "required": false,
+                "default": "api.console"
+              }
+            ]
+          },
+          "connected_account_initiation": {
+            "required": [],
+            "optional": []
+          }
+        }
+      }
+    ]
+  },
+  {
     "slug": "redcircle_api",
     "name": "RedCircle API",
     "logo": "https://logos.composio.dev/api/redcircle_api",
@@ -794745,7 +797168,7 @@
     ],
     "toolCount": 18,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "SIGNWITH_MCP_ARCHIVE_TEMPLATE",
@@ -798719,7 +801142,7 @@
     ],
     "toolCount": 52,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261231_00",
     "tools": [
       {
         "slug": "SINGULARITYAPP_MCP_CHECKLIST_ITEM_CHECK",
@@ -823565,7 +825988,7 @@
     ],
     "toolCount": 9,
     "triggerCount": 0,
-    "version": "00000000_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "SUPADATA_MCP_SUPADATA_CHECK_CRAWL_STATUS",
@@ -824206,17 +826629,17 @@
     ],
     "toolCount": 86,
     "triggerCount": 0,
-    "version": "20261101_00",
+    "version": "20270101_00",
     "tools": [
       {
         "slug": "SUPERMEMORY_ADD_DOCUMENT",
         "name": "Add Document",
-        "description": "Ingest text or a public URL as a Supermemory document and return its document ID and initial processing status."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_ADD_NAMESPACE_DOCUMENT instead. Ingest text or a public URL as a Supermemory document and return its document ID and initial processing status."
       },
       {
         "slug": "SUPERMEMORY_ADD_DOCUMENTS",
         "name": "Add Documents",
-        "description": "Add 1 to 600 documents in one request, with per-document metadata and processing options. Inspect counts and results for partial failures; the tool raises an error if all documents fail, and the API does not guarantee atomicity or result ordering."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_ADD_NAMESPACE_DOCUMENTS instead. Add 1 to 600 documents in one request, with per-document metadata and processing options. Inspect counts and results for partial failures; the tool raises an error if all documents fail, and the API does not guarantee atomicity or result ordering."
       },
       {
         "slug": "SUPERMEMORY_ADD_NAMESPACE_DOCUMENT",
@@ -824231,7 +826654,7 @@
       {
         "slug": "SUPERMEMORY_BULK_DELETE_DOCUMENTS",
         "name": "Bulk Delete Documents",
-        "description": "Deprecated provider v3 endpoint; shuts down December 31, 2026. Use v5 namespace document deletion (DELETE /ns/{namespace}/document) instead. Delete up to 100 documents by ID, all documents in selected container tags, or documents matching a filepath. Container-tag and filepath selectors can delete many documents. Inspect success, deleted_count, and errors for the actual outcome; an HTTP 200 alone does not prove every document was deleted."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_DELETE_NAMESPACE_DOCUMENTS instead, which accepts document IDs only. SUPERMEMORY_DELETE_NAMESPACE removes a whole container and the namespace itself. Delete up to 100 documents by ID, all documents in selected container tags, or documents matching a filepath. Container-tag and filepath selectors can delete many documents. Inspect success, deleted_count, and errors for the actual outcome; an HTTP 200 alone does not prove every document was deleted."
       },
       {
         "slug": "SUPERMEMORY_CONFIGURE_AUTOMATIC_TOPUPS",
@@ -824241,7 +826664,7 @@
       {
         "slug": "SUPERMEMORY_CONFIGURE_CONNECTION",
         "name": "Configure Connection",
-        "description": "Deprecated by the provider: the legacy v3 API shuts down December 31, 2026. Use the v5 namespace connectors API for new integrations. Configure selected resources for an existing legacy connection; currently only GitHub supports resource configuration. Returns the provider's success flag, outcome message, and optional registered-webhook count."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_UPDATE_CONNECTOR instead. Configure selected resources for an existing legacy connection; currently only GitHub supports resource configuration. Returns the provider's success flag, outcome message, and optional registered-webhook count."
       },
       {
         "slug": "SUPERMEMORY_COUNT_NAMESPACE_DOCUMENT_MEMORIES",
@@ -824251,7 +826674,7 @@
       {
         "slug": "SUPERMEMORY_CREATE_CONNECTION",
         "name": "Create Connection",
-        "description": "Deprecated by the provider: this legacy v3 endpoint shuts down on December 31, 2026. Use CREATE_CONNECTOR for v5 namespace-scoped connectors. Initialize a provider connection and return its ID and any authorization URL. This does not open the URL or complete user authorization; the user must authorize separately before the connection can import documents."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_CREATE_CONNECTOR instead. Initialize a provider connection and return its ID and any authorization URL. This does not open the URL or complete user authorization; the user must authorize separately before the connection can import documents."
       },
       {
         "slug": "SUPERMEMORY_CREATE_CONNECTOR",
@@ -824261,7 +826684,7 @@
       {
         "slug": "SUPERMEMORY_CREATE_MEMORY",
         "name": "Create Memory",
-        "description": "Deprecated by the provider; v3/v4 APIs shut down on December 31, 2026. Use v5 namespace document ingestion for new integrations. Create 1 to 100 memories directly in an existing container, bypassing document ingestion. Generates embeddings and makes the memories immediately searchable."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. No v5 action writes a memory directly. Add the source text with SUPERMEMORY_ADD_NAMESPACE_DOCUMENT and Supermemory extracts memories from it. Create 1 to 100 memories directly in an existing container, bypassing document ingestion. Generates embeddings and makes the memories immediately searchable."
       },
       {
         "slug": "SUPERMEMORY_CREATE_SCOPED_KEY",
@@ -824271,7 +826694,7 @@
       {
         "slug": "SUPERMEMORY_DELETE_CONNECTION",
         "name": "Delete Connection",
-        "description": "Deprecated by the provider: this legacy v3 endpoint shuts down on December 31, 2026. Use DELETE_CONNECTOR for v5 namespace-scoped connector deletion instead. Delete a specific connection by ID. By default this also deletes documents imported by the connection; set deleteDocuments to 'false' to retain them. Returns deleted connection IDs and providers."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_DELETE_CONNECTOR instead. Delete a specific connection by ID. By default this also deletes documents imported by the connection; set deleteDocuments to 'false' to retain them. Returns deleted connection IDs and providers."
       },
       {
         "slug": "SUPERMEMORY_DELETE_CONNECTOR",
@@ -824281,12 +826704,12 @@
       {
         "slug": "SUPERMEMORY_DELETE_CONTAINER_TAG",
         "name": "Delete Container Tag",
-        "description": "Deprecated by the provider: the legacy v3 API shuts down on December 31, 2026. Use v5 DELETE /ns/{namespace} to delete a namespace instead. Delete a container tag and all its documents and memories. Only organization owners and admins can perform this destructive action."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_DELETE_NAMESPACE instead. Delete a container tag and all its documents and memories. Only organization owners and admins can perform this destructive action."
       },
       {
         "slug": "SUPERMEMORY_DELETE_DOCUMENT",
         "name": "Delete Document",
-        "description": "Permanently delete one document by ID. This does not remove the document's container-tag settings record."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_DELETE_NAMESPACE_DOCUMENTS instead. Permanently delete one document by ID. This does not remove the document's container-tag settings record."
       },
       {
         "slug": "SUPERMEMORY_DELETE_NAMESPACE",
@@ -824306,17 +826729,17 @@
       {
         "slug": "SUPERMEMORY_DELETE_PROVIDER_CONNECTION",
         "name": "Delete Provider Connection",
-        "description": "Deprecated by the provider: this legacy v3 endpoint shuts down on December 31, 2026. Use DELETE_CONNECTOR for v5 namespace-scoped connector deletion by connector ID instead. Delete connections for a specific provider and container tags. Returns the deleted connection IDs and providers."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_LIST_CONNECTORS to find connector IDs, then SUPERMEMORY_DELETE_CONNECTOR for each one. Delete connections for a specific provider and container tags. Returns the deleted connection IDs and providers."
       },
       {
         "slug": "SUPERMEMORY_FORGET_MATCHING_MEMORIES",
         "name": "Forget Matching Memories",
-        "description": "Deprecated by Supermemory: legacy v3/v4 APIs shut down December 31, 2026. Use v5 DELETE /ns/{namespace}/memories/semantic for semantic forgetting, or DELETE /ns/{namespace}/memories for exact IDs. Soft-delete memories in one container matching a natural-language instruction or exact IDs. Set dry_run=true to preview first; omission defaults to real forgetting. Semantic matches may change between preview and apply; use exact IDs for a reviewable selection."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_FORGET_NAMESPACE_MEMORIES_SEMANTICALLY for semantic matches or SUPERMEMORY_FORGET_NAMESPACE_MEMORIES for exact IDs instead. Soft-delete memories in one container matching a natural-language instruction or exact IDs. Set dry_run=true to preview first; omission defaults to real forgetting. Semantic matches may change between preview and apply; use exact IDs for a reviewable selection."
       },
       {
         "slug": "SUPERMEMORY_FORGET_MEMORY",
         "name": "Forget Memory",
-        "description": "Deprecated by the provider; v3/v4 APIs shut down on December 31, 2026. Use v5 DELETE /ns/{namespace}/memories for new integrations. Soft-delete a memory by ID or exact content within a required container tag. The memory is marked as forgotten, not permanently deleted."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_FORGET_NAMESPACE_MEMORIES instead, which accepts memory IDs only. To forget by content, preview matches with SUPERMEMORY_FORGET_NAMESPACE_MEMORIES_SEMANTICALLY and dryRun true, then pass the chosen IDs. Soft-delete a memory by ID or exact content within a required container tag. The memory is marked as forgotten, not permanently deleted."
       },
       {
         "slug": "SUPERMEMORY_FORGET_NAMESPACE_MEMORIES",
@@ -824351,7 +826774,7 @@
       {
         "slug": "SUPERMEMORY_GET_CONNECTION",
         "name": "Get Connection",
-        "description": "Deprecated by the provider: this legacy v3 endpoint shuts down December 31, 2026. Use the v5 GET /ns/{namespace}/connectors/{id} endpoint for new integrations. Retrieve a legacy connection by ID, including available provider metadata and the latest sync run status."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_GET_CONNECTOR instead. Retrieve a legacy connection by ID, including available provider metadata and the latest sync run status."
       },
       {
         "slug": "SUPERMEMORY_GET_CONNECTOR",
@@ -824361,7 +826784,7 @@
       {
         "slug": "SUPERMEMORY_GET_CONTAINER_TAG",
         "name": "Get Container Tag",
-        "description": "Deprecated by the provider: this legacy v3 endpoint shuts down on December 31, 2026. Use v5 GET /ns/{namespace} for namespace settings instead. Get a container tag's display name, entity context, memory filesystem paths, profile buckets, and creation and update timestamps."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_GET_NAMESPACE for settings and SUPERMEMORY_GET_NAMESPACE_PROFILE_BUCKETS for profile buckets instead. Get a container tag's display name, entity context, memory filesystem paths, profile buckets, and creation and update timestamps."
       },
       {
         "slug": "SUPERMEMORY_GET_CONTAINER_TAG_MERGE",
@@ -824371,17 +826794,17 @@
       {
         "slug": "SUPERMEMORY_GET_DOCUMENT",
         "name": "Get Document",
-        "description": "Get one document's content, metadata, source details, and processing status by document ID."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_GET_NAMESPACE_DOCUMENT instead. Get one document's content, metadata, source details, and processing status by document ID."
       },
       {
         "slug": "SUPERMEMORY_GET_DOCUMENT_CHUNKS",
         "name": "Get Document Chunks",
-        "description": "Return the ordered extracted chunks for one processed document."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_GET_NAMESPACE_DOCUMENT with include chunks instead. Return the ordered extracted chunks for one processed document."
       },
       {
         "slug": "SUPERMEMORY_GET_DOCUMENT_FILE_URL",
         "name": "Get Document File URL",
-        "description": "Deprecated by the provider: this legacy endpoint shuts down December 31, 2026. Get a fresh presigned download URL for a document's uploaded file. The URL is valid for 24 hours. Returns an error if the document does not exist or has no file."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. There is no v5 replacement. Get a fresh presigned download URL for a document's uploaded file. The URL is valid for 24 hours. Returns an error if the document does not exist or has no file."
       },
       {
         "slug": "SUPERMEMORY_GET_ERROR_ANALYTICS",
@@ -824421,22 +826844,22 @@
       {
         "slug": "SUPERMEMORY_GET_PROFILE",
         "name": "Get Profile",
-        "description": "Retrieve the static, dynamic, or bucketed profile learned for one container tag, optionally with matching search results."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_GET_NAMESPACE_PROFILE for the profile and SUPERMEMORY_SEARCH_NAMESPACE for query matches instead. Retrieve the static, dynamic, or bucketed profile learned for one container tag, optionally with matching search results."
       },
       {
         "slug": "SUPERMEMORY_GET_PROFILE_BUCKETS",
         "name": "Get Profile Buckets",
-        "description": "Deprecated by the provider: this legacy v4 endpoint shuts down on December 31, 2026. Use v5 GET /ns/{namespace}/profile/buckets instead. Return the effective profile bucket definitions for a container tag, merging organization-level buckets with container-tag-level additions."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_GET_NAMESPACE_PROFILE_BUCKETS instead. Return the effective profile bucket definitions for a container tag, merging organization-level buckets with container-tag-level additions."
       },
       {
         "slug": "SUPERMEMORY_GET_PROVIDER_CONNECTION",
         "name": "Get Provider Connection",
-        "description": "Deprecated by the provider: this legacy v3 endpoint shuts down on December 31, 2026. Use v5 LIST_CONNECTORS to find namespace connectors and GET_CONNECTOR to retrieve one by ID. Retrieve a legacy connection by provider and container tags, including its latest synchronization status when available. This POST only reads connection details."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_LIST_CONNECTORS to find the connector, then SUPERMEMORY_GET_CONNECTOR for its details. Retrieve a legacy connection by provider and container tags, including its latest synchronization status when available. This POST only reads connection details."
       },
       {
         "slug": "SUPERMEMORY_GET_SETTINGS",
         "name": "Get Settings",
-        "description": "Deprecated legacy v3 API, scheduled to shut down December 31, 2026. Use the v5 organization and namespace settings APIs for new integrations. Retrieve the connected organization's ingestion filters, connector OAuth configuration, chunk size, and profile buckets. Connector client secrets are omitted from the response."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_GET_ORGANIZATION instead; it returns only the organization context (formerly filterPrompt), not connector OAuth or chunk size settings. Retrieve the connected organization's ingestion filters, connector OAuth configuration, chunk size, and profile buckets. Connector client secrets are omitted from the response."
       },
       {
         "slug": "SUPERMEMORY_GET_USAGE_ANALYTICS",
@@ -824446,7 +826869,7 @@
       {
         "slug": "SUPERMEMORY_INGEST_CONVERSATION",
         "name": "Ingest Conversation",
-        "description": "Deprecated by the provider: the v3/v4 API shuts down December 31, 2026. For new integrations, ingest a conversation transcript through v5 POST /ns/{namespace}/document instead. Ingest or update a conversation by its conversationId using structured messages, optional container tags, and metadata. Returns the backing document ID and processing status, not a guarantee that asynchronous processing has finished."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_ADD_NAMESPACE_DOCUMENT instead, with conversationId as id and the transcript as content. Ingest or update a conversation by its conversationId using structured messages, optional container tags, and metadata. Returns the backing document ID and processing status, not a guarantee that asynchronous processing has finished."
       },
       {
         "slug": "SUPERMEMORY_LIST_ALL_CONNECTORS",
@@ -824456,7 +826879,7 @@
       {
         "slug": "SUPERMEMORY_LIST_CONNECTIONS",
         "name": "List Connections",
-        "description": "Deprecated by the provider: this legacy v3 endpoint shuts down on December 31, 2026. Use v5 LIST_CONNECTORS for namespace connectors or LIST_ALL_CONNECTORS across namespaces. List all legacy connections, optionally filtered by container tags, including the latest synchronization status when available."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_LIST_CONNECTORS for one namespace or SUPERMEMORY_LIST_ALL_CONNECTORS across namespaces instead. List all legacy connections, optionally filtered by container tags, including the latest synchronization status when available."
       },
       {
         "slug": "SUPERMEMORY_LIST_CONNECTION_DOCUMENTS",
@@ -824476,12 +826899,12 @@
       {
         "slug": "SUPERMEMORY_LIST_CONTAINER_TAGS",
         "name": "List Container Tags",
-        "description": "Deprecated by the provider: the legacy v3 API shuts down December 31, 2026. Use the v5 namespace listing API for new integrations. List all container tags, optionally restricted by a comma-separated filter, including summaries, Nova flags, document and memory counts, and active merge details."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_LIST_NAMESPACES instead. List all container tags, optionally restricted by a comma-separated filter, including summaries, Nova flags, document and memory counts, and active merge details."
       },
       {
         "slug": "SUPERMEMORY_LIST_DOCUMENTS",
         "name": "List Documents",
-        "description": "List documents, optionally filtered by containers, metadata, or filepath, one page at a time."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_LIST_NAMESPACE_RESOURCES with type documents instead. List documents, optionally filtered by containers, metadata, or filepath, one page at a time."
       },
       {
         "slug": "SUPERMEMORY_LIST_INFERRED_MEMORIES",
@@ -824496,7 +826919,7 @@
       {
         "slug": "SUPERMEMORY_LIST_MEMORIES",
         "name": "List Memories",
-        "description": "List extracted memory entries for one or more container tags, one page at a time."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_LIST_NAMESPACE_RESOURCES with type memories instead. List extracted memory entries for one or more container tags, one page at a time."
       },
       {
         "slug": "SUPERMEMORY_LIST_NAMESPACES",
@@ -824511,7 +826934,7 @@
       {
         "slug": "SUPERMEMORY_LIST_PROCESSING_DOCUMENTS",
         "name": "List Processing Documents",
-        "description": "Deprecated by the provider: the legacy v3 API shuts down December 31, 2026. Use the v5 namespace document listing API for new integrations. List the live processing queue, all unfinished documents, or unfinished and failed documents. For view=all, fetch subsequent pages using page and limit and inspect the returned pagination information."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_LIST_NAMESPACE_RESOURCES with type documents instead. List the live processing queue, all unfinished documents, or unfinished and failed documents. For view=all, fetch subsequent pages using page and limit and inspect the returned pagination information."
       },
       {
         "slug": "SUPERMEMORY_LIST_REQUEST_LOGS",
@@ -824521,7 +826944,7 @@
       {
         "slug": "SUPERMEMORY_MERGE_CONTAINER_TAGS",
         "name": "Merge Container Tags",
-        "description": "Deprecated by the provider: the legacy v3 API shuts down December 31, 2026. Queue a merge of exactly two container tags into a target tag. All source documents are updated to reference the target, and source tags are deleted after a successful merge. Requires an organization admin or owner. The response confirms queuing, not completion; use GET_CONTAINER_TAG_MERGE with the returned mergeId to check progress."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_DELETE_NAMESPACE on each source namespace with moveTo set to the target instead; never on the target itself, and omitting moveTo permanently deletes the content. Queue a merge of exactly two container tags into a target tag. All source documents are updated to reference the target, and source tags are deleted after a successful merge. Requires an organization admin or owner. The response confirms queuing, not completion; use GET_CONTAINER_TAG_MERGE with the returned mergeId to check progress."
       },
       {
         "slug": "SUPERMEMORY_REPLACE_NAMESPACE_FILE",
@@ -824546,12 +826969,12 @@
       {
         "slug": "SUPERMEMORY_SEARCH_CONTEXT",
         "name": "Search Memory",
-        "description": "Semantically search Supermemory memories, document chunks, or both, with optional container and metadata filters."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_SEARCH_NAMESPACE instead. Semantically search Supermemory memories, document chunks, or both, with optional container and metadata filters."
       },
       {
         "slug": "SUPERMEMORY_SEARCH_DOCUMENTS",
         "name": "Search Documents",
-        "description": "Deprecated by the provider: legacy v3/v4 APIs shut down December 31, 2026. Use v5 namespace search (POST /ns/{namespace}/search) for new integrations. Search documents and their content chunks with optional container, document, metadata, and filepath filters. Returns one bounded result set with relevance scores and optional full content or summaries."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_SEARCH_NAMESPACE with searchMode chunks instead. Search documents and their content chunks with optional container, document, metadata, and filepath filters. Returns one bounded result set with relevance scores and optional full content or summaries."
       },
       {
         "slug": "SUPERMEMORY_SEARCH_NAMESPACE",
@@ -824571,7 +826994,7 @@
       {
         "slug": "SUPERMEMORY_SYNC_CONNECTION",
         "name": "Sync Connection",
-        "description": "Deprecated provider v3 API; shuts down December 31, 2026. For v5, use SYNC_CONNECTOR with a namespace and connector ID instead. Initiate a manual sync of connections for a provider, optionally filtered by container tags. The acknowledgement means importing was accepted, not that sync has finished."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_SYNC_CONNECTOR instead. Initiate a manual sync of connections for a provider, optionally filtered by container tags. The acknowledgement means importing was accepted, not that sync has finished."
       },
       {
         "slug": "SUPERMEMORY_SYNC_CONNECTOR",
@@ -824586,17 +827009,17 @@
       {
         "slug": "SUPERMEMORY_UPDATE_CONTAINER_TAG",
         "name": "Update Container Tag",
-        "description": "Deprecated by the provider: the legacy v3 API shuts down December 31, 2026. Use the v5 namespace settings API (PATCH /ns/{namespace}) for new integrations. Update an existing container tag's display name, document processing context, memory filesystem paths, or tag-level profile buckets. Omitted fields remain unchanged; explicit nulls are sent for fields that support them."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_UPDATE_NAMESPACE for settings and SUPERMEMORY_UPSERT_NAMESPACE_PROFILE_BUCKETS for profile buckets instead. Update an existing container tag's display name, document processing context, memory filesystem paths, or tag-level profile buckets. Omitted fields remain unchanged; explicit nulls are sent for fields that support them."
       },
       {
         "slug": "SUPERMEMORY_UPDATE_DOCUMENT",
         "name": "Update Document",
-        "description": "Update the content, metadata, container, or processing configuration of one existing document. When metadata is supplied, it completely replaces the document's metadata, so omitted metadata keys are removed."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_UPDATE_NAMESPACE_DOCUMENT instead. Update the content, metadata, container, or processing configuration of one existing document. When metadata is supplied, it completely replaces the document's metadata, so omitted metadata keys are removed."
       },
       {
         "slug": "SUPERMEMORY_UPDATE_MEMORY",
         "name": "Update Memory",
-        "description": "Deprecated by the provider; v3/v4 APIs shut down on December 31, 2026. Use v5 namespace document updates for document-backed memory changes in new integrations. Update a memory by ID or exact content within a container, creating a new version. The original memory is preserved with isLatest=false. Omitted metadata and expiry inherit from the previous version; explicit null forgetAfter clears the expiry."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. No v5 action edits a memory directly. To change a fact, update its source document with SUPERMEMORY_UPDATE_NAMESPACE_DOCUMENT; content replaces the whole document, so send the full revised text. Update a memory by ID or exact content within a container, creating a new version. The original memory is preserved with isLatest=false. Omitted metadata and expiry inherit from the previous version; explicit null forgetAfter clears the expiry."
       },
       {
         "slug": "SUPERMEMORY_UPDATE_NAMESPACE",
@@ -824621,12 +827044,12 @@
       {
         "slug": "SUPERMEMORY_UPDATE_SETTINGS",
         "name": "Update Settings",
-        "description": "Deprecated by the provider: the legacy v3 API shuts down December 31, 2026. Use v5 organization and namespace settings APIs for new integrations. Update the connected organization's settings, including filtering, custom connector OAuth credentials, chunk size, and profile buckets. Omitted fields are unchanged; explicit nulls are sent to the provider. This changes live organization configuration. Connector client secrets are accepted as input but omitted from the response."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_UPDATE_ORGANIZATION instead, only to change filterPrompt, now organizationalContext; null clears it. No v5 action changes connector OAuth credentials or chunk size. Update the connected organization's settings, including filtering, custom connector OAuth credentials, chunk size, and profile buckets. Omitted fields are unchanged; explicit nulls are sent to the provider. This changes live organization configuration. Connector client secrets are accepted as input but omitted from the response."
       },
       {
         "slug": "SUPERMEMORY_UPLOAD_DOCUMENT_FILE",
         "name": "Upload Document File",
-        "description": "Deprecated by the provider: this legacy endpoint shuts down December 31, 2026. Use the v5 namespace file upload endpoint POST /ns/{namespace}/document/file for new integrations. Upload a file as a document for processing, with optional container tags, metadata, and extraction settings. The returned status reports processing state and does not guarantee processing has finished."
+        "description": "Deprecated: Supermemory shuts down its v3 and v4 APIs on December 31, 2026. Use SUPERMEMORY_UPLOAD_NAMESPACE_FILE instead. Upload a file as a document for processing, with optional container tags, metadata, and extraction settings. The returned status reports processing state and does not guarantee processing has finished."
       },
       {
         "slug": "SUPERMEMORY_UPLOAD_NAMESPACE_FILE",
@@ -845136,7 +847559,7 @@
     ],
     "toolCount": 100,
     "triggerCount": 0,
-    "version": "20261129_00",
+    "version": "20261230_00",
     "tools": [
       {
         "slug": "THUNDERPHONE_MCP_ADD_CAMPAIGN_CONTACTS",

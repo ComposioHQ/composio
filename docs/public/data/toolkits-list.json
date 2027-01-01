@@ -18252,6 +18252,15 @@
     "managedAuth": false
   },
   {
+    "slug": "red_hat_hybrid_cloud_console",
+    "name": "Red Hat Hybrid Cloud Console",
+    "logo": "https://logos.composio.dev/api/red_hat_hybrid_cloud_console",
+    "category": "it operations",
+    "toolCount": 473,
+    "triggerCount": 0,
+    "managedAuth": false
+  },
+  {
     "slug": "redcircle_api",
     "name": "RedCircle API",
     "logo": "https://logos.composio.dev/api/redcircle_api",
