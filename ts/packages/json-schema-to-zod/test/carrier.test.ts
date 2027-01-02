@@ -304,6 +304,19 @@ describe('raw shapes', () => {
     }
   );
 
+  it('models nothing from the keywords beside a declared Draft 7 reference', () => {
+    const schema: JsonSchema = {
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      type: 'object',
+      properties: { loop: { $ref: '#/definitions/loop' } },
+      $ref: '#/definitions/text',
+      definitions: { loop: { $ref: '#/definitions/loop' }, text: { type: 'string' } },
+    };
+
+    expect(jsonSchemaToZod(schema).safeParse('text').success).toBe(true);
+    expect(jsonSchemaToZod(schema).safeParse({}).success).toBe(false);
+    expect(jsonSchemaToZodShape(schema)).toEqual({});
+  });
   it('treats an empty Draft 7 reference as the document itself', () => {
     const schema: JsonSchema = {
       $schema: 'http://json-schema.org/draft-07/schema#',
