@@ -12,7 +12,7 @@ import type {
   ComposioTriggerMessageV2WebhookPayload,
   ComposioTriggerMessageWebhookPayload,
 } from '@composio/client/webhooks';
-import type { z } from 'zod/v3';
+import type { z } from 'zod';
 import type {
   WebhookPayloadV2Schema,
   WebhookTriggerPayloadV3Schema,
@@ -29,18 +29,18 @@ type IsAssignable<From, To> = [From] extends [To] ? true : false;
 type IsNever<T> = [T] extends [never] ? true : false;
 /** The named keys of `T`, without its index signature. */
 type NamedKeys<T> = keyof { [K in keyof T as string extends K ? never : K]: T[K] };
-type UncoveredKeys<Contract, Schema extends z.AnyZodObject> = Exclude<
+type UncoveredKeys<Contract, Schema extends z.ZodObject> = Exclude<
   NamedKeys<Contract>,
   keyof Schema['shape']
 >;
 
 /** `Contract`'s named keys are all in `Schema`'s shape, and `Schema` was found. */
-type CoversKeys<Contract, Schema extends z.AnyZodObject> = [Schema] extends [never]
+type CoversKeys<Contract, Schema extends z.ZodObject> = [Schema] extends [never]
   ? false
   : IsNever<UncoveredKeys<Contract, Schema>>;
 /** The member of a discriminated union of zod objects whose `type` is `T`. */
 type Variant<Union, T extends string> =
-  Union extends z.ZodDiscriminatedUnion<'type', infer Options>
+  Union extends z.ZodDiscriminatedUnion<infer Options, 'type'>
     ? Extract<Options[number], { shape: { type: z.ZodLiteral<T> } }>
     : never;
 

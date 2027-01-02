@@ -1,5 +1,3 @@
-import { dequal } from 'dequal/lite';
-
 import { MAX_DEREFERENCED_NODES } from './contract-constants';
 import type { JsonSchema, JsonSchemaObject } from './types';
 import {
@@ -50,7 +48,7 @@ const DOCUMENT_KEYWORDS = new Set([
   '$anchor',
 ]);
 
-export type TupleSpelling = '7' | '2020-12' | 'portable';
+export type TupleSpelling = '7' | '2020-12';
 
 const mayEvaluateItems = (schema: JsonSchemaObject): boolean => {
   const evaluates = (child: JsonSchema | undefined): boolean =>
@@ -66,29 +64,6 @@ const mayEvaluateItems = (schema: JsonSchemaObject): boolean => {
     [schema.allOf, schema.anyOf, schema.oneOf].some(branches => branches?.some(evaluates)) ||
     [schema.if, schema.then, schema.else].some(evaluates)
   );
-};
-
-/** Both drafts support a single schema for every item and the same length limits. */
-const spellPortable = (schema: JsonSchemaObject, prefix: JsonSchema[], rest: JsonSchema): void => {
-  if (rest === false) schema.maxItems = Math.min(schema.maxItems ?? prefix.length, prefix.length);
-
-  const uniform = rest === false ? prefix[0] : rest;
-
-  if (prefix.every(item => dequal(item, uniform))) {
-    schema.items = uniform;
-    return;
-  }
-
-  if (rest === false) {
-    schema.prefixItems = prefix;
-    return;
-  }
-
-  // Keep other applicators from exempting items from an explicit tail constraint.
-  const tuple = { prefixItems: prefix, unevaluatedItems: rest };
-
-  if (mayEvaluateItems(schema)) (schema.allOf ??= []).push(tuple);
-  else Object.assign(schema, tuple);
 };
 
 const spellArray = (schema: JsonSchemaObject, spelling: TupleSpelling): void => {
@@ -128,11 +103,6 @@ const spellArray = (schema: JsonSchemaObject, spelling: TupleSpelling): void => 
 
   delete schema.items;
   delete schema.prefixItems;
-
-  if (prefix.length && spelling === 'portable' && rest !== undefined) {
-    spellPortable(schema, prefix, rest);
-    return;
-  }
 
   if (prefix.length) schema[spelling === '7' ? 'items' : 'prefixItems'] = prefix;
 

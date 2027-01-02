@@ -10,7 +10,7 @@
  */
 import { describeThrown } from '../utils/userCallback';
 import pc from 'picocolors';
-import { ZodError } from 'zod/v3';
+import { ZodError } from 'zod';
 import { APIError } from '@composio/client';
 import logger from '../utils/logger';
 import { sanitizeApiErrorText } from './apiErrorDetails';
@@ -369,18 +369,18 @@ export class ComposioError extends Error {
 
     // print the invalid parameters
     logger.error(pc.gray('Invalid parameters:'));
-    error.errors.forEach(err => {
+    error.issues.forEach(err => {
       logger.error(pc.yellow(err.path.join('.')) + ' ' + pc.white(err.message));
     });
 
     logger.error(pc.gray('Expected parameters:'));
-    error.errors.forEach(err => {
+    error.issues.forEach(err => {
       logger.error(pc.yellow(err.path.join('.')) + ' ' + pc.white(err.message));
     });
 
     if (includeStack) {
       logger.error('\n' + pc.gray('Validation Errors:'));
-      error.errors.forEach(err => {
+      error.issues.forEach(err => {
         const path = err.path.join('.');
 
         logger.error(pc.gray('  • ') + pc.yellow(path ? `${path}: ` : '') + pc.white(err.message));

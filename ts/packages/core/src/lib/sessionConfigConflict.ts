@@ -1,11 +1,11 @@
-import { z } from 'zod/v3';
+import type { z } from 'zod';
 import { ValidationError } from '../errors/ValidationErrors';
 
 const SESSION_CONFIG_CONFLICT_MARKER = 'sessionConfigConflict';
 
 export const addSessionConfigConflictIssue = (ctx: z.RefinementCtx, field: string): void => {
   ctx.addIssue({
-    code: z.ZodIssueCode.custom,
+    code: 'custom',
     message: `experimental.sessionConfigId cannot be combined with ${field}. Remove ${field} or sessionConfigId.`,
     path: ['experimental', 'sessionConfigId'],
     params: { [SESSION_CONFIG_CONFLICT_MARKER]: true },
@@ -17,7 +17,7 @@ export const addSessionConfigConflictIssue = (ctx: z.RefinementCtx, field: strin
  * hooks or local tools throws `ValidationError`; any other failure rethrows the original
  * `ZodError`, as `schema.parse()` would.
  */
-export const parseSessionConfigInput = <TSchema extends z.ZodTypeAny>(
+export const parseSessionConfigInput = <TSchema extends z.ZodType>(
   schema: TSchema,
   input: unknown
 ): z.output<TSchema> => {
@@ -28,7 +28,7 @@ export const parseSessionConfigInput = <TSchema extends z.ZodTypeAny>(
   }
 
   const isConflict = result.error.issues.some(
-    issue => issue.code === z.ZodIssueCode.custom && issue.params?.[SESSION_CONFIG_CONFLICT_MARKER]
+    issue => issue.code === 'custom' && issue.params?.[SESSION_CONFIG_CONFLICT_MARKER]
   );
 
   if (isConflict) {

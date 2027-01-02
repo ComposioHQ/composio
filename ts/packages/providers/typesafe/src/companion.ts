@@ -1,5 +1,5 @@
 import type { Tool, beforeExecuteModifier } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { ROUTING_QUESTION_ID, routingDescriptionOf, routingQuestion } from './compile';
 import {
   MAX_TOOLS,

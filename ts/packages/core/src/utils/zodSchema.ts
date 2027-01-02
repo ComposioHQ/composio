@@ -1,5 +1,4 @@
-import * as z4 from 'zod/v4';
-import type { AnyZodSchema } from '../types/customTool.types';
+import { z } from 'zod';
 import { getJsonSchemaSource } from '@composio/json-schema-to-zod';
 import { schemaObjectOf } from '@composio/json-schema-to-zod/schema-policy';
 
@@ -9,23 +8,7 @@ type ObjectJsonSchema = {
   properties: Record<string, unknown>;
   required?: string[];
 };
-type ZodDef = {
-  // Zod v4 stores a string literal ('object', 'array', ...) here. Zod v3 leaves it unset for
-  // most types, but for `z.array()` / `z.promise()` it holds the element/inner ZodType (an object),
-  // never a string — which is exactly what lets `isZodV4Schema` tell the two runtimes apart.
-  type?: unknown;
-  typeName?: string;
-};
 type ZodJsonSchemaMode = 'input' | 'output';
-
-const getZodDef = (value: unknown): ZodDef | undefined =>
-  typeof value === 'object' && value !== null ? (value as { _def?: ZodDef })._def : undefined;
-
-// Discriminate Zod v4 from the bundled v3 compat layer. v4-native exposes `_def.type` as a string
-// literal; v3 exposes `_def.typeName` and, when `_def.type` is present (arrays/promises), it is a
-// ZodType object, not a string. Re-verify this invariant on a Zod major bump.
-const isZodV4Schema = (schema: AnyZodSchema): schema is z4.ZodType =>
-  typeof getZodDef(schema)?.type === 'string';
 
 const stripSchemaKeyword = (schema: JsonSchemaObject): JsonSchemaObject => {
   const { $schema: _schema, ...rest } = schema;
@@ -33,14 +16,22 @@ const stripSchemaKeyword = (schema: JsonSchemaObject): JsonSchemaObject => {
   return rest;
 };
 
-export const isZodObjectSchema = (value: unknown): value is AnyZodSchema => {
-  const def = getZodDef(value);
+const legacyObject = z.object({ _def: z.object({ typeName: z.literal('ZodObject') }) });
 
-  return def?.typeName === 'ZodObject' || def?.type === 'object';
+export const isZodObjectSchema = (value: unknown): value is z.core.$ZodObject => {
+  if (value instanceof z.core.$ZodObject) return true;
+
+  if (legacyObject.safeParse(value).success) throw new Error(unsupportedZod);
+
+  return false;
 };
 
+const unsupportedZod =
+  'Custom tool schemas must use Zod 4; Zod 3 schemas are no longer converted. ' +
+  'Rebuild the schema with zod@^4.6.7, or pass a JSON Schema document directly.';
+
 export const zodSchemaToJsonSchema = (
-  schema: AnyZodSchema,
+  schema: unknown,
   name: string = 'schema',
   mode: ZodJsonSchemaMode = 'output'
 ): JsonSchemaObject => {
@@ -48,21 +39,13 @@ export const zodSchemaToJsonSchema = (
 
   if (source !== undefined) return { ...schemaObjectOf(source) };
 
-  if (isZodV4Schema(schema)) {
-    return stripSchemaKeyword(z4.toJSONSchema(schema, { io: mode }));
-  }
+  if (!(schema instanceof z.core.$ZodType)) throw new Error(unsupportedZod);
 
-  // Zod 3 schemas are no longer converted (contract §10: TypeScript builds Zod 4
-  // models). The check is structural, not version-based, so schemas built through
-  // zod's bundled v3 compat layer fail here too — with one actionable message.
-  throw new Error(
-    'Custom tool schemas must use Zod 4; Zod 3 schemas are no longer converted. ' +
-      'Rebuild the schema with zod >= 4.1.13, or pass a JSON Schema document directly.'
-  );
+  return stripSchemaKeyword(z.toJSONSchema(schema, { io: mode }));
 };
 
 export const zodObjectSchemaToJsonSchema = (
-  schema: AnyZodSchema,
+  schema: unknown,
   name: string = 'schema',
   mode: ZodJsonSchemaMode = 'input'
 ): ObjectJsonSchema => {

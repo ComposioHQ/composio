@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 const mockLogger = vi.hoisted(() => ({
   warn: vi.fn(),

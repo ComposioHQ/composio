@@ -106,9 +106,7 @@ describe('v4 annotation forwarding', () => {
     const json = z4.toJSONSchema(converted, { io: 'input', target: 'draft-7' }) as Json;
 
     // The annotations sit on the inner node: a scalar `type` or `format`
-    // next to the wrapper's own rendering would reject `null`. zod 4.5
-    // folds `anyOf: [inner, null]` into a type array when the inner node
-    // carries only a `type`; 4.1 keeps the `anyOf`.
+    // next to the wrapper would reject null.
     expect(typeof json.type).not.toBe('string');
     expect(json).not.toHaveProperty('format');
     expect(json.description).toBe(schema.description);

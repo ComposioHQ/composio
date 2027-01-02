@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 export interface ComposioSDKRealtimeCredentialsResponse {
   pusher_key: string;

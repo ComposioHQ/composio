@@ -21,12 +21,12 @@ import type {
   CustomTool as ExperimentalCustomTool,
   LocalTool as ExperimentalLocalTool,
 } from '../src/experimental';
-import type { z } from 'zod/v3';
+import type { z } from 'zod';
 
 declare const composio: Composio;
 declare const localTool: ReturnType<typeof experimental_createTool>;
 declare const localToolkit: ReturnType<typeof experimental_createToolkit>;
-declare const legacyParams: CreateCustomToolParams<z.ZodTypeAny>;
+declare const legacyParams: CreateCustomToolParams<z.ZodType>;
 
 async function localToolsAliases(): Promise<void> {
   const asLocal: LocalTool = localTool;
@@ -36,7 +36,7 @@ async function localToolsAliases(): Promise<void> {
 
   void backToLocal;
 
-  const params: CreateLocalToolParams<z.ZodTypeAny> = legacyParams;
+  const params: CreateLocalToolParams<z.ZodType> = legacyParams;
 
   void params;
 

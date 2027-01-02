@@ -1,5 +1,5 @@
 import { ComposioError, type Tool, type ToolExecuteParams } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 // ---------------------------------------------------------------------------
 // TypeSafe client boundary

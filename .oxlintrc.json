@@ -63,6 +63,7 @@
       "error",
       {
         "paths": [
+          { "name": "zod/v3", "message": "Import from zod instead." },
           { "name": "crypto", "message": "Use Web Crypto API instead." },
           { "name": "node:crypto", "message": "Use Web Crypto API instead." },
           { "name": "buffer", "message": "Use Uint8Array instead." },
@@ -172,6 +173,7 @@
           "error",
           {
             "paths": [
+              { "name": "zod/v3", "message": "Import from zod instead." },
               { "name": "crypto", "message": "Use Web Crypto API instead." },
               { "name": "node:crypto", "message": "Use Web Crypto API instead." },
               { "name": "buffer", "message": "Use Uint8Array instead." },
@@ -553,6 +555,21 @@
       }
     },
     {
+      "files": [
+        "ts/examples/**/*.{ts,tsx,mts,cts}",
+        "ts/e2e-tests/**/*.{ts,tsx,mts,cts}",
+        "ts/packages/**/{test,__fixtures__,__mocks__,fixtures}/**/*.{ts,tsx,mts,cts}",
+        "ts/packages/**/*.d.ts"
+      ],
+      "excludeFiles": [
+        "ts/packages/core/test/models/customTool.test.ts",
+        "ts/packages/core/test/utils/zodSchema.export-errors.test.ts"
+      ],
+      "rules": {
+        "no-restricted-imports": ["error", "zod/v3"]
+      }
+    },
+    {
       // This factory intentionally assembles the complete pi session-tool surface
       // in one closure so every hook shares the same normalized capabilities.
       "files": ["ts/packages/experimental/src/pi/session-tools.ts"],
@@ -579,6 +596,7 @@
         "no-restricted-imports": [
           "error",
           {
+            "paths": ["zod/v3"],
             "patterns": [
               {
                 "regex": "^node:",

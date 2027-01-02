@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { describe, it, expect, vi, beforeEach, afterEach, Mock } from 'vitest';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { Triggers } from '../../src/models/Triggers';
 import ComposioClient, { APIError } from '@composio/client';
 import {
@@ -507,6 +507,7 @@ describe('Triggers', () => {
     describe('webhook contract examples', () => {
       const ExamplesSchema = z.object({
         webhooks: z.record(
+          z.string(),
           z.object({
             post: z.object({
               requestBody: z.object({

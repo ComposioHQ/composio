@@ -1,6 +1,6 @@
 // packages/core/src/errors/ValidationError.ts
 
-import { ZodError } from 'zod/v3';
+import { ZodError } from 'zod';
 import { ComposioError, ComposioErrorOptions } from './ComposioError';
 
 /**
@@ -61,7 +61,11 @@ export class ValidationError extends ComposioError {
 
       // Create specific messages based on error code
       if (issue.code === 'invalid_type') {
-        return `The ${param} should be a ${issue.expected}, but you provided a ${issue.received}`;
+        // Zod 4 only reports the received type in its default message.
+        const received = /, received (.+)$/.exec(issue.message)?.[1];
+
+        if (received)
+          return `The ${param} should be a ${issue.expected}, but you provided a ${received}`;
       }
 
       return issue.message;

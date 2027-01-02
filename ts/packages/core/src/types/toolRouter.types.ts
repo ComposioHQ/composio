@@ -1,4 +1,4 @@
-import z from 'zod/v3';
+import z from 'zod';
 import type { BaseComposioProvider } from '../provider/BaseProvider';
 import { SessionMetaToolOptions } from './modifiers.types';
 import { ConnectionRequest } from './connectionRequest.types';
@@ -66,6 +66,10 @@ export const ToolRouterSandboxConfigSchema = z.object({
     'Sandbox compute tier. One of "standard" (1 vCPU / 1 GB), "medium" (2 vCPU / 2 GB), "large" (4 vCPU / 4 GB), or "xlarge" (8 vCPU / 8 GB). Defaults to "standard" server-side. Changing this on an existing session recreates the session sandbox on next access; the in-memory FS is lost, but /mnt/files/ persists.'
   ),
 });
+const ToolRouterSandboxUpdateSchema = ToolRouterSandboxConfigSchema.extend({
+  enable: z.boolean().optional(),
+});
+
 export type ToolRouterSandboxConfig = z.infer<typeof ToolRouterSandboxConfigSchema>;
 
 // manage connections
@@ -73,7 +77,6 @@ export const ToolRouterConfigManageConnectionsSchema = z
   .object({
     enable: z
       .boolean()
-      .default(true)
       .optional()
       .describe(
         'Whether to use tools to manage connections in the tool router session. Defaults to true, if set to false, you need to manage connections manually'
@@ -295,7 +298,7 @@ export const ToolRouterConfigToolsSchema = z
 
       if (keys.length > 1) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `Only one of 'enable', 'disable', or 'tags' can be specified, but found: ${keys.join(', ')}`,
           path: keys,
         });
@@ -470,17 +473,16 @@ const ToolRouterCreateSessionConfigBaseSchema = z
       .describe(
         'The auth configs to use in the tool router session. The key is the toolkit slug, the value is the auth config id.'
       )
-      .default({}),
+      .optional(),
     connectedAccounts: z
       .record(z.string(), z.union([z.string(), z.array(z.string())]))
       .describe(
         'The connected accounts to use in the tool router session. The key is the toolkit slug, the value is a connected account id or an array of ids. Only one account per toolkit is allowed when multi-account mode is disabled.'
       )
-      .default({}),
+      .optional(),
     manageConnections: z
       .union([z.boolean(), ToolRouterConfigManageConnectionsSchema])
       .optional()
-      .default(true)
       .describe(
         'The config for the manage connections in the tool router session. Defaults to true, if set to false, you need to manage connections manually. If set to an object, you can configure the manage connections settings.'
       ),
@@ -607,7 +609,7 @@ const ToolRouterCreateSessionConfigBaseSchema = z
 
     if (config.sandbox !== undefined && config.workbench !== undefined) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message:
           'Pass either sandbox or workbench, not both. workbench is a backwards-compatible alias for sandbox.',
         path: ['sandbox'],
@@ -616,15 +618,9 @@ const ToolRouterCreateSessionConfigBaseSchema = z
   })
   .describe('The config for the tool router session');
 
-const applyDirectToolsPresetDefaults = (value: unknown): unknown => {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) {
-    return value;
-  }
-
-  const config = value as Record<string, unknown>;
-
-  if (config.sessionPreset !== SessionPreset.DIRECT_TOOLS) {
-    return value;
+const applyDirectToolsPresetDefaults = (config: unknown) => {
+  if (!z.core.util.isObject(config) || config.sessionPreset !== SessionPreset.DIRECT_TOOLS) {
+    return config;
   }
 
   const hasSandboxConfig = config.sandbox !== undefined || config.workbench !== undefined;
@@ -897,7 +893,7 @@ export type ToolRouterBlockReason = z.infer<typeof ToolRouterBlockReasonSchema>;
 // --- Session execute response schema (camelCase) ---
 
 export const ToolRouterSessionExecuteResponseSchema = z.object({
-  data: z.record(z.string(), z.unknown()),
+  data: z.looseObject({}),
   error: z.string().nullable(),
   logId: z.string(),
   /**
@@ -1259,8 +1255,8 @@ export const ToolRouterUpdateSessionConfigSchema = z
       .union([z.boolean(), ToolRouterUpdateManageConnectionsSchema])
       .nullable()
       .optional(),
-    sandbox: ToolRouterSandboxConfigSchema.partial().nullable().optional(),
-    workbench: ToolRouterSandboxConfigSchema.partial().nullable().optional(),
+    sandbox: ToolRouterSandboxUpdateSchema.nullable().optional(),
+    workbench: ToolRouterSandboxUpdateSchema.nullable().optional(),
     multiAccount: z
       .object({
         enable: z.boolean().optional(),
@@ -1326,7 +1322,7 @@ export const ToolRouterUpdateSessionConfigSchema = z
 
     if (config.sandbox !== undefined && config.workbench !== undefined) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         message:
           'Pass either sandbox or workbench, not both. workbench is a backwards-compatible alias for sandbox.',
         path: ['sandbox'],

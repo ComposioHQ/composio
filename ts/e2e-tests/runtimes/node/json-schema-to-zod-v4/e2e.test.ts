@@ -123,14 +123,10 @@ e2e(import.meta.url, {
             required: ['name'],
           };
           const zodSchema = jsonSchemaToZodV4(schema);
-          const { version } = (
-            zodSchema as unknown as {
-              _zod: { version: { major: number; minor: number; patch: number } };
-            }
-          )._zod;
+          const { version } = zodSchema._zod;
 
           expect(version.major).toBe(4);
-          expect(version.minor > 1 || (version.minor === 1 && version.patch >= 13)).toBe(true);
+          expect(version.minor > 6 || (version.minor === 6 && version.patch >= 7)).toBe(true);
           expect(zodSchema.parse({ name: 'Ada', count: 2 })).toEqual({ name: 'Ada', count: 2 });
           expect(() => zodSchema.parse({ count: 2 })).toThrow();
           expect(() => zodSchema.parse({ name: 'Ada', count: 2.5 })).toThrow();

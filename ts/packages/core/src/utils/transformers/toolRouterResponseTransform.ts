@@ -5,7 +5,7 @@ import type {
   SessionExecuteResponse,
   SessionProxyExecuteResponse,
 } from '@composio/client/resources/tool-router/session';
-import z from 'zod/v3';
+import z from 'zod';
 import { ComposioToolInputRequiredError } from '../../errors/ToolRouterErrors';
 import { ValidationError } from '../../errors/ValidationErrors';
 import type {

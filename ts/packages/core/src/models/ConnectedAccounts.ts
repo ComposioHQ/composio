@@ -5,7 +5,7 @@
  * @date 2025-05-05
  * @module ConnectedAccounts
  */
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import ComposioClient, { BadRequestError, ConflictError } from '@composio/client';
 import type { APIPromise } from '@composio/client';
 import {

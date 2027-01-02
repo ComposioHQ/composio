@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, it, expect } from 'vitest';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import {
   ConnectionActivatedEventSchema,
   ConnectionExpiredEventSchema,
@@ -15,10 +15,13 @@ import { SessionWebhookEventSchema } from '../../src/types/sessionWebhooks.types
 
 const WebhookContractSchema = z.object({
   webhooks: z.record(
+    z.string(),
     z.object({
       post: z.object({
         requestBody: z.object({
-          content: z.object({ 'application/json': z.object({ example: z.record(z.unknown()) }) }),
+          content: z.object({
+            'application/json': z.object({ example: z.record(z.string(), z.unknown()) }),
+          }),
         }),
       }),
     })

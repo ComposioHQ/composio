@@ -5,7 +5,7 @@ Convert the supported Composio JSON Schema input profile into Zod schemas at run
 ## Installation
 
 ```sh
-npm install @composio/json-schema-to-zod
+npm install @composio/json-schema-to-zod zod@^4.6.7
 ```
 
 ### Simple example
@@ -45,12 +45,10 @@ const declaration = getJsonSchemaSource(model);
 
 Converted models also supply the declaration to native `z.toJSONSchema()`. Property models from `jsonSchemaToZodShape` use the tuple keywords of the target dialect. Draft 7 can enforce `unevaluatedItems` as a tail constraint only when no other keyword can evaluate those items.
 
-Older Zod releases omit the export target. In that case, Draft 2020-12 enforces positional constraints. Draft 7 still enforces the length limit of closed tuples and a common item schema when every position has the same schema. It cannot enforce different schemas by position in this form.
-
 `withoutDefaults` removes schema defaults before validation and materialization. `withoutDescribes` removes descriptions, titles, and examples. `withoutAnnotations` removes unasserted format and content annotations. Assertion formats and integer types remain in the declaration.
 Literal values inside `const`, `enum`, defaults, and examples remain data.
 
-The package requires zod `>= 4.1.13`: importing it under an older release throws at load time. 4.1.13 is the first release whose `zod/v4` shares its metadata registry across copies through `globalThis`. That check covers only the zod copy that builds the schema. If the code that serializes the schema loads its own copy of zod below 4.1.13 (a framework that depends on zod directly rather than as a peer), that copy reads a separate registry and the descriptions and annotations are lost. Keep every zod copy in the process at 4.1.13 or later.
+Use Zod `^4.6.7`. The converter checks the version when you import it.
 
 ### Supported schema profile
 

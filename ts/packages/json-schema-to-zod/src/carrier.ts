@@ -101,7 +101,7 @@ const carry = (inst: z.ZodType, carrier: Carrier): void => {
 
   if (carrier.fallback() !== undefined) zod.optin = 'optional';
 
-  const exportAs = (tuples: TupleSpelling) => {
+  zod.processJSONSchema = ({ target }, json) => {
     // Exporters do not visit the annotation parent of a schema that supplies
     // its own document, but still follow the link when they finish. Copy the
     // inherited metadata and detach it.
@@ -113,17 +113,10 @@ const carry = (inst: z.ZodType, carrier: Carrier): void => {
       delete zod.parent;
     }
 
-    return schemaObjectOf(declarationOf(inst, carrier.declaration(tuples)));
-  };
+    const tuples = target === 'draft-2020-12' ? '2020-12' : '7';
 
-  // Zod calls toJSONSchema first, without the target dialect.
-  if (zod.processJSONSchema) {
-    zod.processJSONSchema = ({ target }, json) => {
-      Object.assign(json, exportAs(target === 'draft-2020-12' ? '2020-12' : '7'));
-    };
-  } else {
-    zod.toJSONSchema = () => exportAs('portable');
-  }
+    Object.assign(json, schemaObjectOf(declarationOf(inst, carrier.declaration(tuples))));
+  };
 
   zod.parse = (payload, ctx) => {
     const backward = ctx.direction === 'backward';

@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { CustomConnectionDataSchema } from './connectedAccountAuthStates.types';
 import { TransformToolSchemaModifier } from './modifiers.types';
 import { deduplicateJsonSchemaRequiredArrays } from '../utils/jsonSchema';
@@ -78,93 +78,72 @@ export interface JSONSchemaProperty {
 
 export type JSONSchemaValue = boolean | JSONSchemaProperty;
 
-const JSONSchemaValueSchema: z.ZodType<JSONSchemaValue> = z.lazy(() =>
+const JSONSchemaValueSchema: z.ZodType<JSONSchemaValue, JSONSchemaValue> = z.lazy(() =>
   z.union([z.boolean(), JSONSchemaPropertySchema])
 );
 
-// Zod v3's object merger discards `__proto__`, including valid schema names.
-// Parse map children independently and build own data properties for every key.
-class JsonSchemaValueMap extends z.ZodType<Record<string, JSONSchemaValue>> {
-  _parse(input: z.ParseInput): z.SyncParseReturnType<Record<string, JSONSchemaValue>> {
-    const context = this._getOrReturnCtx(input);
-    const prototype =
-      context.parsedType === z.ZodParsedType.object
-        ? Object.getPrototypeOf(context.data)
-        : undefined;
+// Zod strips __proto__ from records and objects. Schema names are data.
+const JSONSchemaValueMapSchema = z.transform((input: Record<string, JSONSchemaValue>, ctx) => {
+  const prototype = input && typeof input === 'object' ? Object.getPrototypeOf(input) : undefined;
 
-    if (
-      context.parsedType !== z.ZodParsedType.object ||
-      (prototype !== Object.prototype && prototype !== null)
-    ) {
-      z.addIssueToContext(context, {
-        code: z.ZodIssueCode.invalid_type,
-        expected: z.ZodParsedType.object,
-        received: context.parsedType,
-        message: 'Expected a plain JSON Schema map object',
-      });
-      return z.INVALID;
-    }
-
-    const entries: [string, JSONSchemaValue][] = [];
-
-    let failed = false;
-
-    for (const [key, value] of Object.entries(context.data)) {
-      const child = JSONSchemaValueSchema.safeParse(value, {
-        path: [...context.path, key],
-        errorMap: context.common.contextualErrorMap,
-      });
-
-      if (child.success) entries.push([key, child.data]);
-      else {
-        context.common.issues.push(...child.error.issues);
-        failed = true;
-      }
-    }
-
-    return failed ? z.INVALID : z.OK(Object.fromEntries(entries));
+  if (!input || (prototype !== Object.prototype && prototype !== null)) {
+    ctx.addIssue({
+      code: 'invalid_type',
+      expected: 'object',
+      message: 'Expected a plain JSON Schema map object',
+    });
+    return z.NEVER;
   }
-}
-const JSONSchemaValueMapSchema = new JsonSchemaValueMap({});
 
-// Unknown schema annotations also pass through as own data, even when their
-// name is `__proto__`. Known fields still use Zod's parsed results.
-class JsonSchemaObject<Shape extends z.ZodRawShape> extends z.ZodObject<Shape, 'passthrough'> {
-  _parse(input: z.ParseInput): z.ParseReturnType<this['_output']> {
-    const preserve = (result: z.SyncParseReturnType<this['_output']>) => {
-      if (result.status !== 'aborted' && Object.hasOwn(input.data, '__proto__')) {
-        Object.defineProperty(result.value, '__proto__', {
-          configurable: true,
-          enumerable: true,
-          writable: true,
-          value: input.data.__proto__,
-        });
-      }
+  const entries: [string, JSONSchemaValue][] = [];
 
-      return result;
-    };
+  for (const [key, value] of Object.entries(input)) {
+    const child = JSONSchemaValueSchema.safeParse(value);
+
+    if (child.success) entries.push([key, child.data]);
+    else
+      for (const issue of child.error.issues)
+        ctx.addIssue({ ...issue, path: [key, ...issue.path] });
+  }
+
+  return Object.fromEntries(entries);
+});
+
+const jsonSchemaObject = <Shape extends z.ZodRawShape>(shape: Shape) => {
+  const schema = z.looseObject(shape);
+
+  return z.transform((input: z.input<typeof schema>, ctx) => {
+    let data: unknown = input;
 
     // Older drafts put a boolean required on individual properties.
     if (
-      input.data &&
-      Object.hasOwn(input.data, 'required') &&
-      !Array.isArray(input.data.required)
+      z.core.util.isObject(input) &&
+      Object.hasOwn(input, 'required') &&
+      !Array.isArray(input.required)
     ) {
-      const data = { ...input.data };
+      const { required: _, ...rest } = input;
 
-      delete data.required;
-      input = { ...input, data };
+      data = rest;
     }
 
-    const parsed = super._parse(input);
+    const parsed = schema.safeParse(data);
 
-    return z.isAsync(parsed) ? parsed.then(preserve) : preserve(parsed);
-  }
-}
-const jsonSchemaObject = <Shape extends z.ZodRawShape>(shape: Shape) =>
-  new JsonSchemaObject(z.object(shape).passthrough()._def);
+    if (!parsed.success) {
+      for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
 
-export const JSONSchemaPropertySchema: z.ZodType<JSONSchemaProperty> = jsonSchemaObject({
+      return z.NEVER;
+    }
+
+    if (z.core.util.isObject(input) && Object.hasOwn(input, '__proto__')) {
+      return { ...parsed.data, ['__proto__']: input.__proto__ };
+    }
+
+    return parsed.data;
+  });
+};
+
+type PropertySchema = z.ZodType<JSONSchemaProperty, JSONSchemaProperty>;
+export const JSONSchemaPropertySchema: PropertySchema = jsonSchemaObject({
   type: z.union([JSONSchemaType, z.array(JSONSchemaType)]).optional(),
   description: z.string().optional(),
   anyOf: z.lazy(() => z.array(JSONSchemaValueSchema)).optional(),
@@ -252,15 +231,11 @@ export const ToolSchema = z.object({
   description: z.string().optional().describe('The description of the tool'),
   inputParameters: ParametersSchema.optional().describe('The input parameters of the tool'),
   outputParameters: ParametersSchema.optional().describe('The output parameters of the tool'),
-  tags: z.array(z.string()).describe('The tags of the tool. eg: Important').default([]).optional(),
+  tags: z.array(z.string()).describe('The tags of the tool. eg: Important').optional(),
   toolkit: ToolkitSchema.describe('The toolkit of the tool').optional(),
   version: z.string().describe('The version of the tool, e.g. "20250909_00"').optional(),
   isDeprecated: z.boolean().describe('Whether the tool is deprecated').optional(),
-  availableVersions: z
-    .array(z.string())
-    .describe('Available versions of the tool.')
-    .default([])
-    .optional(),
+  availableVersions: z.array(z.string()).describe('Available versions of the tool.').optional(),
   scopes: z.array(z.string()).describe('The scopes of the tool. eg: ["task:add"]').optional(),
   isNoAuth: z.boolean().describe('Do the tool support no auth?').optional(),
 });
@@ -451,7 +426,7 @@ export const ToolExecuteParamsSchema = z.object({
   connectedAccountId: z.string().optional(),
   customAuthParams: CustomAuthParamsSchema.optional(),
   customConnectionData: CustomConnectionDataSchema.optional(),
-  arguments: z.record(z.string(), z.unknown()).optional(),
+  arguments: z.looseObject({}).optional(),
   userId: z.string().optional(),
   version: z.union([z.literal('latest'), z.string()]).optional(),
   dangerouslySkipVersionCheck: z.boolean().optional(),
@@ -461,7 +436,7 @@ export type ToolExecuteParams = z.infer<typeof ToolExecuteParamsSchema>;
 
 export const ToolExecuteMetaParamsSchema = z.object({
   sessionId: z.string(),
-  arguments: z.record(z.string(), z.unknown()).optional(),
+  arguments: z.looseObject({}).optional(),
 });
 export type ToolExecuteMetaParams = z.infer<typeof ToolExecuteMetaParamsSchema>;
 
@@ -469,7 +444,7 @@ export type ToolExecuteMetaParams = z.infer<typeof ToolExecuteMetaParamsSchema>;
  * ToolResponse Schema
  */
 export const ToolExecuteResponseSchema = z.object({
-  data: z.record(z.string(), z.unknown()),
+  data: z.looseObject({}),
   error: z.string().nullable(),
   successful: z.boolean(),
   logId: z.string().optional(),

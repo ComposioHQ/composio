@@ -1,6 +1,6 @@
 import ComposioClient from '@composio/client';
 import { leastRecentlyUsedCache } from 'knotkit/cache';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import type { PusherChannel, PusherClient, TChunkedTriggerData } from '../../types/pusher.types';
 import { InternalService } from '../internal/InternalService';
 import { SDKRealtimeCredentialsResponse } from '../internal/InternalService.types';

@@ -11,12 +11,12 @@
  *   .using((raw) => ({ ... }))
  * ```
  */
-import { ZodTypeAny, z } from 'zod/v3';
+import type { ZodType, z } from 'zod';
 import logger from './logger';
 
 export function transform<RawInput>(raw: RawInput) {
   return {
-    with<Schema extends ZodTypeAny>(schema: Schema) {
+    with<Schema extends ZodType>(schema: Schema) {
       return {
         using(
           transformer: (input: RawInput) => z.infer<Schema>,

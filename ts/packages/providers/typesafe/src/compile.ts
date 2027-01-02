@@ -10,7 +10,7 @@ import {
   type JSONSchemaProperty,
   type Tool,
 } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { classifyProperty } from './classify';
 import { buildOptions, NONE_KEY, NOT_STATED_KEY, NULL_KEY, optionKey, optionLabel } from './keys';
 import {

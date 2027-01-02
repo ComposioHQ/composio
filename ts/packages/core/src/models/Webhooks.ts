@@ -6,7 +6,7 @@
  * @module Webhooks
  */
 import ComposioClient from '@composio/client';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import {
   DefaultWebhookSubscriptionEvents,
   WebhookSubscription,

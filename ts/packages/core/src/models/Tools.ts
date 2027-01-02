@@ -1,7 +1,7 @@
 import ComposioClient, { APIError } from '@composio/client';
 import { FileToolModifier } from '#file_tool_modifier';
 import { leastRecentlyUsedCache } from 'knotkit/cache';
-import { z } from 'zod/v3';
+import type { z } from 'zod';
 import {
   Tool,
   ToolExecuteParams,

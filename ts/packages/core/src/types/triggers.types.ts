@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 export const TriggerStatuses = {
   ENABLE: 'enable',
@@ -37,8 +37,8 @@ export const TriggerInstanceListActiveResponseItemSchema = z.object({
   id: z.string(),
   connectedAccountId: z.string(),
   disabledAt: z.string().nullable(),
-  state: z.record(z.unknown()),
-  triggerConfig: z.record(z.unknown()),
+  state: z.record(z.string(), z.unknown()),
+  triggerConfig: z.record(z.string(), z.unknown()),
   triggerName: z.string(),
   updatedAt: z.string(),
   triggerData: z.string().optional(),
@@ -63,7 +63,7 @@ export type TriggerInstanceListActiveResponseItem = z.infer<
 
 export const TriggerInstanceUpsertParamsSchema = z.object({
   connectedAccountId: z.string().optional(),
-  triggerConfig: z.record(z.unknown()).optional(),
+  triggerConfig: z.record(z.string(), z.unknown()).optional(),
   type: TriggerInstanceTypeSchema.optional(),
   pollingInterval: z.number().int().positive().optional(),
 });
@@ -109,15 +109,15 @@ export const IncomingTriggerPayloadSchema = z.object({
   triggerSlug: z.string().describe('The slug of the trigger that triggered the event'),
   toolkitSlug: z.string().describe('The slug of the toolkit that triggered the event'),
   userId: z.string().describe('The ID of the user that triggered the event'),
-  payload: z.record(z.unknown()).describe('The payload of the trigger').optional(),
-  originalPayload: z.record(z.unknown()).describe('The original payload of the trigger').optional(),
+  payload: z.looseObject({}).describe('The payload of the trigger').optional(),
+  originalPayload: z.looseObject({}).describe('The original payload of the trigger').optional(),
   metadata: z.object({
     id: z.string(),
     uuid: z.string(),
     toolkitSlug: z.string(),
     triggerSlug: z.string(),
     triggerData: z.string().optional(),
-    triggerConfig: z.record(z.unknown()),
+    triggerConfig: z.record(z.string(), z.unknown()),
     connectedAccount: z.object({
       id: z.string(),
       uuid: z.string(),
@@ -170,8 +170,8 @@ export const TriggerTypeSchema = z.object({
     slug: z.string(),
     name: z.string(),
   }),
-  payload: z.record(z.unknown()),
-  config: z.record(z.unknown()),
+  payload: z.looseObject({}),
+  config: z.record(z.string(), z.unknown()),
   version: z.string().optional(),
   type: TriggerInstanceTypeSchema,
   types: z.array(TriggerInstanceTypeSchema),
@@ -219,7 +219,7 @@ export const WebhookPayloadV1Schema = z.object({
   trigger_name: z.string(),
   connection_id: z.string(),
   trigger_id: z.string(),
-  payload: z.record(z.unknown()),
+  payload: z.looseObject({}),
   log_id: z.string(),
 });
 export type WebhookPayloadV1 = z.infer<typeof WebhookPayloadV1Schema>;
@@ -229,15 +229,13 @@ export const WebhookPayloadV2Schema = z.object({
   type: z.string(),
   timestamp: z.string(),
   log_id: z.string(),
-  data: z
-    .object({
-      connection_id: z.string(),
-      connection_nano_id: z.string(),
-      trigger_nano_id: z.string(),
-      trigger_id: z.string(),
-      user_id: z.string().nullable(),
-    })
-    .passthrough(),
+  data: z.looseObject({
+    connection_id: z.string(),
+    connection_nano_id: z.string(),
+    trigger_nano_id: z.string(),
+    trigger_id: z.string(),
+    user_id: z.string().nullable(),
+  }),
 });
 export type WebhookPayloadV2 = z.infer<typeof WebhookPayloadV2Schema>;
 
@@ -248,8 +246,8 @@ export const WebhookPayloadV3Schema = z.object({
   type: z.string().refine(val => val.startsWith('composio.'), {
     message: "V3 event type must start with 'composio.'",
   }),
-  metadata: z.record(z.unknown()),
-  data: z.record(z.unknown()),
+  metadata: z.record(z.string(), z.unknown()),
+  data: z.looseObject({}),
 });
 export type WebhookPayloadV3 = z.infer<typeof WebhookPayloadV3Schema>;
 
@@ -258,18 +256,16 @@ export const WebhookTriggerPayloadV3Schema = z.object({
   id: z.string(),
   timestamp: z.string(),
   type: z.string(),
-  metadata: z
-    .object({
-      log_id: z.string(),
-      trigger_slug: z.string(),
-      toolkit_slug: z.string().optional(),
-      trigger_id: z.string(),
-      connected_account_id: z.string(),
-      auth_config_id: z.string(),
-      user_id: z.string().nullable(),
-    })
-    .passthrough(),
-  data: z.record(z.unknown()),
+  metadata: z.looseObject({
+    log_id: z.string(),
+    trigger_slug: z.string(),
+    toolkit_slug: z.string().optional(),
+    trigger_id: z.string(),
+    connected_account_id: z.string(),
+    auth_config_id: z.string(),
+    user_id: z.string().nullable(),
+  }),
+  data: z.looseObject({}),
 });
 export type WebhookTriggerPayloadV3 = z.infer<typeof WebhookTriggerPayloadV3Schema>;
 
@@ -321,40 +317,44 @@ export const VerifyWebhookParamsSchema = z.object({
    * Format: 'msg_xxx'
    */
   id: z.string({
-    required_error: "Missing 'id' parameter. Pass the value of the 'webhook-id' HTTP header.",
-    invalid_type_error: "Invalid 'id' parameter. Expected string from 'webhook-id' HTTP header.",
+    error: issue =>
+      issue.input === undefined
+        ? "Missing 'id' parameter. Pass the value of the 'webhook-id' HTTP header."
+        : "Invalid 'id' parameter. Expected string from 'webhook-id' HTTP header.",
   }),
   /** The raw webhook payload as a string (request body) */
   payload: z.string({
-    required_error:
-      "Missing 'payload' parameter. Pass the raw request body as a string (do not parse it).",
-    invalid_type_error: "Invalid 'payload' parameter. Expected string (raw request body).",
+    error: issue =>
+      issue.input === undefined
+        ? "Missing 'payload' parameter. Pass the raw request body as a string (do not parse it)."
+        : "Invalid 'payload' parameter. Expected string (raw request body).",
   }),
   /** The webhook secret used to sign the payload (from Composio dashboard) */
   secret: z.string({
-    required_error:
-      "Missing 'secret' parameter. Get your webhook secret from the Composio dashboard.",
-    invalid_type_error: "Invalid 'secret' parameter. Expected string.",
+    error: issue =>
+      issue.input === undefined
+        ? "Missing 'secret' parameter. Get your webhook secret from the Composio dashboard."
+        : "Invalid 'secret' parameter. Expected string.",
   }),
   /**
    * The signature from the 'webhook-signature' header.
    * Format: 'v1,base64EncodedSignature'
    */
   signature: z.string({
-    required_error:
-      "Missing 'signature' parameter. Pass the value of the 'webhook-signature' HTTP header.",
-    invalid_type_error:
-      "Invalid 'signature' parameter. Expected string from 'webhook-signature' HTTP header.",
+    error: issue =>
+      issue.input === undefined
+        ? "Missing 'signature' parameter. Pass the value of the 'webhook-signature' HTTP header."
+        : "Invalid 'signature' parameter. Expected string from 'webhook-signature' HTTP header.",
   }),
   /**
    * The webhook timestamp from the 'webhook-timestamp' header.
    * This is the Unix timestamp in seconds when the webhook was sent.
    */
   timestamp: z.string({
-    required_error:
-      "Missing 'timestamp' parameter. Pass the value of the 'webhook-timestamp' HTTP header.",
-    invalid_type_error:
-      "Invalid 'timestamp' parameter. Expected string from 'webhook-timestamp' HTTP header.",
+    error: issue =>
+      issue.input === undefined
+        ? "Missing 'timestamp' parameter. Pass the value of the 'webhook-timestamp' HTTP header."
+        : "Invalid 'timestamp' parameter. Expected string from 'webhook-timestamp' HTTP header.",
   }),
   /**
    * Maximum allowed age of the webhook in seconds.

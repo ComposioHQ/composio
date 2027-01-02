@@ -1,5 +1,5 @@
-import { z } from 'zod/v3';
-import type { z as z4 } from 'zod/v4';
+import { z } from 'zod';
+import type { ZodMiniType } from 'zod/mini';
 import type {
   SessionProxyExecuteParams,
   ToolRouterSessionExecuteResponse,
@@ -10,12 +10,8 @@ import type {
   SessionCreateResponse,
 } from '@composio/client/resources/tool-router/session';
 
-export type AnyZodSchema = z.ZodType | z4.ZodType;
-export type InferZodSchema<T extends AnyZodSchema> = T extends z.ZodType
-  ? z.infer<T>
-  : T extends z4.ZodType
-    ? z4.infer<T>
-    : never;
+export type AnyZodSchema = z.ZodType | ZodMiniType;
+export type InferZodSchema<T extends AnyZodSchema> = z.infer<T>;
 
 // ────────────────────────────────────────────────────────────────
 // New custom tool types (for tool router integration via createCustomTool())

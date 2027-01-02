@@ -363,11 +363,9 @@ it('names a numeric key as a string and an array item by its index', () => {
 });
 
 describe('property schemas of a raw shape', () => {
-  /** Older Zod does not tell a schema which dialect it is exported to. */
-  const knowsTarget = z.string()._zod.processJSONSchema !== undefined;
   const readers = [
-    { target: 'draft-2020-12', reader: new Ajv2020({ strict: false }), exact: true },
-    { target: 'draft-7', reader: new Ajv({ strict: false }), exact: knowsTarget },
+    { target: 'draft-2020-12', reader: new Ajv2020({ strict: false }) },
+    { target: 'draft-7', reader: new Ajv({ strict: false }) },
   ] as const;
   const modern = { $schema: 'https://json-schema.org/draft/2020-12/schema' };
   const textItem = { type: 'string' } as const;
@@ -552,7 +550,7 @@ describe('property schemas of a raw shape', () => {
     })),
   ];
 
-  describe.each(readers)('exported to $target', ({ target, reader, exact }) => {
+  describe.each(readers)('exported to $target', ({ target, reader }) => {
     it.each(cases)('states $name', testCase => {
       const { dialect, tuple, accepted, rejected = [], positional = [], counted = [] } = testCase;
       const object = z.object(
@@ -581,11 +579,7 @@ describe('property schemas of a raw shape', () => {
       for (const value of [...rejected, ...positional, ...counted])
         expect(object.safeParse({ value }).success).toBe(false);
 
-      const enforced = [
-        ...rejected,
-        ...(exact ? positional : []),
-        ...(target === 'draft-2020-12' ? counted : []),
-      ];
+      const enforced = [...rejected, ...positional, ...(target === 'draft-2020-12' ? counted : [])];
 
       for (const value of enforced) expect(validate({ value }), JSON.stringify(value)).toBe(false);
     });

@@ -21,7 +21,7 @@ import {
 import type { LocalTool, LocalToolkit } from '../types/customTool.types';
 import { ValidationError } from '../errors';
 import { z } from 'zod';
-import type { TypeOf } from 'zod/v3';
+import type { TypeOf } from 'zod';
 
 /** Parsed create input; the public `ToolRouterCreateSessionConfig` is a union over it. */
 type ParsedCreateSessionConfig = TypeOf<typeof ToolRouterCreateSessionConfigSchema>;
@@ -107,7 +107,7 @@ export const transformToolRouterTagsParams = (
 };
 
 export const transformToolRouterManageConnectionsParams = (
-  params?: z.infer<typeof ToolRouterConfigManageConnectionsSchema>
+  params?: boolean | z.infer<typeof ToolRouterConfigManageConnectionsSchema>
 ): NonNullable<SessionCreateParams['manage_connections']> => {
   if (params === undefined) {
     // Default case when params is undefined

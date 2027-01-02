@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import ComposioClient, { APIError, Auth } from '@composio/client';
 import { z } from 'zod';
+import * as mini from 'zod/mini';
 import { z as z3 } from 'zod/v3';
 import {
   createCustomTool,
@@ -110,9 +111,19 @@ describe('createCustomTool', () => {
     });
   });
 
+  it('exports and parses Zod Mini custom tools', () => {
+    const tool = createCustomTool('MINI_TOOL', {
+      ...baseOptions,
+      inputParams: mini.object({ query: mini.string() }),
+      outputParams: mini.object({ count: mini.number() }),
+    });
+
+    expect(tool.inputSchema.properties).toEqual({ query: { type: 'string' } });
+    expect(tool.outputSchema?.properties).toEqual({ count: { type: 'number' } });
+    expect(tool.inputParams.safeParse({ query: 42 }).success).toBe(false);
+  });
+
   it('should reject a Zod v3 input schema with one actionable message', () => {
-    // Zod 3 custom tools are no longer converted (contract §10). The parity
-    // window this test used to pin is closed by the same major.
     expect(() =>
       createCustomTool('ZOD3_DEFAULT', {
         ...baseOptions,
@@ -125,9 +136,6 @@ describe('createCustomTool', () => {
   });
 
   it('should reject a Zod v3 array output schema at the boundary instead of crashing', () => {
-    // Regression guard: a v3 z.array()/z.promise() stores its element schema on `_def.type`,
-    // which a naive discriminator mistakes for a v4 schema and crashes inside z4.toJSONSchema().
-    // The structural check now rejects it explicitly before any converter runs.
     expect(() =>
       createCustomTool('ZOD3_ARRAY_OUTPUT', {
         ...baseOptions,

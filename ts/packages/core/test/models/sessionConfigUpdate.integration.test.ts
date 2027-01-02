@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { serve, type ServerType } from '@hono/node-server';
 import { Hono } from 'hono';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { BadRequestError } from '@composio/client';
 import { Composio } from '../../src/composio';
 import { ComposioSessionConfigConflictError } from '../../src/errors/ToolRouterErrors';

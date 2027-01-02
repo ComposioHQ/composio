@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { ConnectionDataSchema } from './connectedAccountAuthStates.types';
 import { AuthSchemeEnum } from './authConfigs.types';
 
@@ -145,16 +145,8 @@ export const CreateConnectedAccountParamsSchema = z.object({
     userId: z.string().optional(),
   }),
 });
-export const DefaultCreateConnectedAccountParamsSchema: z.ZodType<{
-  auth_config: { id: string };
-  connection: {
-    state?: z.infer<typeof ConnectionDataSchema>;
-    data?: Record<string, unknown>;
-    callback_url?: string;
-    user_id?: string;
-    alias?: string;
-  };
-}> = z.object({
+
+export const DefaultCreateConnectedAccountParamsSchema = z.object({
   auth_config: z.object({
     id: z.string(),
   }),
@@ -167,12 +159,7 @@ export const DefaultCreateConnectedAccountParamsSchema: z.ZodType<{
   }),
 });
 
-export const CreateConnectedAccountOptionsSchema: z.ZodType<{
-  allowMultiple?: boolean;
-  callbackUrl?: string;
-  config?: z.infer<typeof ConnectionDataSchema>;
-  alias?: string;
-}> = z.object({
+export const CreateConnectedAccountOptionsSchema = z.object({
   allowMultiple: z.boolean().optional(),
   callbackUrl: z.string().optional(),
   config: ConnectionDataSchema.optional(),
@@ -199,25 +186,7 @@ export const ConnectedAccountAuthConfigSchema = z.object({
 });
 export type ConnectedAccountAuthConfig = z.infer<typeof ConnectedAccountAuthConfigSchema>;
 
-export const ConnectedAccountRetrieveResponseSchema: z.ZodType<{
-  id: string;
-  authConfig: z.infer<typeof ConnectedAccountAuthConfigSchema>;
-  wordId?: string | null;
-  alias?: string | null;
-  /** @deprecated Use `connectedAccount.state` instead — `data` is a legacy raw credential field. */
-  data?: Record<string, unknown>;
-  /** @deprecated Use `connectedAccount.state` instead — `params` is a legacy raw credential field. */
-  params?: Record<string, unknown>;
-  status: ConnectedAccountStatusEnum;
-  statusReason: string | null;
-  toolkit: { slug: string };
-  state?: z.infer<typeof ConnectionDataSchema>;
-  testRequestEndpoint?: string;
-  isDisabled: boolean;
-  createdAt: string;
-  updatedAt: string;
-  experimental?: ConnectedAccountExperimentalResponse;
-}> = z.object({
+export const ConnectedAccountRetrieveResponseSchema = z.object({
   id: z.string(),
   authConfig: ConnectedAccountAuthConfigSchema,
   wordId: z.string().nullable().optional(),
@@ -439,10 +408,6 @@ export const PatchConnectedAccountParamsSchema = z
  * Each field is optional, but at least one must be provided — passing an
  * empty object is rejected as a no-op.
  */
-// NOTE: `UpdateConnectedAccountAclParamsSchema` is a ZodEffects (because of
-// the `.refine` below) — it does not expose `.shape`. If you need to reuse
-// individual ACL fields elsewhere, pull them from
-// `ConnectedAccountAclConfigSchema.shape` (the unrefined base) instead.
 export const UpdateConnectedAccountAclParamsSchema = ConnectedAccountAclConfigSchema.refine(
   acl =>
     acl.allowAllUsers !== undefined ||
