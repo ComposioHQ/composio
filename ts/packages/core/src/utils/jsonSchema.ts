@@ -469,9 +469,16 @@ export function ensureObjectTypeOnProperties<T = unknown>(schema: T): T {
  * reapply it at their own emission boundary.
  */
 export function deduplicateJsonSchemaRequiredArrays<T = unknown>(schema: T): T {
+  return normalizeToolSchema(schema);
+}
+
+export function normalizeToolSchema<T>(
+  schema: T,
+  visit?: (node: Record<string, unknown>) => void
+): T {
   const seenByPosition = new Map<SchemaPosition, WeakMap<object, unknown>>();
 
-  function walk(value: unknown, position: SchemaPosition, depth: number): unknown {
+  function walk(value: unknown, position: SchemaPosition, depth: number) {
     if (depth > MAX_NODE_DEPTH) {
       throw new RangeError(`JSON Schema exceeds maximum nesting depth of ${MAX_NODE_DEPTH}`);
     }
@@ -501,6 +508,10 @@ export function deduplicateJsonSchemaRequiredArrays<T = unknown>(schema: T): T {
       return clone;
     }
 
+    const prototype = Object.getPrototypeOf(value);
+
+    if (prototype !== Object.prototype && prototype !== null) return value;
+
     const clone: Record<string, unknown> = {};
 
     seen.set(value, clone);
@@ -516,6 +527,8 @@ export function deduplicateJsonSchemaRequiredArrays<T = unknown>(schema: T): T {
           : normalized
       );
     }
+
+    if (position === 'schema') visit?.(clone);
 
     return clone;
   }

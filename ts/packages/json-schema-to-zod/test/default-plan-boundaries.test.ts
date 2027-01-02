@@ -77,7 +77,7 @@ it('rejects an authored default whose traversal exceeds the work budget', () => 
 it('rejects an authored default whose traversal exceeds the depth budget', () => {
   let value: Serializable = {};
 
-  for (let index = 0; index < 260; index++) value = { child: value };
+  for (let index = 0; index < 70; index++) value = { child: value };
 
   const schema: JsonSchema = {
     type: 'object',

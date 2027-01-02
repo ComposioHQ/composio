@@ -1,7 +1,14 @@
 import { z } from 'zod';
+import {
+  ignoresJsonSchemaReferenceSiblings,
+  isJsonSchemaKeywordActive,
+  jsonSchemaDraft,
+  schemaChildPosition,
+} from '@composio/json-schema-to-zod/schema-policy';
 import { CustomConnectionDataSchema } from './connectedAccountAuthStates.types';
 import { TransformToolSchemaModifier } from './modifiers.types';
-import { deduplicateJsonSchemaRequiredArrays } from '../utils/jsonSchema';
+import { normalizeToolSchema } from '../utils/jsonSchema';
+import { isPlainObject } from '../utils/modifiers/FileToolModifier.utils.neutral';
 
 /**
  * Toolkit is the collection of tools,
@@ -16,17 +23,14 @@ export const ToolkitSchema = z.object({
 });
 export type Toolkit = z.infer<typeof ToolkitSchema>;
 
-// JSON Schema primitive types
-const JSONSchemaType = z.enum([
-  'string',
-  'number',
-  'integer',
-  'boolean',
-  'object',
-  'array',
-  'null',
-]);
-type JSONSchemaTypeName = z.infer<typeof JSONSchemaType>;
+/** A JSON Schema type name. A name JSON Schema does not define is a type no value has. */
+type JSONSchemaTypeName =
+  'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null' | (string & {});
+
+const JSONSchemaType = z.custom<JSONSchemaTypeName>(
+  value => typeof value === 'string',
+  'Expected a JSON Schema type name'
+);
 
 // JSON Schema property definition
 export interface JSONSchemaProperty {
@@ -119,7 +123,7 @@ const jsonSchemaObject = <Shape extends z.ZodRawShape>(shape: Shape) => {
     if (
       z.core.util.isObject(input) &&
       Object.hasOwn(input, 'required') &&
-      !Array.isArray(input.required)
+      typeof input.required === 'boolean'
     ) {
       const { required: _, ...rest } = input;
 
@@ -142,8 +146,7 @@ const jsonSchemaObject = <Shape extends z.ZodRawShape>(shape: Shape) => {
   });
 };
 
-type PropertySchema = z.ZodType<JSONSchemaProperty, JSONSchemaProperty>;
-export const JSONSchemaPropertySchema: PropertySchema = jsonSchemaObject({
+const propertyFields = {
   type: z.union([JSONSchemaType, z.array(JSONSchemaType)]).optional(),
   description: z.string().optional(),
   anyOf: z.lazy(() => z.array(JSONSchemaValueSchema)).optional(),
@@ -187,10 +190,12 @@ export const JSONSchemaPropertySchema: PropertySchema = jsonSchemaObject({
   $ref: z.string().optional(),
   definitions: JSONSchemaValueMapSchema.optional(),
   $defs: JSONSchemaValueMapSchema.optional(),
-});
+};
 
-// Schema for parameters (input/output)
-const ParametersSchema = jsonSchemaObject({
+type PropertySchema = z.ZodType<JSONSchemaProperty, JSONSchemaProperty>;
+export const JSONSchemaPropertySchema: PropertySchema = jsonSchemaObject(propertyFields);
+
+const parameterObject = jsonSchemaObject({
   type: z.literal('object'),
   anyOf: z.array(JSONSchemaValueSchema).optional(),
   oneOf: z.array(JSONSchemaValueSchema).optional(),
@@ -217,7 +222,40 @@ const ParametersSchema = jsonSchemaObject({
   // both keywords; the parameters root must too.
   $defs: JSONSchemaValueMapSchema.optional(),
   definitions: JSONSchemaValueMapSchema.optional(),
-}).transform(deduplicateJsonSchemaRequiredArrays);
+});
+
+// Preserve ignored data where possible, including definition blocks used by references.
+const ParametersSchema = z.preprocess(source => {
+  const draft = jsonSchemaDraft(source);
+  const old = ignoresJsonSchemaReferenceSiblings(source);
+  const fields: z.ZodRawShape = propertyFields;
+
+  return normalizeToolSchema(source, node => {
+    // A definition in another dialect is data until a reference uses it, which fails later.
+    const ignored =
+      (old && typeof node.$ref === 'string') ||
+      (node.$schema !== undefined && jsonSchemaDraft(node) !== draft);
+
+    for (const [key, value] of Object.entries(node)) {
+      const inactive =
+        ignored ||
+        !isJsonSchemaKeywordActive(key, draft) ||
+        (draft === '2020-12' && key === 'items' && Array.isArray(value));
+
+      if (!inactive || !Object.hasOwn(fields, key) || z.safeParse(fields[key], value).success)
+        continue;
+
+      // A reference can still target the valid entries of an ignored map.
+      if (schemaChildPosition('schema', key, value) === 'schema-map' && isPlainObject(value))
+        node[key] = Object.fromEntries(
+          Object.entries(value).filter(
+            ([, entry]) => JSONSchemaValueSchema.safeParse(entry).success
+          )
+        );
+      else delete node[key];
+    }
+  });
+}, parameterObject);
 
 /**
  * Tool is a single action that can be performed by a toolkit.

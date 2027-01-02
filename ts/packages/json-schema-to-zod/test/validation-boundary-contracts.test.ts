@@ -1,3 +1,4 @@
+import { z } from 'zod/v4';
 import { describe, expect, it, vi } from 'vitest';
 import {
   assertJsonSchemaDefaults,
@@ -9,9 +10,21 @@ import {
   guardSchemaAt,
 } from '../src/whole-schema-validation';
 import { jsonSchemaToZod, jsonSchemaToZodShape } from '../src/index';
+import boundaries from '../../../../test/fixtures/json-schema/boundary-cases.json';
 import type { JsonSchema } from '../src/types';
 
 describe('review regressions', () => {
+  it('skips pattern keys beside Draft 7 references', () => {
+    const model = jsonSchemaToZod({
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      $ref: '#/definitions/x',
+      definitions: { x: true },
+      patternProperties: { '[': true },
+    });
+
+    expect(model.safeParse({}).success).toBe(true);
+  });
+
   it('builds a schema whose embedded resource points inside itself', () => {
     const schema: JsonSchema = {
       type: 'object',
@@ -325,8 +338,7 @@ describe('interpreter compatibility boundaries', () => {
   });
 
   it('skips a malformed definition map instead of indexing it as schemas', () => {
-    // Construction rejects malformed `properties`/`patternProperties`
-    // (invalid-schema-map); other schema maps such as `$defs` stay inert here.
+    // The raw interpreter bypasses construction, which rejects malformed maps.
     const validate = createInterpreter({
       type: 'object',
       properties: { a: { type: 'string' } },
@@ -346,4 +358,32 @@ describe('interpreter compatibility boundaries', () => {
       { code: 'custom', message: expect.stringContaining('JSON Schema validation failed') },
     ]);
   });
+});
+
+it('rejects nonfinite numbers even under unconstrained schemas', () => {
+  const schemas = z.array(
+    z.union([z.boolean(), z.object({ type: z.enum(['integer', 'object']).optional() })])
+  );
+
+  for (const schema of schemas.parse(boundaries.nonfinite)) {
+    const validate = createJsonSchemaValidator(schema);
+
+    for (const n of [Infinity, -Infinity, NaN]) {
+      expect(validate(n).valid).toBe(false);
+      expect(validate({ x: [n] }).valid).toBe(false);
+    }
+  }
+});
+
+it('starts a conditional branch with fresh evaluated keys', () => {
+  const validate = createJsonSchemaValidator(
+    {
+      if: { unevaluatedProperties: true },
+      then: { dependentSchemas: { a: { unevaluatedProperties: { type: 'string' } } } },
+    },
+    '2020-12'
+  );
+
+  expect(validate({ a: [] }).valid).toBe(false);
+  expect(validate({ a: 'x' }).valid).toBe(true);
 });

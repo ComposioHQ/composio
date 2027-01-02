@@ -21,14 +21,19 @@ from composio.utils.schema_positions import (
     LITERAL_DATA_KEYWORDS,
     SchemaPosition,
     child_schema_position,
+    declared_dialect,
     ignores_ref_siblings,
     json_schema_draft,
     keyword_is_active,
 )
 
+from composio.utils.schema_shapes import InvalidKeywordError
+
 
 class AmbiguousSchemaReferenceError(InvalidSchemaError):
     """Raised when a reference names a resource or anchor declared twice."""
+
+    code = "ambiguous-reference"
 
 
 class SchemaReferenceResolver:
@@ -42,8 +47,6 @@ class SchemaReferenceResolver:
     def __init__(self, root: t.Any):
         resources: dict[str, Resource] = {}
         anchors: dict[tuple[str, str], Anchor] = {}
-        ambiguous_resources: set[str] = set()
-        ambiguous_anchors: set[tuple[str, str]] = set()
         make_anchor = t.cast(t.Callable[..., Anchor], Anchor)
         bases: dict[int, str] = {}
         seen: set[int] = set()
@@ -73,6 +76,8 @@ class SchemaReferenceResolver:
                         depth + 1,
                     )
                 return
+            if position == "schema" and "$schema" in node:
+                declared_dialect(node["$schema"])
             identifier = node.get("$id", node.get("id"))
             # Draft 7 ignores an identifier beside ``$ref``, which would rebase it.
             # The root's identifier names the document.
@@ -91,13 +96,17 @@ class SchemaReferenceResolver:
                 if not fragment or absolute != base:
                     base = absolute
                     if base in resources and resources[base].contents is not node:
-                        ambiguous_resources.add(base)
+                        raise AmbiguousSchemaReferenceError(
+                            f"Ambiguous JSON Schema resource {base!r}."
+                        )
                     resources[base] = resource(node)
                 if fragment:
                     if (base, fragment) in anchors and anchors[
                         (base, fragment)
                     ].resource.contents is not node:
-                        ambiguous_anchors.add((base, fragment))
+                        raise AmbiguousSchemaReferenceError(
+                            f"Ambiguous JSON Schema resource {base}#{fragment}."
+                        )
                     anchors[(base, fragment)] = make_anchor(
                         name=fragment, resource=resource(node)
                     )
@@ -109,12 +118,21 @@ class SchemaReferenceResolver:
                 if (base, anchor) in anchors and anchors[
                     (base, anchor)
                 ].resource.contents is not node:
-                    ambiguous_anchors.add((base, anchor))
+                    raise AmbiguousSchemaReferenceError(
+                        f"Ambiguous JSON Schema resource {base}#{anchor}."
+                    )
                 anchors[(base, anchor)] = make_anchor(
                     name=anchor, resource=resource(node)
                 )
             for key, child in node.items():
-                if position == "schema" and not keyword_is_active(key, draft):
+                if position == "schema" and (
+                    not keyword_is_active(key, draft)
+                    or (
+                        draft == "2020-12"
+                        and key == "items"
+                        and isinstance(child, list)
+                    )
+                ):
                     continue
                 if key in LITERAL_DATA_KEYWORDS and position not in (
                     "schema-map",
@@ -128,8 +146,6 @@ class SchemaReferenceResolver:
         index(root, "", "schema", 0)
         self._resources = resources
         self._anchors = anchors
-        self._ambiguous_resources = ambiguous_resources
-        self._ambiguous_anchors = ambiguous_anchors
         self._bases = bases
         self._root_base = bases.get(id(root), "")
         resource_map: HashTrieMap[str, Resource] = HashTrieMap(resources)
@@ -167,13 +183,6 @@ class SchemaReferenceResolver:
             raise InvalidSchemaError(
                 f"Unresolved JSON Schema reference {json.dumps(reference)}"
             ) from exc
-        if (
-            absolute in self._ambiguous_resources
-            or (absolute, anchor_name) in self._ambiguous_anchors
-        ):
-            raise AmbiguousSchemaReferenceError(
-                f"Ambiguous JSON Schema resource {json.dumps(reference)}."
-            )
         if absolute not in self._resources or (
             fragment
             and not fragment.startswith("/")
@@ -201,7 +210,7 @@ class SchemaReferenceResolver:
             )
             resolved = context.lookup(lookup_reference).contents
             if require_schema and not isinstance(resolved, (dict, bool)):
-                raise InvalidSchemaError(
+                raise InvalidKeywordError(
                     f"JSON Schema reference {json.dumps(reference)} does not target a schema"
                 )
             return resolved

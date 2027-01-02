@@ -629,7 +629,10 @@ class TestJsonSchemaToPydanticType:
         json_schema = {}  # No type specified
 
         result = json_schema_to_pydantic_type(json_schema)
-        assert result is t.Any
+        adapter = TypeAdapter(result)
+        assert adapter.validate_python({"a": 1}) == {"a": 1}
+        with pytest.raises(ValidationError):
+            adapter.validate_python({"a": [float("inf")]})
 
     def test_unsupported_type_fallback(self):
         """Test that unsupported types fall back to string (graceful degradation)."""
@@ -1122,9 +1125,12 @@ class TestBooleanSchemas:
     @pytest.mark.unit
     @pytest.mark.schema
     def test_standalone_true_schema(self):
-        """Test that standalone true schema returns Any."""
+        """A true schema accepts every JSON value."""
         result = json_schema_to_pydantic_type(True)
-        assert result is t.Any
+        adapter = TypeAdapter(result)
+        assert adapter.validate_python({"a": 1}) == {"a": 1}
+        with pytest.raises(ValidationError):
+            adapter.validate_python({"a": [float("inf")]})
 
     @pytest.mark.unit
     @pytest.mark.schema

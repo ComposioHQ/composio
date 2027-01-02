@@ -33,7 +33,7 @@
     "test:issue-triage": "bun test test/issue-triage*.test.ts",
     "test:provider-compatibility": "bun test test/provider-compatibility.test.ts",
     "test:schema:corpus": "bun test test/json-schema-corpus.test.ts test/json-schema-oracle.test.ts",
-    "typecheck:json-schema": "bun node_modules/typescript/bin/tsc -p tsconfig.json-schema.json",
+    "typecheck:json-schema": "turbo build --filter=@composio/core && bun node_modules/typescript/bin/tsc -p tsconfig.json-schema.json",
     "test:toolchain": "bun run test/mise-bun-pin.test.ts",
     "test:context7": "bun test ./test/context7-check.test.ts",
     "agent:task": "bun scripts/agent-task.ts",

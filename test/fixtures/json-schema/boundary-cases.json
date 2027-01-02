@@ -1,0 +1,468 @@
+{
+  "cases": [
+    {
+      "id": "ignored-pattern",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$ref": "#/definitions/x",
+        "definitions": {
+          "x": true
+        },
+        "pattern": "[",
+        "properties": {
+          "a": {
+            "pattern": "[",
+            "$ref": "missing"
+          }
+        },
+        "patternProperties": {
+          "[": true
+        }
+      },
+      "instances": ["s", {}],
+      "expected": "11"
+    },
+    {
+      "id": "ignored-shapes",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$ref": "#/definitions/x",
+        "definitions": {
+          "x": true
+        },
+        "oneOf": 2,
+        "type": {}
+      },
+      "instances": ["s", {}],
+      "expected": "11"
+    },
+    {
+      "id": "ignored-map",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$ref": "#/definitions/x",
+        "definitions": {
+          "x": true
+        },
+        "properties": 2,
+        "type": "object"
+      },
+      "instances": ["s", {}],
+      "expected": "11"
+    },
+    {
+      "id": "ignored-tuple",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "items": [
+          {
+            "$ref": "missing",
+            "pattern": "["
+          }
+        ]
+      },
+      "instances": [[]],
+      "expected": "1"
+    },
+    {
+      "id": "promoted-property",
+      "schema": {
+        "$ref": "#/x",
+        "x": {
+          "properties": {
+            "foo": 42
+          }
+        }
+      },
+      "instances": [1],
+      "expected": "rejected"
+    },
+    {
+      "id": "mixed-type",
+      "schema": {
+        "type": ["string", "file"]
+      },
+      "instances": ["a", 7],
+      "expected": "10"
+    },
+    {
+      "id": "public-field-names",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "_id": {
+            "type": "string"
+          },
+          "model_config": {
+            "type": "integer"
+          },
+          "file": {
+            "type": "file"
+          }
+        }
+      },
+      "instances": [
+        {},
+        {
+          "file": null
+        },
+        {
+          "_id": "a",
+          "model_config": 3
+        }
+      ],
+      "expected": "101"
+    },
+    {
+      "id": "conjoined-model",
+      "schema": {
+        "type": "object",
+        "allOf": [
+          {
+            "properties": {
+              "nested": {
+                "type": "object",
+                "properties": {
+                  "x": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "instances": [
+        {},
+        {
+          "nested": {
+            "x": 1
+          }
+        },
+        {
+          "nested": {
+            "x": false
+          }
+        }
+      ],
+      "expected": "110"
+    },
+    {
+      "id": "inactive-dependency",
+      "schema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "dependencies": {
+          "x": [{}]
+        }
+      },
+      "instances": [
+        {
+          "x": true
+        }
+      ],
+      "expected": "1"
+    },
+    {
+      "id": "promoted-keyword",
+      "schema": {
+        "$ref": "#/x",
+        "x": {
+          "multipleOf": 0
+        }
+      },
+      "instances": [],
+      "expected": "rejected"
+    },
+    {
+      "id": "opaque-extension",
+      "schema": {
+        "x": {
+          "multipleOf": 0
+        }
+      },
+      "instances": [1],
+      "expected": "1"
+    },
+    {
+      "id": "empty-fragment",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {
+          "x": {
+            "$id": "a#",
+            "type": "integer"
+          }
+        },
+        "$ref": "a"
+      },
+      "instances": [1, "x"],
+      "expected": "10"
+    },
+    {
+      "id": "inactive-dependencies",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "dependencies": {
+          "a": ["b"],
+          "b": false
+        }
+      },
+      "instances": [
+        {
+          "a": 1
+        },
+        {
+          "b": 1
+        }
+      ],
+      "expected": "11"
+    },
+    {
+      "id": "recursive-model",
+      "schema": {
+        "type": "object",
+        "$ref": "#/definitions/one",
+        "definitions": {
+          "one": {
+            "type": "object",
+            "properties": {
+              "c": {
+                "required": [],
+                "$ref": "#/definitions/one"
+              }
+            }
+          }
+        }
+      },
+      "instances": [
+        {},
+        {
+          "c": {}
+        },
+        {
+          "c": 1
+        }
+      ],
+      "expected": "110"
+    },
+    {
+      "id": "independent-conditional-evaluation",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "if": {
+          "unevaluatedProperties": true
+        },
+        "then": {
+          "dependentSchemas": {
+            "a": {
+              "unevaluatedProperties": {
+                "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "instances": [
+        {
+          "a": []
+        },
+        {
+          "a": "x"
+        }
+      ],
+      "expected": "01"
+    },
+    {
+      "id": "independent-dependency-evaluation",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "dependentSchemas": {
+          "c": {
+            "unevaluatedProperties": {
+              "type": "array"
+            }
+          }
+        },
+        "anyOf": [
+          {
+            "oneOf": [
+              {
+                "properties": {
+                  "c": true
+                }
+              }
+            ]
+          }
+        ]
+      },
+      "instances": [
+        {
+          "c": {}
+        },
+        {
+          "c": []
+        }
+      ],
+      "expected": "01"
+    },
+    {
+      "id": "inactive-tuple-does-not-register-identifiers",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "items": [
+          {
+            "$id": "urn:x"
+          },
+          {
+            "$id": "urn:x"
+          }
+        ]
+      },
+      "instances": [[]],
+      "expected": "1"
+    },
+    {
+      "id": "non-schema-target",
+      "schema": {
+        "$ref": "#/x",
+        "x": 2
+      },
+      "instances": [1],
+      "expected": "rejected"
+    },
+    {
+      "id": "ignored-nested-tuple",
+      "schema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "properties": {
+          "a": {
+            "items": [1]
+          }
+        }
+      },
+      "instances": [
+        {
+          "a": []
+        }
+      ],
+      "expected": "1"
+    },
+    {
+      "id": "surrogate-range-start",
+      "schema": {
+        "type": "string",
+        "pattern": "^[\\ud800-\\uffff]$"
+      },
+      "instances": ["-", "", "￿", "a"],
+      "expected": "0110"
+    },
+    {
+      "id": "surrogate-range-end",
+      "schema": {
+        "type": "string",
+        "pattern": "^[a-\\ud900]$"
+      },
+      "instances": ["-", "b", ""],
+      "expected": "010"
+    },
+    {
+      "id": "surrogate-range-fallback",
+      "schema": {
+        "type": "string",
+        "maxLength": 10,
+        "pattern": "^(?=.)[a-\\ud900]$"
+      },
+      "instances": ["-", "b", ""],
+      "expected": "010"
+    },
+    {
+      "id": "ignored-definitions-keep-target",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "$ref": "#/definitions/x",
+        "definitions": {
+          "x": {
+            "type": "object",
+            "required": ["a"]
+          },
+          "unused": {
+            "type": 5
+          }
+        }
+      },
+      "instances": [
+        {},
+        {
+          "a": 1
+        }
+      ],
+      "expected": "01"
+    },
+    {
+      "id": "ignored-properties-keep-target",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "$ref": "#/properties/x",
+        "properties": {
+          "x": {
+            "type": "object",
+            "required": ["a"]
+          },
+          "unused": {
+            "type": 5
+          }
+        }
+      },
+      "instances": [
+        {},
+        {
+          "a": 1
+        }
+      ],
+      "expected": "01"
+    },
+    {
+      "id": "unused-definition-in-another-dialect",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "definitions": {
+          "u": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "minLength": "3"
+          }
+        }
+      },
+      "instances": [{}],
+      "expected": "1"
+    },
+    {
+      "id": "surrogate-range-reversed",
+      "schema": {
+        "type": "string",
+        "pattern": "^[\\ue000-\\ud800]$"
+      },
+      "instances": ["a"],
+      "expected": "rejected"
+    }
+  ],
+  "nonfinite": [
+    true,
+    {},
+    {
+      "type": "integer"
+    },
+    {
+      "type": "object"
+    }
+  ],
+  "limits": {
+    "levels": 128,
+    "patternCharacters": 16384,
+    "classes": 100
+  }
+}

@@ -2199,8 +2199,9 @@
       }
     },
     {
-      "id": "required-not-an-array-ignored",
-      "description": "A malformed required is treated as absent.",
+      "id": "required-not-an-array-rejected",
+      "description": "The strict projection treats a text required as absent, but SDK construction rejects it.",
+      "constructionError": "invalid-keyword",
       "schema": {
         "type": "object",
         "properties": {
@@ -2995,8 +2996,9 @@
       }
     },
     {
-      "id": "required-non-string-entries-ignored",
-      "description": "Non-string required entries are ignored.",
+      "id": "required-non-string-entries-rejected",
+      "description": "The strict projection skips non-string entries, but SDK construction rejects them.",
+      "constructionError": "invalid-keyword",
       "schema": {
         "type": "object",
         "properties": {

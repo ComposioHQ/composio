@@ -11,7 +11,7 @@ import typing as t
 import uuid
 from inspect import Parameter
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from composio.exceptions import InvalidParams, InvalidSchemaError
@@ -69,7 +69,6 @@ __all__ = [
     "validate_and_serialize_tool_arguments",
 ]
 
-reserved_names = ["validate"]
 
 _OBJ_MARKER = "-_object_-"
 _ARR_MARKER = "-_array_-"
@@ -854,8 +853,6 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
     Note: Requires global `schema_type_python_type_dict` for type mapping and
         `fallback_values` for default values.
     """
-    required_fields = {}
-    optional_fields = {}
     if "title" not in param_schema:
         raise ValueError(f"Missing 'title' in param_schema: {param_schema}")
 
@@ -873,6 +870,8 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
         return t.cast(t.Type, json_schema_to_pydantic_type(param_schema))
 
     document = _SchemaDocument(param_schema)
+    fields = {}
+    taken = set(properties)
     for prop_name, prop_info in properties.items():
         prop_object = prop_info if isinstance(prop_info, dict) else {}
         prop_type = prop_object.get("type")
@@ -886,33 +885,22 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
             _prepared_schema_type(document.node(prop_info), document),
         )
 
-        field_kwargs = {
-            "description": prop_object.get(
-                "description", prop_object.get("desc", prop_title)
-            ),
-        }
+        name, field = _model_field(
+            prop_name,
+            prop_info,
+            required_props,
+            prop_default,
+            signature_prop_type,
+            taken,
+        )
+        taken.add(name)
+        field[1].title = prop_title
+        field[1].description = prop_object.get(
+            "description", prop_object.get("desc", prop_title)
+        )
+        fields[name] = field
 
-        # Add alias if the field name is a reserved Pydantic name
-        if prop_name in reserved_names:
-            field_kwargs["alias"] = prop_name
-            field_kwargs["title"] = f"{prop_name}_"
-        else:
-            field_kwargs["title"] = prop_title
-
-        if prop_name in required_props:
-            required_fields[prop_name] = (
-                signature_prop_type,
-                Field(..., **field_kwargs),  # ty: ignore[no-matching-overload]
-            )
-        else:
-            optional_fields[prop_name] = (
-                signature_prop_type,
-                Field(default=prop_default, **field_kwargs),  # ty: ignore[no-matching-overload]
-            )
-
-    return _source_model(
-        param_title, document.root, document, {**required_fields, **optional_fields}
-    )
+    return _source_model(param_title, document.root, document, fields)
 
 
 def get_signature_format_from_schema_params(

@@ -5,6 +5,7 @@ import socket
 
 import pytest
 from composio.client.types import Tool
+from composio.exceptions import JSONSchemaRefResolutionError
 
 google_adk = pytest.importorskip("composio_google_adk")
 
@@ -39,8 +40,7 @@ def test_wrap_tool_executes_through_the_composio_callback():
 @pytest.mark.unit
 @pytest.mark.schema
 @pytest.mark.parametrize("combiner", ["anyOf", "oneOf"])
-# Exceed the converter budget without hitting unrelated schema-copy limits.
-@pytest.mark.parametrize("depth", [0, 96], ids=["nullable", "depth-limit"])
+@pytest.mark.parametrize("depth", [0, 60, 96], ids=["nullable", "deep", "depth-limit"])
 def test_array_items_reach_the_adk_declaration(combiner, depth, monkeypatch):
     def reject_network(*args, **kwargs):
         pytest.fail("Tool declaration generation must not use the network")
@@ -68,6 +68,10 @@ def test_array_items_reach_the_adk_declaration(combiner, depth, monkeypatch):
     def execute_tool(**kwargs):
         pytest.fail("Generating a tool declaration must not execute the tool")
 
+    if depth == 96:
+        with pytest.raises(JSONSchemaRefResolutionError, match="safety cap"):
+            google_adk.GoogleAdkProvider().wrap_tool(tool, execute_tool=execute_tool)
+        return
     wrapped = google_adk.GoogleAdkProvider().wrap_tool(tool, execute_tool=execute_tool)
     declaration = wrapped._get_declaration()
     assert declaration.parameters_json_schema["properties"]["values"]["items"] == items

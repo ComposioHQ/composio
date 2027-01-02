@@ -1,3 +1,5 @@
+import { CATEGORIES, SCRIPTS } from '../contract-constants';
+
 const compilesAsUnicode = (pattern: string): boolean => {
   try {
     new RegExp(pattern, 'u');
@@ -159,6 +161,9 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
       if (!property) return undefined;
 
       const [, key, value] = property;
+
+      if (!Object.hasOwn(key === 'sc' || key === 'Script' ? SCRIPTS : CATEGORIES, value))
+        return undefined;
 
       // An explicit property name prevents binary properties and bare scripts.
       rewritten += '\\' + escaped + '{' + (key ?? 'gc') + '=' + value + '}';

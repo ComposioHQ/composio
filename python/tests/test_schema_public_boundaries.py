@@ -577,7 +577,8 @@ def test_referenced_ambiguous_resource_binding_rejects_without_last_wins(binding
     with pytest.raises(InvalidSchemaError, match="Ambiguous JSON Schema resource"):
         prepare_json_schema_object_policy(source)
     source["properties"].pop("value")
-    prepare_json_schema_object_policy(source)
+    with pytest.raises(InvalidSchemaError, match="Ambiguous JSON Schema resource"):
+        prepare_json_schema_object_policy(source)
 
 
 @pytest.mark.parametrize(

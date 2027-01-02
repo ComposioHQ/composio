@@ -52,6 +52,7 @@ from composio.utils.schema_positions import (
     SCHEMA_VALUE_KEYWORDS,
     SchemaDraft,
     SchemaPosition,
+    assert_finite_schema_numbers,
     check_supported_schema_keywords,
     dialect_child_position,
     ignores_ref_siblings,
@@ -139,7 +140,11 @@ class _SchemaDocument:
         )
 
         def validate(value: t.Any) -> t.Any:
-            error = next(validator.iter_errors(value), None)
+            try:
+                assert_finite_schema_numbers(value)
+                error = next(validator.iter_errors(value), None)
+            except (InvalidSchemaError, RecursionError) as exc:
+                raise ValueError(str(exc)) from exc
             if error is not None:
                 location = ".".join(str(part) for part in error.path)
                 message = f"{location}: {error.message}" if location else error.message
@@ -400,8 +405,6 @@ def json_schema_to_pydantic_type(
     :param root_schema: Full schema document used to resolve nested local references.
     :return: A Pydantic type.
     """
-    if json_schema is True or json_schema == {}:
-        return t.Any
     if root_schema is not None:
         document = _SchemaDocument(root_schema)
         return _prepared_schema_type(document.node(json_schema), document)
@@ -410,20 +413,25 @@ def json_schema_to_pydantic_type(
 
 
 def _prepared_schema_type(
-    schema: t.Union[bool, t.Dict[str, t.Any]], document: _SchemaDocument
+    schema: t.Union[bool, t.Dict[str, t.Any]],
+    document: _SchemaDocument,
+    ancestors: t.FrozenSet[int] = frozenset(),
 ) -> t.Any:
     """Convert a prepared node of ``document``."""
-    if schema is True or schema == {}:
-        return t.Any
-    if schema is False or schema.get("type") == []:
+    if schema is True:
+        schema = {}
+    if schema is False or ("$ref" not in schema and schema.get("type") == []):
         schema = {"not": {}}
-    if _is_object_model(schema):
-        properties, required = _conjoined_properties(schema, document)
-        fields = _property_fields(properties, required, document)
+    # A productive recursive field keeps the source validator at the cycle.
+    if id(schema) not in ancestors and _is_object_model(schema):
         return _source_model(
-            schema.get("title", "GeneratedModel"), schema, document, fields
+            schema.get("title", "GeneratedModel"), schema, document, ancestors=ancestors
         )
-    label = _python_type(schema)
+    label = (
+        t.Any
+        if "$ref" in schema and ignores_ref_siblings(document.root)
+        else _python_type(schema)
+    )
     return t.Annotated[label, _SourceJsonSchema(schema, document)]  # ty: ignore[invalid-type-form]
 
 
@@ -455,14 +463,16 @@ def _source_model(
     schema: t.Dict[str, t.Any],
     document: _SchemaDocument,
     fields: t.Optional[t.Dict[str, t.Any]] = None,
+    *,
+    ancestors: t.FrozenSet[int] = frozenset(),
 ) -> t.Type[BaseModel]:
     """Build the model for an object schema, with its properties as fields."""
     source = _SourceJsonSchema(schema, document)
     if fields is None:
-        # A prepared schema has properties beside `$ref` only where Draft 7
-        # ignores them.
-        properties = {} if "$ref" in schema else schema.get("properties", {})
-        fields = _property_fields(properties, schema.get("required", []), document)
+        properties, required = _conjoined_properties(schema, document)
+        fields = _property_fields(
+            properties, required, document, ancestors | {id(schema)}
+        )
     model = create_model(name, __base__=_SourceModel, **fields)
     setattr(model, _SOURCE_SCHEMA_ATTRIBUTE, source)
     return model
@@ -483,7 +493,8 @@ def _conjoined_properties(
         seen.add(id(node))
         if "$ref" not in node or siblings_apply:
             for name, prop in node.get("properties", {}).items():
-                properties.setdefault(name, prop)
+                if properties.get(name, True) is True:
+                    properties[name] = prop
             if isinstance(node.get("required"), list):
                 required.update(node["required"])
             for branch in node.get("allOf", ()):
@@ -500,12 +511,13 @@ def _property_fields(
     properties: t.Dict[str, t.Any],
     required: t.Collection[str],
     document: _SchemaDocument,
+    ancestors: t.FrozenSet[int],
 ) -> t.Dict[str, t.Any]:
     # The source document inserts defaults, so an absent field reads None.
     taken = set(properties)
     fields = {}
     for name, prop in properties.items():
-        annotation = _prepared_schema_type(prop, document)
+        annotation = _prepared_schema_type(prop, document, ancestors)
         field_name, field = _model_field(name, prop, required, None, annotation, taken)
         taken.add(field_name)
         fields[field_name] = field
@@ -618,9 +630,10 @@ def _iter_reachable_schemas(
     if visit_key in visited:
         return
     visited.add(visit_key)
-    yield schema
-
     reference = schema.get("$ref")
+    ignored = isinstance(reference, str) and ignores_ref_siblings(root_schema)
+    if not ignored:
+        yield schema
     if isinstance(reference, str):
         resolved = reference_resolver.resolve(reference, schema)
         if isinstance(resolved, (dict, list)):
@@ -628,6 +641,8 @@ def _iter_reachable_schemas(
                 resolved, root_schema, visited, validator_class, reference_resolver
             )
 
+    if ignored:
+        return
     for keyword in ("properties", "patternProperties", "dependentSchemas"):
         if not keyword_is_active(keyword, draft):
             continue
@@ -663,7 +678,7 @@ def _iter_reachable_schemas(
         )
 
     dependencies = schema.get("dependencies")
-    if isinstance(dependencies, dict):
+    if keyword_is_active("dependencies", draft) and isinstance(dependencies, dict):
         for child in dependencies.values():
             if isinstance(child, (dict, bool)):
                 yield from _iter_reachable_schemas(
@@ -707,8 +722,6 @@ def _is_json_multiple_of(value: t.Any, multiple: t.Any) -> bool:
     author's decimal intent.
     """
     number = decimal.Decimal(str(value))
-    if not number.is_finite():
-        return False
     numerator, denominator = number.as_integer_ratio()
     step_numerator, step_denominator = decimal.Decimal(str(multiple)).as_integer_ratio()
     return (numerator * step_denominator) % (denominator * step_numerator) == 0

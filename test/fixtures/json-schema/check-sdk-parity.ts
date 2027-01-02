@@ -8,7 +8,7 @@
  * The questions are the pinned official suite, the reviewed format and pattern
  * cases, and seeded generated schemas, formats, and patterns. Both SDKs must
  * agree on every one: there is no exception list for a disagreement. Where they
- * agree with each other but not with the official suite,
+ * agree with each other but differ from a required official group,
  * official-deviations.json must name the contract rule that says so.
  */
 import { Console, Effect, Option, Path, Schema } from 'effect';
@@ -19,6 +19,9 @@ import { attempt, exitWithFailure, fail } from '../../../scripts/lib/errors';
 import { parseJson, readJson } from '../../../scripts/lib/files';
 import { runCommand } from '../../../scripts/lib/runtime';
 import { jsonSchemaToZod } from '../../../ts/packages/json-schema-to-zod/src';
+import { ToolSchema } from '../../../ts/packages/core/src/types/tool.types';
+import boundaries from './boundary-cases.json' with { type: 'json' };
+import formats from './format-cases.json' with { type: 'json' };
 import { generatedFormats, generatedPatterns, generatedSchemas } from './generate-parity-cases';
 import type { ParityCase } from './generate-parity-cases';
 import deviations from './official-deviations.json' with { type: 'json' };
@@ -37,7 +40,7 @@ import {
 export type Answer = string | readonly boolean[];
 
 interface SuiteCase extends ParityCase {
-  readonly expected: readonly boolean[];
+  readonly expected?: Answer;
 }
 
 const decodeDocument = Schema.decodeUnknownSync(
@@ -45,7 +48,26 @@ const decodeDocument = Schema.decodeUnknownSync(
 );
 
 /** What the TypeScript SDK answers, in the shape adapters/python-sdk.py prints. */
-export const typescriptAnswer = ({ schema, instances }: ParityCase): Answer => {
+export const typescriptAnswer = (question: ParityCase): Answer => {
+  const answer = convert(question);
+  const schema = decodeDocument(question.schema);
+
+  if (typeof schema !== 'boolean' && schema.type === 'object') {
+    const tool = ToolSchema.safeParse({ name: 'Tool', slug: 'TOOL', inputParameters: schema });
+    const ingress = tool.success
+      ? convert({ ...question, schema: tool.data.inputParameters, instances: [] })
+      : 'rejected';
+
+    if (typeof ingress === 'string' && ingress !== 'rejected') return ingress;
+
+    if ((ingress === 'rejected') !== (answer === 'rejected'))
+      return 'crash: ToolSchema disagrees on construction';
+  }
+
+  return answer;
+};
+
+const convert = ({ schema, instances }: ParityCase): Answer => {
   try {
     const model = jsonSchemaToZod(decodeDocument(structuredClone(schema)));
 
@@ -111,25 +133,21 @@ const reductions = (value: unknown): unknown[] => {
   ]);
 };
 
-/** How many checks of one official group both SDKs answer differently from the suite. */
-export const deviationCount = ({ expected }: SuiteCase, answer: Answer) =>
-  typeof answer === 'string'
-    ? expected.length
-    : expected.filter((verdict, index) => verdict !== answer[index]).length;
+export const verdict = (answer: Answer) =>
+  typeof answer === 'string' ? answer : answer.map(Number).join('');
 
-/** The reviewed list, as official group to number of deviating checks. */
 const Groups = Schema.Record(
   Schema.String,
-  Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.Number))
+  Schema.Record(Schema.String, Schema.Record(Schema.String, Schema.String))
 );
 
 const reviewedDeviations = () =>
-  new Map<string, number>(
+  new Map<string, string>(
     deviations.reasons.flatMap(({ groups }) =>
       Object.entries(Schema.decodeUnknownSync(Groups)(groups)).flatMap(([file, descriptions]) =>
         Object.entries(descriptions).flatMap(([description, dialects]) =>
           Object.entries(dialects).map(
-            ([dialect, count]) => [`${file} › ${description} (${dialect})`, count] as const
+            ([dialect, answer]) => [`${file} › ${description} (${dialect})`, answer] as const
           )
         )
       )
@@ -140,7 +158,7 @@ const officialCases = Effect.fnUntraced(function* (suite: string) {
   const path = yield* Path.Path;
   const cases: SuiteCase[] = [];
 
-  for (const file of yield* testFiles(suite, false)) {
+  for (const file of yield* testFiles(suite, true)) {
     const { tests: groups } = yield* readJson(SuiteFile, path.join(suite, file));
 
     for (const group of groups)
@@ -150,7 +168,10 @@ const officialCases = Effect.fnUntraced(function* (suite: string) {
             id: `${path.basename(file)} › ${group.description} (${dialect.id})`,
             schema: withDialect(group.schema, dialect.uri),
             instances: group.tests.map(test => test.data),
-            expected: group.tests.map(test => test.valid),
+            expected:
+              path.basename(path.dirname(file)) === 'optional'
+                ? undefined
+                : group.tests.map(test => test.valid),
           });
   }
 
@@ -247,13 +268,36 @@ const main = Effect.fnUntraced(function* ({ python, suite, seed, count }: Option
   const official = yield* officialCases(
     Option.isSome(suite) ? suite.value : yield* downloadSuite(upstream)
   );
-  const cases: ParityCase[] = [
+
+  const examples = (
+    id: string,
+    schema: unknown,
+    accepted: string[] = [],
+    rejected: string[] = [],
+    unsupported = false
+  ): SuiteCase => ({
+    id,
+    schema,
+    instances: [...accepted, ...rejected],
+    expected: unsupported
+      ? 'rejected'
+      : [...accepted.map(() => true), ...rejected.map(() => false)],
+  });
+
+  const cases: SuiteCase[] = [
     ...official,
-    ...patternCases.map(({ id, pattern, accepted, rejected }) => ({
-      id: `pattern case ${id}`,
-      schema: { type: 'string', pattern, maxLength: 1000 },
-      instances: [...(accepted ?? []), ...(rejected ?? [])],
-    })),
+    ...boundaries.cases,
+    examples('IPvFuture', { format: 'uri' }, formats.ipvFuture),
+    ...patternCases.map(({ id, pattern, accepted, rejected, unsupported }) =>
+      examples(id, { type: 'string', pattern, maxLength: 1000 }, accepted, rejected, unsupported)
+    ),
+    ...Object.entries(formats.formats).map(([format, values]) =>
+      examples(format, { format }, values.accepted, values.rejected)
+    ),
+    ...Object.entries(formats.encodings).map(([contentEncoding, values]) =>
+      examples(contentEncoding, { contentEncoding }, values.accepted, values.rejected)
+    ),
+    ...formats.annotations.map(format => examples(format, { format }, ['', 'not a format'])),
     ...generatedFormats(seed, count),
     ...generatedPatterns(seed, count),
     ...generatedSchemas(seed, count),
@@ -261,14 +305,18 @@ const main = Effect.fnUntraced(function* ({ python, suite, seed, count }: Option
   const { fromTypescript, found } = yield* disagreements(python, cases);
   const differences = found.filter(item => item !== undefined);
   const reviewed = reviewedDeviations();
-  const unreviewed = official.flatMap((item, index) => {
-    const found = deviationCount(item, getUnsafe(fromTypescript, index));
-    const allowed = reviewed.get(item.id) ?? 0;
+  const unreviewed = cases.flatMap((item, index) => {
+    if (item.expected === undefined) return [];
+
+    const actual = verdict(getUnsafe(fromTypescript, index));
+    const expected = verdict(item.expected);
+    const allowed = reviewed.get(item.id);
 
     reviewed.delete(item.id);
-    return found === allowed
-      ? []
-      : [`${item.id}: ${found} checks deviate, official-deviations.json reviews ${allowed}`];
+
+    if (actual === (allowed ?? expected) && allowed !== expected) return [];
+
+    return [`${item.id} expected ${allowed ?? expected}, got ${actual} (source ${expected})`];
   });
   const unknown = [...reviewed.keys()].map(id => `${id}: not in the pinned suite`);
   const checks = cases.reduce((total, { instances }) => total + instances.length, 0);

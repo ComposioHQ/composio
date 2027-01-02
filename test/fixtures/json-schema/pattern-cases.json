@@ -416,5 +416,18 @@
     "pattern": "^\\P{sc=Zzzz}$",
     "accepted": ["a"],
     "rejected": [""]
-  }
+  },
+  {
+    "id": "unknown-script-fallback",
+    "pattern": "^(?=.)\\p{sc=Unknown}$",
+    "accepted": [""],
+    "rejected": ["a"]
+  },
+  {
+    "id": "surrogate-range",
+    "pattern": "^[^\\ud800-\\udfff]+$",
+    "accepted": ["a", "😀"],
+    "rejected": [""]
+  },
+  { "id": "unsupported-script-sidetic", "pattern": "\\p{Script=Sidetic}", "unsupported": true }
 ]

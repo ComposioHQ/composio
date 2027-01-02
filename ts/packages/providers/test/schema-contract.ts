@@ -44,7 +44,7 @@ export const providerStrictSchemaContract = (
           await expect(
             Promise.resolve().then(() => create(toolForSchema(structuredClone(testCase.schema))))
           ).rejects.toThrow(
-            /reference.*(?:cycle|progress)|unresolved.*reference|invalid json schema properties: expected an object/i
+            /reference.*(?:cycle|progress)|unresolved.*reference|invalid json schema properties: expected an object|invalid json schema required: expected /i
           );
           return;
         }

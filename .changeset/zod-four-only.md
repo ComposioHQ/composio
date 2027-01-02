@@ -11,4 +11,4 @@
 
 If you catch validation errors, import `ZodError` from `zod`. Checks against `zod/v3` no longer match. Read `error.issues` instead of `error.errors`. The same applies to the cause of a Composio `ValidationError`.
 
-Zod 4 rejects infinite numbers and unsafe integers in integer fields, and treats some objects and explicit `undefined` values differently.
+The SDK also follows Zod 4 where it differs from Zod 3. Numbers such as `limit` must be finite, integer fields such as `timeout` must be safe integers, and headers and other string maps must be plain objects.

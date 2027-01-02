@@ -245,7 +245,7 @@ describe('schema defects fail at construction', () => {
         type: 'object',
         $defs: { x: { $id: 'https://example.com/a', type: 'string' } },
       },
-      /Duplicate schema URI/,
+      /Ambiguous JSON Schema resource/,
     ],
   ];
 

@@ -24,18 +24,19 @@ describe('v4 JSON Schema rendering', () => {
       const { schema } = testCase;
 
       if (testCase.constructionError) {
-        expect(() => jsonSchemaToZod(schema as JsonSchema)).toThrow(
+        expect(() => jsonSchemaToZod(schema)).toThrow(
           {
             'unresolved-reference': /Unresolved JSON Schema reference/,
             'nonproductive-reference-cycle':
               /Unsupported JSON Schema reference cycle without input progress/,
+            'invalid-keyword': /Invalid JSON Schema required: expected /,
             'invalid-schema-map': /Invalid JSON Schema properties: expected an object/,
           }[testCase.constructionError]
         );
         return;
       }
 
-      const converted = jsonSchemaToZod(schema as JsonSchema);
+      const converted = jsonSchemaToZod(schema);
 
       expect(() => z4.toJSONSchema(converted, { io })).not.toThrow();
     });
