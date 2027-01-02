@@ -348,6 +348,106 @@
         }
       ],
       "expected": "1"
+    },
+    {
+      "id": "surrogate-range-start",
+      "schema": {
+        "type": "string",
+        "pattern": "^[\\ud800-\\uffff]$"
+      },
+      "instances": ["-", "", "￿", "a"],
+      "expected": "0110"
+    },
+    {
+      "id": "surrogate-range-end",
+      "schema": {
+        "type": "string",
+        "pattern": "^[a-\\ud900]$"
+      },
+      "instances": ["-", "b", ""],
+      "expected": "010"
+    },
+    {
+      "id": "surrogate-range-fallback",
+      "schema": {
+        "type": "string",
+        "maxLength": 10,
+        "pattern": "^(?=.)[a-\\ud900]$"
+      },
+      "instances": ["-", "b", ""],
+      "expected": "010"
+    },
+    {
+      "id": "ignored-definitions-keep-target",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "$ref": "#/definitions/x",
+        "definitions": {
+          "x": {
+            "type": "object",
+            "required": ["a"]
+          },
+          "unused": {
+            "type": 5
+          }
+        }
+      },
+      "instances": [
+        {},
+        {
+          "a": 1
+        }
+      ],
+      "expected": "01"
+    },
+    {
+      "id": "ignored-properties-keep-target",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "$ref": "#/properties/x",
+        "properties": {
+          "x": {
+            "type": "object",
+            "required": ["a"]
+          },
+          "unused": {
+            "type": 5
+          }
+        }
+      },
+      "instances": [
+        {},
+        {
+          "a": 1
+        }
+      ],
+      "expected": "01"
+    },
+    {
+      "id": "unused-definition-in-another-dialect",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "definitions": {
+          "u": {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "minLength": "3"
+          }
+        }
+      },
+      "instances": [{}],
+      "expected": "1"
+    },
+    {
+      "id": "surrogate-range-reversed",
+      "schema": {
+        "type": "string",
+        "pattern": "^[\\ue000-\\ud800]$"
+      },
+      "instances": ["a"],
+      "expected": "rejected"
     }
   ],
   "nonfinite": [

@@ -59,6 +59,9 @@ describe('public schema boundary contracts', () => {
     const parameters = ToolSchema.shape.inputParameters;
 
     expect(parameters.parse(source)).toMatchObject({ definitions: { x: true } });
+    expect(
+      parameters.parse({ ...source, definitions: { x: true, unused: { type: 5 } } })?.definitions
+    ).toEqual({ x: true });
     expect(parameters.safeParse({ ...source, $ref: undefined }).success).toBe(false);
     expect(
       parameters.parse({

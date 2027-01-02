@@ -375,7 +375,10 @@ class TestQuestionCorpus:
             "dependentSchemas": {"enabled": {"required": ["hidden"]}},
         }
         schema = {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            # Draft 2020-12 replaced `dependencies`, so there it asserts nothing.
+            "$schema": "http://json-schema.org/draft-07/schema#"
+            if keyword == "dependencies"
+            else "https://json-schema.org/draft/2020-12/schema",
             "type": "object",
             "properties": {"enabled": {"type": "boolean"}},
             keyword: schemas[keyword],

@@ -277,10 +277,7 @@ class _Translator:
             c = s[self.i]
             self.i += 1
             if c == "]":
-                # Rust strings cannot contain surrogate code points.
-                text = re.sub(
-                    r"\\U0000d[89a-f]..(?:-\\U0000d[89a-f]..)?", "", "".join(body)
-                )
+                text = re.sub(_CLASS_RANGE, _without_surrogates, "".join(body))
                 return self.bracket(text, negated, "".join(properties))
             if c == "\\":
                 prop = self.fallback and s.startswith(("p", "P"), self.i)
@@ -487,6 +484,24 @@ class _Translator:
         if self.fallback:
             out = _compact_classes(out)
         return Translation(flags + "".join(out), self.safe, minimum, maximum, run)
+
+
+_CLASS_RANGE = re.compile(r"\\U([0-9a-f]{8})(?:-\\U([0-9a-f]{8}))?")
+
+
+def _without_surrogates(match: re.Match[str]) -> str:
+    """Trim a class range, because Rust strings cannot contain surrogate code points."""
+    low = int(match[1], 16)
+    high = int(match[2] or match[1], 16)
+    if low > high:
+        return match[0]
+    if 0xD800 <= low <= 0xDFFF:
+        low = 0xE000
+    if 0xD800 <= high <= 0xDFFF:
+        high = 0xD7FF
+    if low > high:
+        return ""
+    return f"\\U{low:08x}" + (f"-\\U{high:08x}" if match[2] else "")
 
 
 def _compact_classes(tokens: list[str]) -> list[str]:

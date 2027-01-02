@@ -3,10 +3,12 @@ import {
   ignoresJsonSchemaReferenceSiblings,
   isJsonSchemaKeywordActive,
   jsonSchemaDraft,
+  schemaChildPosition,
 } from '@composio/json-schema-to-zod/schema-policy';
 import { CustomConnectionDataSchema } from './connectedAccountAuthStates.types';
 import { TransformToolSchemaModifier } from './modifiers.types';
 import { normalizeToolSchema } from '../utils/jsonSchema';
+import { isPlainObject } from '../utils/modifiers/FileToolModifier.utils.neutral';
 
 /**
  * Toolkit is the collection of tools,
@@ -250,17 +252,28 @@ const ParametersSchema = z.preprocess(source => {
   const fields: z.ZodRawShape = propertyObject.shape;
 
   return normalizeToolSchema(source, node => {
-    const ignored = old && typeof node.$ref === 'string';
+    // A definition in another dialect is data until a reference uses it, which fails later.
+    const ignored =
+      (old && typeof node.$ref === 'string') ||
+      (node.$schema !== undefined && jsonSchemaDraft(node) !== draft);
 
     for (const [key, value] of Object.entries(node)) {
-      if (
-        (ignored ||
-          !isJsonSchemaKeywordActive(key, draft) ||
-          (draft === '2020-12' && key === 'items' && Array.isArray(value))) &&
-        Object.hasOwn(fields, key) &&
-        !fields[key].safeParse(value).success
-      )
-        delete node[key];
+      const inactive =
+        ignored ||
+        !isJsonSchemaKeywordActive(key, draft) ||
+        (draft === '2020-12' && key === 'items' && Array.isArray(value));
+
+      if (!inactive || !Object.hasOwn(fields, key) || fields[key].safeParse(value).success)
+        continue;
+
+      // A reference can still target the valid entries of an ignored map.
+      if (schemaChildPosition('schema', key, value) === 'schema-map' && isPlainObject(value))
+        node[key] = Object.fromEntries(
+          Object.entries(value).filter(
+            ([, entry]) => JSONSchemaValueSchema.safeParse(entry).success
+          )
+        );
+      else delete node[key];
     }
   });
 }, parameterObject);
