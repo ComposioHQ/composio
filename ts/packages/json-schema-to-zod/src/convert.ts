@@ -2,6 +2,7 @@ import * as z from 'zod/v4';
 
 import { describeText } from './annotations';
 import { carryObject, carryValue, type Carrier, type ZodRawShape } from './carrier';
+import { ignoresJsonSchemaReferenceSiblings } from './dialect';
 import { assertJsonSchemaDefaults, type DefaultPlan } from './schema-defaults';
 import {
   prepareJsonSchemaObjectPolicy,
@@ -57,6 +58,10 @@ const prepareDocument = (schema: JsonSchema, options: JsonSchemaToZodOptions): D
 const requiredNames = ({ required }: JsonSchemaObject): readonly string[] =>
   Array.isArray(required) ? required : [];
 
+/** Whether `schema` is only its reference: declared Draft 7 ignores the keywords beside one. */
+const isBareReference = ({ root }: Document, { $ref }: JsonSchemaObject): boolean =>
+  typeof $ref === 'string' && ignoresJsonSchemaReferenceSiblings(root);
+
 /** The model of the schema at `path`; a `required` property never takes its own default. */
 const modelAt = (
   document: Document,
@@ -77,7 +82,7 @@ const modelAt = (
 
   let shape: ZodRawShape | undefined;
   const model =
-    schema.type === 'object'
+    schema.type === 'object' && !isBareReference(document, schema)
       ? carryObject({
           ...carrier,
           shape: () => (shape ??= shapeAt(document, schema, path)),
@@ -146,5 +151,7 @@ export const jsonSchemaToZodShape = (
 
   const document = prepareDocument(schema, options);
 
-  return shapeAt(document, schemaObjectOf(document.root), []);
+  const object = schemaObjectOf(document.root);
+
+  return isBareReference(document, object) ? {} : shapeAt(document, object, []);
 };
