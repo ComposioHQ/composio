@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as z from 'zod/v4';
 import { getJsonSchemaSource, jsonSchemaToZod } from '../../src/index';
-import { backend } from '../../src/backend/zod';
 
 const object = {
   type: 'object' as const,
@@ -76,40 +75,5 @@ describe('native schema ownership', () => {
     expect(
       model.meta({ title: 'Updated' }).describe('Documented').safeParse({ value: 1 }).success
     ).toBe(true);
-  });
-});
-
-describe('portable native backend behavior', () => {
-  it('preserves caller exceptions from intersection branch refinements', () => {
-    const failure = new Error('custom branch failed');
-    const branch = backend.refine(z.string(), () => {
-      throw failure;
-    });
-    const model = backend.intersection(branch, z.string());
-
-    expect(() => model.safeParse('x')).toThrow(failure);
-  });
-  it('keeps custom issue metadata optional', () => {
-    const model = backend.superRefine(z.string(), (_value, issues) => issues.custom('rejected'));
-    const result = model.safeParse('x');
-
-    expect(result.success).toBe(false);
-
-    if (!result.success)
-      expect(result.error.issues).toEqual([
-        expect.objectContaining({ code: 'custom', message: 'rejected', path: [] }),
-      ]);
-  });
-  it('supports decoration of preexisting wrapper schemas', () => {
-    const input = z.string().optional().readonly().prefault('x').meta({ title: 'Input' });
-    const model = backend.decorate(input, {
-      annotations: { format: 'email' },
-      description: 'Wrapper',
-    });
-
-    expect(model.safeParse('x').success).toBe(true);
-    expect(model.description).toBe('Wrapper');
-    expect(backend.decorate(z.string(), {})).toBeInstanceOf(z.ZodString);
-    expect(backend.decorate(z.string(), { description: 'Named' }).description).toBe('Named');
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { jsonSchemaToZod, jsonSchemaToZodShape } from '../src/index';
+import { jsonSchemaToZodShape } from '../src/index';
 import type { JsonSchema } from '../src/types';
 import { builders } from './support/builders';
 
@@ -179,13 +179,7 @@ describe.each(builders)('native materialization contracts ($name)', builder => {
   );
 });
 
-describe('custom parser fallback', () => {
-  it('uses the ordinary parser when an override declines a node', () => {
-    const model = jsonSchemaToZod({ type: 'integer' }, { parserOverride: () => undefined });
-
-    expect(model.safeParse(1).success).toBe(true);
-    expect(model.safeParse(0.5).success).toBe(false);
-  });
+describe('raw shapes', () => {
   it('supports an empty shape without creating a model', () => {
     expect(jsonSchemaToZodShape({ properties: {} })).toEqual({});
   });

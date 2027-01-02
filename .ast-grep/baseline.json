@@ -193,54 +193,6 @@
   },
   {
     "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
-    "source": "        payload.issues.push({\n          input: payload.value,\n          continue: true,\n          ...issue,\n        } as unknown as z.core.$ZodRawIssue)",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
-    "source": "        sinkFor(issue => ctx.addIssue(issue as unknown as z.core.$ZodRawIssue))",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
-    "source": "    const tuple = z.tuple(items as unknown as [S]);",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
-    "source": "    zod.constr = Instrumented as unknown as SchemaConstructor;",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
-    "source": "  const constructor = Instrumented as unknown as SchemaConstructor;",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
-    "source": "  union: (options: readonly S[]): S => z.union(options as unknown as [S, S]),",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/backend/zod.ts",
-    "source": "const internals = (schema: S): Internals => (schema as unknown as { _zod: Internals })._zod;",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
-    "file": "ts/packages/json-schema-to-zod/src/utils/extend-schema.ts",
-    "source": "    const errorMessage = (jsonSchema as unknown as { errorMessage?: Record<string, string> })",
-    "count": 1
-  },
-  {
-    "ruleId": "ts-double-assertion",
     "file": "ts/packages/providers/claude-agent-sdk/src/index.ts",
     "source": "    const defineTool = sdkTool as unknown as (\n      name: string,\n      description: string,\n      inputSchema: ZodType,\n      handler: (\n        args: Record<string, unknown>\n      ) => Promise<{ content: Array<{ type: 'text'; text: string }> }>\n    ) => ClaudeAgentTool;",
     "count": 1

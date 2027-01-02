@@ -94,13 +94,13 @@ it('keeps source-valid original input if optional materialization exceeds its bu
     type: 'object',
     properties: { n: { type: 'integer', default: 3 }, child: { $ref: '#' } },
   };
-  const plan = assertJsonSchemaDefaults(prepareJsonSchemaObjectPolicy(schema))!;
+  const plan = assertJsonSchemaDefaults(prepareJsonSchemaObjectPolicy(schema));
 
   let value: Serializable = {};
 
   for (let index = 0; index < 260; index++) value = { child: value };
 
-  expect(plan(value)).toBe(value);
+  expect(plan.materialize(value)).toBe(value);
 });
 
 describe.each(builders)('array default overlap ($name)', builder => {

@@ -1,5 +1,7 @@
 import { format } from '@cfworker/json-schema';
-import { ASSERTED_STRING_FORMATS, type StringFormat } from './backend/types';
+import { ASSERTED_FORMATS } from './contract-constants';
+
+type StringFormat = (typeof ASSERTED_FORMATS)[number];
 
 const original = { ...format };
 const ipv4 = (value: string): boolean =>
@@ -34,9 +36,9 @@ export const jsonSchemaFormats: Readonly<Record<StringFormat, (value: string) =>
 
 /** Installs deterministic assertions only for one synchronous interpreter call. */
 export const withJsonSchemaFormats = <T>(run: () => T): T => {
-  const saved = ASSERTED_STRING_FORMATS.map(name => [name, format[name]] as const);
+  const saved = ASSERTED_FORMATS.map(name => [name, format[name]] as const);
 
-  for (const name of ASSERTED_STRING_FORMATS) format[name] = jsonSchemaFormats[name];
+  for (const name of ASSERTED_FORMATS) format[name] = jsonSchemaFormats[name];
 
   try {
     return run();

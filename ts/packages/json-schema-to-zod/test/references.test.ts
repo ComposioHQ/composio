@@ -129,24 +129,3 @@ describe('reference graph contracts', () => {
     ).toThrow('Unresolved JSON Schema reference');
   });
 });
-
-import { parseSchema } from '../src/parsers/parse-schema';
-import { propertyPresenceSchema } from '../src/parsers/parse-ref';
-
-it('materializes a standalone parser reference with its own root scope', () => {
-  const source: JsonSchema = { $ref: '#/$defs/Value', $defs: { Value: { type: 'string' } } };
-  const model = parseSchema(source, { path: [], seen: new Map() });
-
-  expect(model.parse('value')).toBe('value');
-  expect(model.safeParse(1).success).toBe(false);
-});
-it('inherits a standalone referring property default through a reference chain', () => {
-  const source: JsonSchema = {
-    $ref: '#/$defs/A',
-    $defs: { A: { $ref: '#/$defs/B' }, B: { type: 'integer', default: 3 } },
-  };
-
-  expect(propertyPresenceSchema(source, { path: [], seen: new Map() })).toMatchObject({
-    default: 3,
-  });
-});

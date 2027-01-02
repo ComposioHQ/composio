@@ -1,4 +1,3 @@
-import type { Refs } from '../context';
 import { MAX_PATTERN_LENGTH } from '../contract-constants';
 import {
   createPatternMatcher,
@@ -113,7 +112,7 @@ export class SchemaPatternRegExp extends RegExp {
 export const compilePattern = (
   keyword: 'pattern' | 'patternProperties',
   pattern: string,
-  refs: Pick<Refs, 'path'> & { maxLength?: unknown }
+  refs: { path: ReadonlyArray<string | number>; maxLength?: unknown }
 ): SchemaPatternRegExp => {
   const path = keyword === 'pattern' ? refs.path : [...refs.path, 'patternProperties', pattern];
 

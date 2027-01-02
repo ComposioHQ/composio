@@ -4,6 +4,7 @@ import * as z4 from 'zod/v4';
 
 import { jsonSchemaToZod, jsonSchemaToZodShape } from '../../src/index';
 import type { JsonSchema } from '../../src/types';
+import { objectModel } from '../support/object-model';
 
 const guarded: JsonSchema = {
   type: 'object',
@@ -13,6 +14,9 @@ const guarded: JsonSchema = {
   },
   required: ['q'],
 };
+
+/** Asserts something about the object as a whole, which property models cannot state. */
+const wholeObject: JsonSchema = { ...guarded, maxProperties: 2 };
 
 const rejects = (schema: z4.ZodType, value: unknown) => {
   const result = schema.safeParse(value);
@@ -52,17 +56,39 @@ describe('v4 kind and guard survival', () => {
     expect(copies[0].description).toBe('Renamed');
     expect(copies[1].description).toBe('Search');
     expect(copies[1].meta()?.title).toBe('Search');
-    expect(() => z4.core.clone(parsed, { ...parsed.def, catchall: z4.never() })).toThrow(
-      'Edit the JSON Schema source and convert it again'
-    );
   });
 
-  it('rejects a structural framework clone with source-edit guidance', () => {
-    const parsed = jsonSchemaToZod(guarded) as z4.ZodObject;
+  it('keeps property assertions in a structural framework clone', () => {
+    const strict = objectModel(interopZodObjectStrict(objectModel(jsonSchemaToZod(guarded)), true));
 
-    expect(() => interopZodObjectStrict(parsed, true)).toThrow(
-      'Edit the JSON Schema source and convert it again'
-    );
+    expect(strict.safeParse({ q: 'cats', limit: null }).success).toBe(true);
+    rejects(strict, { q: 'cats', limit: 'ten' });
+    rejects(strict, { q: 'cats', extra: true });
+  });
+
+  it('rejects a structural clone that would drop an assertion about the whole object', () => {
+    const parsed = objectModel(jsonSchemaToZod(wholeObject));
+
+    for (const edit of [
+      () => interopZodObjectStrict(parsed, true),
+      () => z4.core.clone(parsed, { ...parsed.def, catchall: z4.never() }),
+    ])
+      expect(edit).toThrow('Edit the JSON Schema source and convert it again');
+  });
+
+  it('composes refinements and wrappers with the source assertions', () => {
+    const parsed = jsonSchemaToZod(wholeObject);
+    // SAFETY: refinements run only on values the source accepts, which have a string `q`.
+    const refined = parsed.refine(value => (value as { q: string }).q !== 'dogs', 'No dogs');
+
+    expect(rejects(refined, { q: 'dogs' })).toMatchObject([{ message: 'No dogs' }]);
+    rejects(refined, { q: 1 });
+    expect(refined.safeParse({ q: 'cats' }).success).toBe(true);
+    expect(z4.toJSONSchema(refined)).toMatchObject({ maxProperties: 2 });
+
+    expect(parsed.optional().parse(undefined)).toBeUndefined();
+    rejects(parsed.nullable(), { q: 1 });
+    rejects(z4.array(parsed), [{ q: 'cats' }, {}]);
   });
 
   it.each([{ jitless: true }, { jitless: false }])(
@@ -101,43 +127,30 @@ describe('v4 kind and guard survival', () => {
 
     expect(issues).toHaveLength(1);
     expect(issues[0].code).toBe('custom');
-    expect(issues[0].path).toEqual([]);
+    expect(issues[0].path).toEqual(['x']);
   });
 
-  it('retains nested assertions when the JSON Schema source is extended and converted again', () => {
+  it('retains property assertions, references included, when the model is extended', () => {
     const source = {
       type: 'object' as const,
       properties: { ref: { $ref: '#/$defs/n' } },
       $defs: { n: { type: 'number' as const, minimum: 1 } },
     };
-    const parsed = jsonSchemaToZod(source) as z4.ZodObject;
-
-    expect(() => parsed.extend({ more: z4.string().optional() })).toThrow(
-      'Edit the JSON Schema source and convert it again'
-    );
-    const extended = jsonSchemaToZod({
-      ...source,
-      properties: { ...source.properties, more: { type: 'string' } },
-    });
+    const parsed = objectModel(jsonSchemaToZod(source));
+    const extended = parsed.extend({ more: z4.string().optional() });
 
     rejects(extended, { ref: 0 });
     expect(extended.safeParse({ ref: 2, more: 'x' }).success).toBe(true);
   });
 
-  it('does not fire the guard when zod runs the schema backward', () => {
-    const parsed = jsonSchemaToZod(guarded);
-    const forward = rejects(parsed, { q: 'cats', limit: 'ten' });
+  it('validates without filling in defaults when zod runs the schema backward', () => {
+    const parsed = jsonSchemaToZod({
+      type: 'object',
+      properties: { q: { type: 'string' }, page: { type: 'integer', default: 1 } },
+    });
 
-    expect(forward.some(issue => issue.code === 'custom')).toBe(true);
-
-    // `.safeEncode()` runs zod's parse with direction `backward`. The
-    // whole-schema guard steps aside on that axis; the schema's own checks
-    // still reject the value, without the guard's custom issue on top.
-    const backward = parsed.safeEncode({ q: 'cats', limit: 'ten' });
-
-    expect(backward.success).toBe(false);
-    const issues = backward.success ? [] : backward.error.issues;
-
-    expect(issues.some(issue => issue.code === 'custom')).toBe(false);
+    expect(parsed.decode({ q: 'cats' })).toEqual({ q: 'cats', page: 1 });
+    expect(parsed.encode({ q: 'cats' })).toEqual({ q: 'cats' });
+    expect(parsed.safeEncode({ q: 1 }).success).toBe(false);
   });
 });

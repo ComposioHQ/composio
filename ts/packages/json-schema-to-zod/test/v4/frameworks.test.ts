@@ -41,7 +41,7 @@ describe('v4 schemas in frameworks', () => {
     expect(json.description).toBe('Upload');
     expect(properties.file).toMatchObject({ type: 'string', format: 'binary' });
     expect(properties.retries).toMatchObject({ type: 'integer', minimum: 0 });
-    expect(properties.name).not.toHaveProperty('default');
+    expect(properties.name).toMatchObject({ type: 'string', default: 'upload.bin' });
     expect(json.required).toEqual(['file', 'name']);
   });
 });

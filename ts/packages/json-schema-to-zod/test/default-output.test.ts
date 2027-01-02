@@ -18,7 +18,6 @@ it.each(builders)(
   }
 );
 
-import * as z4 from 'zod/v4';
 import { jsonSchemaToZod } from '../src/index';
 
 it('keeps typeless properties scoped to objects while materializing their defaults', () => {
@@ -28,14 +27,4 @@ it('keeps typeless properties scoped to objects while materializing their defaul
   expect(model.parse({})).toEqual({ value: 3 });
 
   for (const value of [null, 1, 'x', []]) expect(model.parse(value)).toEqual(value);
-});
-it('forwards an explicit parser override failure from a typeless object materializer', () => {
-  const model = jsonSchemaToZod(
-    { properties: { value: { type: 'integer' } } },
-    {
-      parserOverride: schema => (schema.type === 'integer' ? z4.never() : undefined),
-    }
-  );
-
-  expect(model.safeParse({ value: 1 }).success).toBe(false);
 });

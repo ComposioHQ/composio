@@ -1,5 +1,6 @@
 import Ajv from 'ajv';
 import { format } from '@cfworker/json-schema';
+import * as z from 'zod/v4';
 import { describe, expect, it } from 'vitest';
 
 import type { JsonSchema } from '../src/types';
@@ -349,7 +350,7 @@ describe.each(builders)('whole-schema semantic regressions ($name)', builder => 
     };
     const parsed = builder.convert(schema);
 
-    expect(builder.kind(parsed)).toBe('object');
+    expect(parsed).toBeInstanceOf(z.ZodObject);
     expect(Object.keys(builder.shape(parsed))).toEqual(['q', 'limit']);
     expect(parsed.safeParse({ q: 'cats', limit: null }).success).toBe(true);
     expect(parsed.safeParse({ q: 'cats', limit: 'ten' }).success).toBe(false);

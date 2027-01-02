@@ -13,6 +13,7 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema): void => {
   assertPreparedDefaults(prepareJsonSchemaObjectPolicy(schema));
 };
 export { compilePattern } from './utils/compile-pattern';
+export { validationIssues, type JsonSchemaValidationIssue } from './validation-issues';
 
 /** A dialect a caller may select instead of the document's own `$schema`. */
 export type JsonSchemaDraft = '7' | '2020-12';

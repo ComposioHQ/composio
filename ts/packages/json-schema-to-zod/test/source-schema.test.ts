@@ -4,10 +4,10 @@ import { describe, expect, it } from 'vitest';
 import * as z from 'zod/v4';
 
 import { getJsonSchemaSource, jsonSchemaToZod } from '../src/index';
-import { jsonSchemaSourceChanged, retainJsonSchemaSource } from '../src/source-schema';
 import { jsonSchemaFormats } from '../src/formats';
 import { schemaDraft } from '../src/whole-schema-validation';
 import { builders } from './support/builders';
+import { objectModel } from './support/object-model';
 import {
   acceptedFor,
   loadObjectCases,
@@ -189,23 +189,18 @@ describe.each(builders)('source schema contract ($name)', builder => {
       type: 'object',
       properties: { value: { type: 'string' } },
       oneOf: [{ required: ['value'] }, { required: ['other'] }],
-    }) as unknown as Record<string, (...args: unknown[]) => unknown>;
-
-    for (const method of ['partial', 'extend', 'strict', 'refine']) {
-      if (typeof model[method] === 'function')
-        expect(() => model[method]({})).toThrow('Edit the JSON Schema source and convert it again');
-    }
-
+    });
     const described = builder
       .convert({ type: 'object', properties: { value: { type: 'integer' } }, maxProperties: 1 })
-      .describe('Updated') as unknown as Record<string, (...args: unknown[]) => unknown>;
+      .describe('Updated');
 
-    for (const method of ['partial', 'extend', 'strict']) {
-      if (typeof described[method] === 'function')
-        expect(() => described[method]({})).toThrow(
-          'Edit the JSON Schema source and convert it again'
-        );
-    }
+    for (const guarded of [model, described].map(objectModel))
+      for (const edit of [
+        () => guarded.partial(),
+        () => guarded.extend({ more: z.string() }),
+        () => guarded.strict(),
+      ])
+        expect(edit).toThrow('Edit the JSON Schema source and convert it again');
   });
 
   it('returns an independent schema and leaves the caller data unchanged', () => {
@@ -246,13 +241,8 @@ describe('source invalidation', () => {
     'ignores values without a source record',
     value => {
       expect(getJsonSchemaSource(value)).toBeUndefined();
-      expect(jsonSchemaSourceChanged(value)).toBe(false);
     }
   );
-
-  it('refuses to attach source metadata to an invalid native schema', () => {
-    expect(() => retainJsonSchemaSource({}, true)).toThrow(TypeError);
-  });
 
   it('invalidates native structural changes while retaining annotation copies', () => {
     const model = jsonSchemaToZod({
@@ -273,11 +263,4 @@ describe('source invalidation', () => {
       expect(getJsonSchemaSource(changed)).toBeUndefined();
     }
   });
-
-  it.each([{ parserOverride: () => z.any() }])(
-    'does not advertise unchanged source after conversion options %j',
-    options => {
-      expect(getJsonSchemaSource(jsonSchemaToZod({ type: 'string' }, options))).toBeUndefined();
-    }
-  );
 });
