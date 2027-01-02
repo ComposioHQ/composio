@@ -500,7 +500,6 @@ dependencies = [
     { name = "pydantic" },
     { name = "pysher" },
     { name = "requests" },
-    { name = "rfc3986-validator" },
     { name = "rpds-py" },
     { name = "typing-extensions" },
     { name = "urllib3" },
@@ -546,7 +545,6 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.11.9,<3" },
     { name = "pysher", specifier = "==1.0.8" },
     { name = "requests", specifier = ">=2.32.4,<3" },
-    { name = "rfc3986-validator", specifier = ">=0.1.1,<1" },
     { name = "rpds-py", specifier = ">=0.7.1,<2027" },
     { name = "typing-extensions", specifier = ">=4.16.0,<5" },
     { name = "urllib3", specifier = ">=2.7.0,<3" },
@@ -2701,15 +2699,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/85/40/1520d68bfa07ab5a6f065a186815fb6610c86fe957bc065754e47f7b0840/rfc3986-2.0.0.tar.gz", hash = "sha256:97aacf9dbd4bfd829baad6e6309fa6573aaf1be3f6fa735c8ab05e46cecb261c", size = 49026, upload-time = "2022-01-10T00:52:30.832Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/ff/9a/9afaade874b2fa6c752c36f1548f718b5b83af81ed9b76628329dab81c1b/rfc3986-2.0.0-py2.py3-none-any.whl", hash = "sha256:50b1502b60e289cb37883f3dfd34532b8873c7de9f49bb546641ce9cbd256ebd", size = 31326, upload-time = "2022-01-10T00:52:29.594Z" },
-]
-
-[[package]]
-name = "rfc3986-validator"
-version = "0.1.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/da/88/f270de456dd7d11dcc808abfa291ecdd3f45ff44e3b549ffa01b126464d0/rfc3986_validator-0.1.1.tar.gz", hash = "sha256:3d44bde7921b3b9ec3ae4e3adca370438eccebc676456449b145d533b240d055", size = 6760, upload-time = "2019-10-28T16:00:19.144Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/9e/51/17023c0f8f1869d8806b979a2bffa3f861f26a3f1a66b094288323fba52f/rfc3986_validator-0.1.1-py2.py3-none-any.whl", hash = "sha256:2f235c432ef459970b4306369336b9d5dbdda31b510ca1e327636e01f528bfa9", size = 4242, upload-time = "2019-10-28T16:00:13.976Z" },
 ]
 
 [[package]]

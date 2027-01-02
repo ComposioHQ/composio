@@ -1,4 +1,7 @@
 import { describe, expect, it } from 'bun:test';
+import Ajv from 'ajv';
+import Ajv2020 from 'ajv/dist/2020';
+import rejections from './fixtures/json-schema/rejection-cases.json' with { type: 'json' };
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import contract from './fixtures/json-schema/contract.json' with { type: 'json' };
@@ -313,10 +316,20 @@ describe('oracle against the shared corpus', () => {
     }
   });
 
-  it('rejects every dialect-rejection row', () => {
-    const rows = (cases('rejection') as Array<Case & { error: string }>).filter(
-      row => row.error === contract.dialects.rejectionError
+  it('checks malformed keywords and schema positions against their metaschemas', () => {
+    const drafts = { 'draft-07': new Ajv(), '2020-12': new Ajv2020() };
+    const rows: { id: string; schema: Json | boolean }[] = rejections.cases.filter(
+      row => row.error === 'invalid-keyword'
     );
+
+    expect(rows.length).toBeGreaterThan(0);
+
+    for (const { id, schema } of rows)
+      expect(drafts[oracleProfile(schema).dialect].validateSchema(schema), id).toBe(false);
+  });
+
+  it('rejects every dialect-rejection row', () => {
+    const rows = rejections.cases.filter(row => row.error === contract.dialects.rejectionError);
 
     expect(rows.length).toBeGreaterThan(0);
 

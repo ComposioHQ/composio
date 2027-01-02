@@ -7,18 +7,6 @@
   },
   {
     "ruleId": "py-empty-except",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "    except Exception:  # noqa: BLE001 - pydantic raises SchemaError subclasses\n        pass",
-    "count": 1
-  },
-  {
-    "ruleId": "py-empty-except",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "    except Exception:\n        pass",
-    "count": 1
-  },
-  {
-    "ruleId": "py-empty-except",
     "file": "python/providers/typesafe/composio_typesafe/companion.py",
     "source": "            except Exception:\n                pass",
     "count": 1
@@ -57,42 +45,6 @@
     "ruleId": "py-unchecked-ignore",
     "file": "python/composio/utils/openapi.py",
     "source": "    return t.List[SubT]  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "                return t.List[t.cast(t.Type, item_type)]  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "            return t.Optional[t.cast(t.Type, base_type)]  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/schema_converter.py",
-    "source": "        return t.Optional[union_type]  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/shared.py",
-    "source": "        Field(**field),  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/shared.py",
-    "source": "    base_model = create_model(model_name, **field_definitions)  # type: ignore",
-    "count": 1
-  },
-  {
-    "ruleId": "py-unchecked-ignore",
-    "file": "python/composio/utils/shared.py",
-    "source": "    model = create_model(  # type: ignore",
     "count": 1
   },
   {

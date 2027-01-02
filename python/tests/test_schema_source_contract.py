@@ -4,7 +4,11 @@ import copy
 import typing as t
 
 import pytest
-from composio.exceptions import InvalidParams, InvalidSchemaError
+from composio.exceptions import (
+    InvalidParams,
+    InvalidSchemaError,
+    JSONSchemaRefResolutionError,
+)
 from composio.utils.schema_converter import (
     json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
@@ -275,6 +279,20 @@ def test_alias_collision_across_branches_fails_without_overwriting_names():
     )
     with pytest.raises(InvalidParams, match="both alias"):
         aliases.restore_arguments({"param_key": 1, "$key": 2})
+
+
+def test_signature_requiredness_comes_from_the_parent_array():
+    optional, nested = get_signature_format_from_schema_params(
+        {
+            "required": True,
+            "properties": {
+                "x": {"type": "string", "required": True, "default": "ok"},
+                "child": {"type": "object", "required": ["x"]},
+            },
+        }
+    )
+    assert optional.default == "ok"
+    assert nested.default is not nested.empty
 
 
 def test_untitled_allof_signature_preserves_assertions():
@@ -987,7 +1005,7 @@ def test_fields_of_a_nested_resource_resolve_against_its_own_identifier(dialect)
             {"a": False, "x": True},
             id="draft-07-reference",
         ),
-        pytest.param({"allOf": [{**_A, "required": 5}]}, {"a": False}, id="malformed"),
+        pytest.param({"allOf": [{**_A, "required": True}]}, {"a": False}, id="legacy"),
     ],
 )
 def test_fields_come_from_every_schema_that_applies_to_the_object(schema, required):
@@ -1124,4 +1142,14 @@ def test_nullable_object_union_keeps_null_and_deep_chain_does_not_overflow():
     }
     defs["D140"] = _A
     deep = {"anyOf": [{"$ref": "#/$defs/D0"}, _B], "$defs": defs}
-    assert prepare_json_schema_object_policy(deep)["type"] == "object"
+    shared_branch = {"properties": {"name": {"type": "string"}}, "type": "object"}
+    assert (
+        prepare_json_schema_object_policy({"anyOf": [shared_branch, shared_branch]})[
+            "type"
+        ]
+        == "object"
+    )
+    with pytest.raises(JSONSchemaRefResolutionError, match="safety cap"):
+        prepare_json_schema_object_policy(deep)
+    with pytest.raises(InvalidSchemaError, match="required"):
+        json_schema_to_pydantic_type({"allOf": [{**_A, "required": 5}]})

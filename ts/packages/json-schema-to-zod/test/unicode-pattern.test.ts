@@ -20,8 +20,6 @@ const legacyCases: ReadonlyArray<{ pattern: string; matches: string[]; rejects: 
   { pattern: '^}]$', matches: ['}]'], rejects: [']'] },
   { pattern: '^\\x4$', matches: ['x4'], rejects: ['\x04'] },
   { pattern: '^\\u12$', matches: ['u12'], rejects: ['\u0012'] },
-  { pattern: '^\\p{L}$', matches: ['p{L}'], rejects: ['a'] },
-  { pattern: '^\\u{2}$', matches: ['uu'], rejects: ['\u0002'] },
   { pattern: '^\\c$', matches: ['\\c'], rejects: ['c'] },
   { pattern: '^[\\c1]$', matches: ['\x11'], rejects: ['1'] },
   { pattern: '^\\1$', matches: ['\x01'], rejects: ['1'] },
@@ -64,9 +62,9 @@ describe('toUnicodePattern', () => {
     expect(toUnicodePattern('a\\')).toBeUndefined();
   });
 
-  it('returns undefined for a quantified lookahead, which has no Unicode spelling', () => {
+  it('groups a quantified lookahead for Unicode matching', () => {
     expect(compiles('^(?=a){2}a$')).toBe(true);
-    expect(toUnicodePattern('^(?=a){2}a$')).toBeUndefined();
+    expect(toUnicodePattern('^(?=a){2}a$')).toBe('^(?:(?=a)){2}a$');
   });
 
   it('matches exactly what the legacy pattern matches on ASCII input', () => {

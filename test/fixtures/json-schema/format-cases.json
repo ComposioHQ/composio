@@ -1,0 +1,238 @@
+{
+  "ipvFuture": ["x://[V1.a]", "x://[v1.a]"],
+  "formats": {
+    "date": {
+      "accepted": ["2020-02-29", "0000-01-01", "2000-02-29"],
+      "rejected": [
+        "2021-02-29",
+        "2020-1-1",
+        "1900-02-29",
+        "2020-13-01",
+        "\u0968\u0966\u0968\u0966-01-01",
+        "2020-01-01\n",
+        "2020-01-01Z"
+      ]
+    },
+    "date-time": {
+      "accepted": ["2020-01-01T00:00:00Z", "2020-01-01t00:00:00z", "2020-01-01T23:59:60Z"],
+      "rejected": [
+        "2020-01-01 00:00:00Z",
+        "2020-01-01T00:00:00",
+        "2020-01-01TT00:00:00Z",
+        "2020-01-01T00:00:00Z ",
+        "2020-01-01T10:00:00+1:00"
+      ]
+    },
+    "duration": {
+      "accepted": ["P1D", "PT1H", "P1W", "P1YT1S"],
+      "rejected": [
+        "P",
+        "PT",
+        "P1Y2D",
+        "P1W1D",
+        "P1DT",
+        "PT1H1S",
+        "P1.5D",
+        "P1D\n",
+        "-P1D",
+        "p1d",
+        "P\u0967D"
+      ]
+    },
+    "email": {
+      "accepted": [
+        "a@b",
+        "a@b.co",
+        "\"a b\"@x",
+        "a@[1.2.3.4]",
+        "a@[IPv6:::1]",
+        "\"a\\\\\"@b",
+        "a@xn--a",
+        "\"\"@b"
+      ],
+      "rejected": [
+        "a@[ipv6:fe80::1%1]",
+        "\u00e9@b.co",
+        "a@\u00e9.co",
+        "a@b.",
+        "a.@b",
+        "a..b@c",
+        "\"a\\\"@b",
+        "a@b\n",
+        "a@-b",
+        "\"\t\"@b",
+        "a b@c",
+        "a@b@c"
+      ]
+    },
+    "hostname": {
+      "accepted": [
+        "a",
+        "a.b",
+        "a.",
+        "xn--a",
+        "xn--ihqwcrb4cv8a8dqg056pqjye",
+        "ab--cd",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "1.2.3.4",
+        "K.com"
+      ],
+      "rejected": [
+        "a..b",
+        "-a",
+        "a-",
+        "a_b",
+        "\u00e9",
+        "",
+        ".",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "a\n"
+      ]
+    },
+    "ip": {
+      "accepted": ["1.2.3.4", "::1"],
+      "rejected": ["x", "1.2.3.4%1"]
+    },
+    "ipv4": {
+      "accepted": ["1.2.3.4"],
+      "rejected": [
+        "01.2.3.4",
+        "1.2.3",
+        "256.1.1.1",
+        "1.2.3.4\n",
+        " 1.2.3.4",
+        "\u0661.2.3.4",
+        "1.2.3.4/8",
+        "0x1.2.3.4"
+      ]
+    },
+    "ipv6": {
+      "accepted": [
+        "::",
+        "::1",
+        "1::",
+        "::ffff:1.2.3.4",
+        "1:2:3:4:5:6:7:8",
+        "1:2:3:4:5:6:7::",
+        "1:2:3:4:5:6:1.2.3.4"
+      ],
+      "rejected": [
+        "fe80::1%eth0",
+        "::ffff:01.2.3.4",
+        "1:2:3:4:5:6:7:8:9",
+        "::1\n",
+        "12345::",
+        "::1.2.3",
+        ":1",
+        ":::",
+        "G::"
+      ]
+    },
+    "time": {
+      "accepted": [
+        "10:00:00Z",
+        "10:00:00z",
+        "10:00:00+01:00",
+        "23:59:60Z",
+        "22:59:60-01:00",
+        "00:59:60+01:00",
+        "10:00:00.123Z"
+      ],
+      "rejected": [
+        "10:00:00",
+        "10:00:00+24:00",
+        "10:00:60Z",
+        "24:00:00Z",
+        "10:00:00.Z",
+        "10:00:00,1Z",
+        "\u09670:00:00Z",
+        "10:00:00Z\n",
+        "10:00Z",
+        "10:00:00+0100",
+        "10:00:00\u221201:00"
+      ]
+    },
+    "uri": {
+      "accepted": [
+        "http://a",
+        "a:",
+        "a:b",
+        "http:",
+        "http://a/%20",
+        "http://[::1]",
+        "http://[v1.a]",
+        "mailto:a@b",
+        "http://a?q#f",
+        "http://a:",
+        "urn:x:y",
+        "http://u@h:1/",
+        "tel:+1",
+        "data:,x",
+        "h-t+t.p:x",
+        "http:///p",
+        "a://",
+        "http://256.1.1.1",
+        "file:///x",
+        "http://[::ffff:1.2.3.4]:80/",
+        "http://[v1.a:b]"
+      ],
+      "rejected": [
+        "//a",
+        "/a",
+        "http://a b",
+        "http://\u00e9",
+        "http://a/%zz",
+        "http://[::1",
+        "http://a/\"b\"",
+        "http://a/<b>",
+        "http://a#f#g",
+        "http://a\n",
+        " http://a",
+        "http://a:x",
+        "1a:b",
+        "http://a/{b}",
+        "http://a/|",
+        "http://a/\\\\",
+        "http://a/^",
+        "http://[fe80::1%25en1]/",
+        "::",
+        "http://a@b@c",
+        "http://a/[b]",
+        "http://a?[b]",
+        "http://[::ffff:01.2.3.4]",
+        "http://[1.2.3.4]"
+      ]
+    },
+    "uuid": {
+      "accepted": [
+        "2eb8aa08-aa98-11ea-b4aa-73b441d16380",
+        "2EB8AA08-AA98-11EA-B4AA-73B441D16380",
+        "00000000-0000-0000-0000-000000000000"
+      ],
+      "rejected": [
+        "2eb8aa08aa9811eab4aa73b441d16380",
+        "2eb8aa08-aa98-11ea-b4aa-73b441d16380\n",
+        "{2eb8aa08-aa98-11ea-b4aa-73b441d16380}"
+      ]
+    }
+  },
+  "encodings": {
+    "base64": {
+      "accepted": ["", "YQ==", "YWI=", "YWJj", "YR=="],
+      "rejected": ["YQ=", "YQ", "YW Jj", "YWJj\n", "_-8=", "===="]
+    }
+  },
+  "annotations": [
+    "binary",
+    "idn-email",
+    "idn-hostname",
+    "iri",
+    "iri-reference",
+    "json-pointer",
+    "regex",
+    "relative-json-pointer",
+    "uri-reference",
+    "uri-template",
+    "url"
+  ]
+}

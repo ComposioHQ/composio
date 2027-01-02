@@ -1,3 +1,5 @@
+import { CATEGORIES, SCRIPTS } from '../contract-constants';
+
 const compilesAsUnicode = (pattern: string): boolean => {
   try {
     new RegExp(pattern, 'u');
@@ -11,12 +13,14 @@ const REGEX_SYNTAX_CHARACTERS = new Set('^$\\.*+?()[]{}|/');
 const CHARACTER_CLASS_ESCAPES = new Set('dDwWsS');
 const CONTROL_ESCAPES = new Set('fnrtv');
 const HEX_DIGIT = /^[0-9A-Fa-f]$/;
-const QUANTIFIER = /^\{\d+(?:,\d*)?\}/;
+const QUANTIFIER = /^\{(\d+)(,\d*)?\}/;
+const PROPERTY = /^\\[pP]\{(?:(gc|General_Category|sc|Script)=)?([A-Za-z_]+)\}/;
+const CODE_POINT = /^\\u\{([a-fA-F0-9]+)\}/;
 
 const hexEscape = (code: number): string => `\\x${code.toString(16).padStart(2, '0')}`;
 
 /** Capturing group count and whether any is named, as the parser counts them. */
-const scanGroups = (pattern: string): { count: number; named: boolean } => {
+const scanGroups = (pattern: string) => {
   let count = 0;
   let named = false;
   let inClass = false;
@@ -65,21 +69,16 @@ const legacyOctalEscape = (pattern: string, index: number): [string, number] => 
   return [hexEscape(parseInt(digits, 8)), digits.length];
 };
 
-/**
- * The interpreter compiles every pattern with the `u` flag, while
- * `compilePattern` and the native parsers deliberately do not. This spells a
- * pattern written for the legacy (Annex B) grammar in the Unicode grammar with
- * the same meaning: identity escapes such as `\_`, `\:` or `\k` become the
- * literal character, incomplete `\x`, `\u` and `\c` escapes and legacy octal
- * escapes are spelled out, lone `{`, `}` and `]` are escaped, and a hyphen
- * next to a class escape (`[\w-.]`), which is a literal there, is escaped.
- *
- * Returns `undefined` for the few legacy constructs with no Unicode spelling,
- * such as a quantified lookahead. Matching differs only for astral
- * characters, which `.` and negated classes treat as one character, not two.
+/** Keep Unicode tokens intact and translate only Annex B spellings.
+ * Validate the result as a whole so invalid groups and quantifiers fail closed.
  */
 export const toUnicodePattern = (pattern: string): string | undefined => {
+  // Large alternations usually need no rewriting. Property names, scoped
+  // modifiers and zero-padded counts still require the portable grammar.
+  if (!/\\|\(\?[ims-]|[,{]0\d/.test(pattern) && compilesAsUnicode(pattern)) return pattern;
+
   const { count: groupCount, named: hasNamedGroups } = scanGroups(pattern);
+  const lookaheads: boolean[] = [];
 
   let rewritten = '';
   let inClass = false;
@@ -96,7 +95,7 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
       } else if (
         char === '-' &&
         (previousAtomWasClassEscape ||
-          (pattern[index + 1] === '\\' && CHARACTER_CLASS_ESCAPES.has(pattern[index + 2])))
+          (pattern[index + 1] === '\\' && 'dDwWsSpP'.includes(pattern[index + 2])))
       ) {
         rewritten += '\\-';
       } else {
@@ -111,6 +110,23 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
     if (char !== '\\') {
       const quantifier = char === '{' ? QUANTIFIER.exec(pattern.slice(index)) : null;
 
+      if (char === '(' && pattern[index + 1] === '?' && !':=!<'.includes(pattern[index + 2])) {
+        // Some runtimes implement scoped modifiers. Only the leading group is portable.
+        return undefined;
+      }
+
+      // Annex B permits quantifying lookahead. Group the assertion so a
+      // following repeat remains explicit in the Unicode grammar and budget.
+      if (char === '(') {
+        const ahead = pattern.startsWith('(?=', index) || pattern.startsWith('(?!', index);
+
+        lookaheads.push(ahead);
+
+        if (ahead) rewritten += '(?:';
+      } else if (char === ')' && lookaheads.pop()) {
+        rewritten += ')';
+      }
+
       if (char === '[') {
         inClass = true;
         const opening = pattern[index + 1] === '^' ? '[^' : '[';
@@ -118,7 +134,10 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
         rewritten += opening;
         index += opening.length;
       } else if (quantifier) {
-        rewritten += quantifier[0];
+        // RE2 reads zero-padded counts as literal text.
+        const [, low, high = ''] = quantifier;
+
+        rewritten += '{' + low.replace(/^0+(?=\d)/, '') + high.replace(/^,0+(?=\d)/, ',') + '}';
         index += quantifier[0].length;
       } else {
         rewritten += char === '{' || char === '}' || char === ']' ? `\\${char}` : char;
@@ -136,7 +155,21 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
 
     previousAtomWasClassEscape = false;
 
-    if (CHARACTER_CLASS_ESCAPES.has(escaped)) {
+    if (escaped === 'p' || escaped === 'P') {
+      const property = PROPERTY.exec(pattern.slice(index));
+
+      if (!property) return undefined;
+
+      const [, key, value] = property;
+
+      if (!Object.hasOwn(key === 'sc' || key === 'Script' ? SCRIPTS : CATEGORIES, value))
+        return undefined;
+
+      // An explicit property name prevents binary properties and bare scripts.
+      rewritten += '\\' + escaped + '{' + (key ?? 'gc') + '=' + value + '}';
+      previousAtomWasClassEscape = inClass;
+      index += property[0].length;
+    } else if (CHARACTER_CLASS_ESCAPES.has(escaped)) {
       previousAtomWasClassEscape = inClass;
       rewritten += `\\${escaped}`;
       index += 2;
@@ -166,6 +199,14 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
         index++;
       }
     } else if (escaped === 'x' || escaped === 'u') {
+      const point = CODE_POINT.exec(pattern.slice(index));
+
+      if (point && parseInt(point[1], 16) <= 0x10ffff) {
+        rewritten += point[0];
+        index += point[0].length;
+        continue;
+      }
+
       const length = escaped === 'x' ? 2 : 4;
       const digits = pattern.slice(index + 2, index + 2 + length);
 
@@ -177,10 +218,10 @@ export const toUnicodePattern = (pattern: string): string | undefined => {
         index += 2;
       }
     } else if (/^[0-9]$/.test(escaped)) {
-      const decimal = /^\d+/.exec(pattern.slice(index + 1))![0];
+      const [decimal] = pattern.slice(index + 1).split(/\D/, 1);
 
       if (escaped === '0' && !/^[0-9]$/.test(pattern[index + 2])) {
-        rewritten += '\\0';
+        rewritten += hexEscape(0);
         index += 2;
       } else if (!inClass && escaped !== '0' && Number(decimal) <= groupCount) {
         rewritten += `\\${decimal}`;

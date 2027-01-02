@@ -11,14 +11,15 @@ import { toUnicodePattern } from '../src/utils/unicode-pattern';
 describe('regex grammar compatibility and fallback budgets', () => {
   it('reports unsupported grammar without hiding malformed input', () => {
     expect(toUnicodePattern('trailing\\')).toBeUndefined();
-    expect(unicodePatternToRe2(String.raw`[\p{L}]`)).toBeUndefined();
+    expect(unicodePatternToRe2(String.raw`[\1]`)).toBeUndefined();
   });
   it.each([
+    String.raw`^\0$`,
     String.raw`^\uD83D\uDE00$`,
     String.raw`^[\uD83D\uDE00]$`,
     String.raw`^\u{1F600}$`,
     String.raw`^[\u{1F600}]$`,
-  ])('matches escaped astral code points like the Unicode grammar: %s', pattern => {
+  ])('matches escaped code points like the Unicode grammar: %s', pattern => {
     const native = new RegExp(pattern, 'u');
     const linear = compileLinearPattern(pattern);
 

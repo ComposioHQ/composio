@@ -14,12 +14,13 @@ import type { JsonSchema } from './types';
 import { compilePattern } from './utils/compile-pattern';
 import { patternMatches, type PatternMatcher } from './utils/linear-pattern';
 import { toUnicodePattern } from './utils/unicode-pattern';
-import { withJsonSchemaFormats } from './formats';
+import { isAssertedFormat, withJsonSchemaFormats } from './formats';
 import { validationIssues, type JsonSchemaValidationIssue } from './validation-issues';
 import {
   createJsonSchemaReferenceResolver,
   decodeJsonPointer,
   isJsonSchemaKeywordActive,
+  ignoresJsonSchemaReferenceSiblings,
   jsonSchemaDraft,
   schemaChildPosition,
   schemaObjectOf,
@@ -101,7 +102,11 @@ const interpretedSchemaObjects = (document: unknown): Set<object> => {
       selected.add(value);
       const ref = (value as Record<string, unknown>).$ref;
 
-      if (typeof ref === 'string') visit(resolver.resolve(value, ref), 'schema');
+      if (typeof ref === 'string') {
+        visit(resolver.resolve(value, ref), 'schema');
+
+        if (ignoresJsonSchemaReferenceSiblings(document)) return;
+      }
     }
 
     for (const [key, child] of Object.entries(value))
@@ -273,11 +278,14 @@ const patternKeyRenamer = (
  *
  * Every key must compile into a linear matcher at construction.
  */
-const collectPatternKeyMatchers = (nodes: readonly SchemaNode[]): Map<string, PatternMatcher> => {
+const collectPatternKeyMatchers = (
+  nodes: readonly SchemaNode[],
+  ignoreSiblings: boolean
+): Map<string, PatternMatcher> => {
   const matchers = new Map<string, PatternMatcher>();
 
   for (const { value, path } of nodes) {
-    if (!isObject(value.patternProperties)) {
+    if (!isObject(value.patternProperties) || (ignoreSiblings && typeof value.$ref === 'string')) {
       continue;
     }
 
@@ -538,6 +546,11 @@ const prepareInterpreterSchema = (
     value.$ref = renameRefThroughPatternKeys(value.$ref, root, renamePatternKeys, schemaObjects);
   }
 
+  if (typeof value.$ref === 'string' && ignoresJsonSchemaReferenceSiblings(root)) return;
+
+  // The interpreter asserts every format in its own table.
+  if (!isAssertedFormat(value.format)) delete value.format;
+
   const patternFormatName =
     typeof value.pattern === 'string'
       ? patternFormat(value.pattern, formats, patternMatchers, value.maxLength)
@@ -593,7 +606,10 @@ const prepareDocument = (
   );
   const selectedPaths = new Set(originalNodes.map(({ path }) => JSON.stringify(path)));
   const schemaObjects = new WeakSet(originalNodes.map(node => node.value));
-  const keyMatchers = collectPatternKeyMatchers(originalNodes);
+  const keyMatchers = collectPatternKeyMatchers(
+    originalNodes,
+    ignoresJsonSchemaReferenceSiblings(document)
+  );
 
   const prepare = (spell: PatternKeySpelling): PreparedInterpreter => {
     const interpreterSchema = structuredClone(document);
@@ -621,6 +637,30 @@ const prepareDocument = (
     const lookup = dereference(
       scopeId === undefined ? schema : { ...(schema as InterpreterSchema), $id: scopeId }
     );
+
+    // The interpreter passes earlier evaluated keys into conditional and dependent schemas.
+    // Only its if predicate starts fresh and forwards successful annotations.
+    if (
+      draft === '2020-12' &&
+      nodes.some(
+        ({ value }) =>
+          value.unevaluatedProperties !== undefined || value.unevaluatedItems !== undefined
+      )
+    ) {
+      const isolate = (parent: Record<string, unknown>, key: string) => {
+        if (isObject(parent[key])) parent[key] = { if: parent[key], else: false };
+      };
+
+      for (const { value } of nodes) {
+        isolate(value, 'then');
+        isolate(value, 'else');
+
+        const dependencies = value.dependentSchemas;
+
+        if (isObject(dependencies))
+          for (const key of Object.keys(dependencies)) isolate(dependencies, key);
+      }
+    }
 
     const schemaAt = (pointer?: string): InterpreterSchema | boolean => {
       if (pointer === undefined) return schema;
@@ -675,6 +715,19 @@ const prepareDocument = (
     const initialSchema = initial.schemaAt(pointer);
 
     return value => {
+      if (!finiteNumbers(value))
+        return {
+          valid: false,
+          errors: [
+            {
+              keyword: 'type',
+              keywordLocation: '#',
+              instanceLocation: '#',
+              error: 'Expected finite JSON numbers.',
+            },
+          ],
+        };
+
       // The interpreter only reads formats from its process-wide table. Install
       // this document's patterns only for the duration of the synchronous call.
       const prepared = prepareFor(value);
@@ -744,6 +797,25 @@ export const createJsonSchemaValidator = (
 
 /** The issues a value raises against a schema: none when it is valid. */
 export type WholeSchemaGuard = (value: unknown) => ReadonlyArray<JsonSchemaValidationIssue>;
+
+const finiteNumbers = (input: unknown): boolean => {
+  const pending = [input];
+  const seen = new WeakSet<object>();
+
+  while (pending.length) {
+    const value = pending.pop();
+
+    if (typeof value === 'number' && !Number.isFinite(value)) return false;
+
+    if (value && typeof value === 'object' && !seen.has(value)) {
+      seen.add(value);
+
+      for (const child of Object.values(value)) pending.push(child);
+    }
+  }
+
+  return true;
+};
 
 export const createWholeSchemaGuard = (jsonSchema: JsonSchema): WholeSchemaGuard => {
   const validate = createJsonSchemaValidator(jsonSchema);

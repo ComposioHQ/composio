@@ -2,10 +2,10 @@ name: JSON Schema official suite (informational)
 
 # Runs the pinned JSON-Schema-Test-Suite revision from
 # test/fixtures/json-schema/official-cases.json through the reference adapters
-# and the TypeScript converter, and publishes the outcome. Mismatches never fail the job: the SDK profile
+# and publishes the outcome. Mismatches never fail the job: the SDK profile
 # differs from the specification on purpose, and the report exists to show
 # drift. The job fails only when the suite cannot be fetched or run. It is not
-# a required check.
+# a required check; sdk.parity.yml is the one that grades the SDKs.
 
 on:
   pull_request:
@@ -14,7 +14,6 @@ on:
       - 'test/fixtures/json-schema/**'
       - 'test/json-schema-oracle.ts'
       - 'scripts/lib/**'
-      - 'ts/packages/json-schema-to-zod/src/**'
       - '.github/workflows/json-schema-official-suite.yml'
   workflow_dispatch:
 
@@ -49,15 +48,6 @@ jobs:
             --adapter ajv --report official-suite-ajv.json
           bun test/fixtures/json-schema/run-official-suite.ts \
             --adapter oracle --report official-suite-oracle.json
-
-      - name: Build the TypeScript converter
-        run: pnpm exec turbo run build --filter=@composio/json-schema-to-zod
-
-      - name: Run suite through the TypeScript converter
-        run: |
-          bun test/fixtures/json-schema/run-official-suite.ts \
-            --adapter test/fixtures/json-schema/adapters/json-schema-to-zod.mjs \
-            --report official-suite-json-schema-to-zod.json
 
       - name: Upload reports
         if: always()

@@ -619,7 +619,7 @@ describe('deduplicateJsonSchemaRequiredArrays', () => {
         type: 'object',
         properties: { value: { default: defaultValue } },
       })
-    ).toThrow('JSON Schema exceeds maximum nesting depth of 512');
+    ).toThrow('JSON Schema exceeds maximum nesting depth of 128');
   });
 
   it('normalizes schemas at the shared ToolSchema API boundary', () => {

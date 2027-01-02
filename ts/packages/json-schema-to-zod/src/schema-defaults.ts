@@ -1,10 +1,11 @@
 import { dequal } from 'dequal/lite';
-import { MAX_DEREFERENCED_NODES } from './contract-constants';
+import { MAX_DEREFERENCED_NODES, MAX_NODE_DEPTH } from './contract-constants';
 import type { JsonSchema } from './types';
 import {
   createJsonSchemaReferenceResolver,
   ignoresJsonSchemaReferenceSiblings,
   jsonSchemaDraft,
+  isJsonSchemaKeywordActive,
   schemaChildPosition,
   type SchemaPosition,
 } from './schema-policy';
@@ -95,7 +96,7 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
     budget: { nodes: number; exceeded: boolean },
     depth = 0
   ): T => {
-    if (--budget.nodes < 0 || depth >= 512) {
+    if (--budget.nodes < 0 || depth >= MAX_NODE_DEPTH) {
       budget.exceeded = true;
       return value;
     }
@@ -191,7 +192,7 @@ export const assertJsonSchemaDefaults = (schema: JsonSchema) => {
       value = result;
 
       for (const keyword of ['dependencies', 'dependentSchemas'])
-        if ((keyword === 'dependencies' || draft === '2020-12') && object(node[keyword])) {
+        if (isJsonSchemaKeywordActive(keyword, draft) && object(node[keyword])) {
           for (const [key, child] of Object.entries(node[keyword]))
             if (object(original) && Object.hasOwn(original, key) && object(child))
               value = descend(child, value);

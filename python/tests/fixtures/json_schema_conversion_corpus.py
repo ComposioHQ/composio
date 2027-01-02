@@ -181,6 +181,7 @@ class StrictCase(BaseModel):
             "nonproductive-reference-cycle",
             "unresolved-reference",
             "invalid-schema-map",
+            "invalid-keyword",
         ]
     ] = Field(default=None, alias="constructionError")
 
@@ -308,6 +309,7 @@ class RejectionCase(BaseModel):
         "unresolved-reference",
         "ambiguous-reference",
         "invalid-composition",
+        "invalid-keyword",
         "invalid-schema-map",
     ]
     keyword: str

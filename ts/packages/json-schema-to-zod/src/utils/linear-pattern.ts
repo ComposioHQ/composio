@@ -1,4 +1,5 @@
 import { RE2JS } from 're2js';
+import { CATEGORIES, SCRIPTS } from '../contract-constants';
 import { toUnicodePattern } from './unicode-pattern';
 import {
   FALLBACK_MAX_INPUT_LENGTH,
@@ -26,6 +27,48 @@ const PASSTHROUGH_CLASS_ESCAPES = new Set('dDwW');
 
 const codePoint = (code: number): string => `\\x{${code.toString(16).toUpperCase()}}`;
 
+// Only the cased categories, U+0345 and U+00B5 fold across these sets.
+const crossPropertyFolds = new Map(
+  Object.entries({
+    Lu: '\\p{Ll}\\p{Lt}',
+    Ll: '\\p{Lu}\\p{Lt}\\p{Mn}',
+    Lt: '\\p{Lu}\\p{Ll}',
+    L: '\\p{M}',
+    LC: '\\p{M}',
+    M: '\\p{L}',
+    Mn: '\\p{L}',
+    Common: '\\x{B5}',
+    Inherited: '\\x{345}',
+    Greek: '\\x{345}\\x{B5}',
+  })
+);
+
+/** The Unicode grammar folds the complement of a property under /iu.
+ * RE2 complements the folded set instead. Include the cross-property folds.
+ */
+const propertyEscape = (
+  pattern: string,
+  index: number,
+  inClass: boolean,
+  ignoreCase: boolean
+): [string, number] => {
+  const end = pattern.indexOf('}', index);
+  const property = pattern.slice(index + 3, end);
+  const value = property.slice(property.lastIndexOf('=') + 1);
+  const script = property.startsWith('sc=') || property.startsWith('Script=');
+  const names: Readonly<Record<string, string>> = script ? SCRIPTS : CATEGORIES;
+  const name = names[value];
+  const kind = pattern[index + 1];
+
+  let body = '\\' + kind + '{' + name + '}';
+
+  if (ignoreCase && kind === 'P') {
+    body += crossPropertyFolds.get(name) ?? '';
+  }
+
+  return [inClass ? body : '[' + body + ']', end + 1];
+};
+
 /**
  * Reads one escape at `pattern[index] === '\\'` that is valid in both a class
  * and the top level, returning its RE2 spelling and the index after it.
@@ -33,9 +76,13 @@ const codePoint = (code: number): string => `\\x{${code.toString(16).toUpperCase
 const readEscape = (
   pattern: string,
   index: number,
-  inClass: boolean
+  inClass: boolean,
+  ignoreCase: boolean
 ): [string, number] | undefined => {
   const escaped = pattern[index + 1];
+
+  if (escaped === 'p' || escaped === 'P')
+    return propertyEscape(pattern, index, inClass, ignoreCase);
 
   if (PASSTHROUGH_CLASS_ESCAPES.has(escaped) || CONTROL_ESCAPES.has(escaped)) {
     return [`\\${escaped}`, index + 2];
@@ -90,13 +137,16 @@ const readEscape = (
     return [`\\${escaped}`, index + 2];
   }
 
-  // Backreferences have no linear-time implementation, and RE2 names Unicode
-  // properties differently.
+  // Backreferences have no linear-time implementation.
   return undefined;
 };
 
 /** Translates a class starting at `pattern[index] === '['`. */
-const readClass = (pattern: string, index: number): [string, number] | undefined => {
+const readClass = (
+  pattern: string,
+  index: number,
+  ignoreCase: boolean
+): [string, number] | undefined => {
   let cursor = index + 1;
   const negated = pattern[cursor] === '^';
 
@@ -116,7 +166,7 @@ const readClass = (pattern: string, index: number): [string, number] | undefined
     const char = pattern[cursor];
 
     if (char === '\\') {
-      const escape = readEscape(pattern, cursor, true);
+      const escape = readEscape(pattern, cursor, true, ignoreCase);
 
       if (!escape) return undefined;
 
@@ -157,7 +207,13 @@ export const splitFlagGroup = (pattern: string): { flags: string; body: string }
  * engine (lookaround, backreferences) or that RE2 spells differently. With
  * `dotAll`, `.` is left for RE2's `DOTALL` flag to widen.
  */
-export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | undefined => {
+export const unicodePatternToRe2 = (
+  pattern: string,
+  dotAll = false,
+  ignoreCase = false
+): string | undefined => {
+  if (!/\\|\[|\.|\(\?(?!:)/.test(pattern)) return pattern;
+
   let result = '';
   let index = 0;
 
@@ -165,7 +221,7 @@ export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | u
     const char = pattern[index];
 
     if (char === '\\') {
-      const escape = readEscape(pattern, index, false);
+      const escape = readEscape(pattern, index, false, ignoreCase);
 
       if (!escape) return undefined;
 
@@ -174,7 +230,7 @@ export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | u
       result += spelled;
       index = next;
     } else if (char === '[') {
-      const characterClass = readClass(pattern, index);
+      const characterClass = readClass(pattern, index, ignoreCase);
 
       if (!characterClass) return undefined;
 
@@ -212,7 +268,7 @@ export const unicodePatternToRe2 = (pattern: string, dotAll = false): string | u
  */
 export const compileLinearPattern = (unicodePattern: string, flags = ''): RE2JS | undefined => {
   const dotAll = flags.includes('s');
-  const re2 = unicodePatternToRe2(unicodePattern, dotAll);
+  const re2 = unicodePatternToRe2(unicodePattern, dotAll, flags.includes('i'));
 
   if (re2 === undefined) {
     return undefined;
@@ -241,6 +297,9 @@ type Group = {
   quantified: boolean;
   alternation: boolean;
   branches: number;
+  behind: boolean;
+  width: number;
+  previousWidth?: number;
 };
 
 /**
@@ -272,6 +331,8 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
     quantified: false,
     alternation: false,
     branches: 1,
+    behind: false,
+    width: 0,
   });
 
   const stack: Group[] = [newGroup(false)];
@@ -290,12 +351,17 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
     return smallProduct <= MAX_SMALL_QUANTIFIER_PRODUCT;
   };
 
-  while (index < pattern.length) {
+  for (
+    let point = pattern.codePointAt(index);
+    point !== undefined;
+    point = pattern.codePointAt(index)
+  ) {
     const char = pattern[index];
     const current = stack[stack.length - 1];
 
     let quantifierLength = 0;
     let range = 0;
+    let minimum = 0;
 
     if (char === '*' || char === '+') {
       quantifierLength = 1;
@@ -308,7 +374,7 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
 
       if (brace) {
         quantifierLength = brace[0].length;
-        const minimum = Number(brace[1]);
+        minimum = Number(brace[1]);
         const maximum = brace[2] === undefined ? minimum : Number(brace[3]);
 
         if (
@@ -339,6 +405,9 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
         return false;
       }
 
+      // Python re requires a fixed-width lookbehind. Track widths in
+      // Unicode code points, including groups and equal-width alternatives.
+      current.width += range ? NaN : (minimum - 1) * (lastAtomGroup?.width ?? 1);
       current.quantified = true;
       index += quantifierLength;
 
@@ -359,8 +428,16 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
         return false;
       }
 
-      index += 2;
+      if (escaped !== 'b' && escaped !== 'B') current.width++;
+
+      const longEscape =
+        /^\\(?:[upP]\{[^}]+\}|u[Dd][89AaBb][\dA-Fa-f]{2}\\u[Dd][C-Fc-f][\dA-Fa-f]{2}|u.{4}|x..|c.)/s.exec(
+          pattern.slice(index)
+        );
+
+      index += longEscape?.[0].length ?? 2;
     } else if (char === '[') {
+      current.width++;
       index++;
 
       while (index < pattern.length && pattern[index] !== ']') {
@@ -382,21 +459,35 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
         lookaroundLarge = 0;
       }
 
-      stack.push(newGroup(lookaround));
+      const group = newGroup(lookaround);
+
+      group.behind = lookaround && pattern[index + 2] === '<';
+      stack.push(group);
       index++;
 
       if (pattern[index] === '?') {
         // Skip the group prefix so its `?` is not read as a quantifier.
-        index += lookaround && pattern[index + 1] === '<' ? 3 : 2;
+        if (pattern[index + 1] !== '<') index += 2;
+        else if (group.behind) index += 3;
+        else index = pattern.indexOf('>', index) + 1;
       }
     } else if (char === ')') {
-      const closed = stack.pop()!;
+      const closed = current;
+
+      stack.pop();
 
       if (!multiply(closed.branches)) {
         return false;
       }
 
+      if (closed.previousWidth !== undefined && closed.width !== closed.previousWidth)
+        closed.width = NaN;
+
+      if (closed.behind && Number.isNaN(closed.width)) return false;
+
       const parent = stack[stack.length - 1];
+
+      if (!closed.lookaround) parent.width += closed.width;
 
       parent.quantified ||= closed.quantified;
       parent.alternation ||= closed.alternation;
@@ -406,9 +497,14 @@ export const isSafeForBacktracking = (pattern: string): boolean => {
       if (char === '|') {
         current.alternation = true;
         current.branches++;
+        current.previousWidth =
+          (current.previousWidth ?? current.width) === current.width ? current.width : NaN;
+        current.width = 0;
+      } else if (char !== '^' && char !== '$') {
+        current.width++;
       }
 
-      index++;
+      index += point > 0xffff ? 2 : 1;
     }
   }
 
@@ -436,39 +532,66 @@ export const MAX_BACKTRACKING_INPUT_LENGTH = FALLBACK_MAX_INPUT_LENGTH;
  *   {@link MAX_BACKTRACKING_INPUT_LENGTH} characters.
  */
 export type PatternMatcher =
-  | { readonly kind: 'linear'; readonly regex: RE2JS }
+  | {
+      readonly kind: 'linear';
+      readonly regex: RE2JS;
+      readonly unicode: string;
+      readonly foldBoundaries: boolean;
+    }
   | { readonly kind: 'backtracking'; readonly regex: RegExp };
 
-/**
- * Builds the matcher for a schema pattern in the legacy (no `u` flag) grammar
- * the rest of this package accepts, after its leading flag group, if any. The
- * rest of `pattern` must already compile as a `RegExp` with those flags.
+/** Cache the translation and compiled program independently of the caller's
+ * path, keyword and maxLength. Each caller still checks its own budget.
  */
-export const createPatternMatcher = (pattern: string): PatternMatcher | undefined => {
-  const { flags, body } = splitFlagGroup(pattern);
-  const unicodePattern = toUnicodePattern(body);
-  const linear =
-    unicodePattern === undefined ? undefined : compileLinearPattern(unicodePattern, flags);
+const matchers = new Map<string, PatternMatcher>();
 
-  if (linear !== undefined) {
-    return { kind: 'linear', regex: linear };
+export const createPatternMatcher = (pattern: string): PatternMatcher | undefined => {
+  const cached = matchers.get(pattern);
+
+  if (cached) return cached;
+
+  const { flags, body } = splitFlagGroup(pattern);
+  const unicode = toUnicodePattern(body);
+
+  if (unicode === undefined) return undefined;
+
+  const linear = compileLinearPattern(unicode, flags);
+
+  let matcher: PatternMatcher;
+
+  if (linear) {
+    matcher = {
+      kind: 'linear',
+      regex: linear,
+      unicode,
+      foldBoundaries: flags.includes('i') && /\\[bB]/.test(unicode),
+    };
+  } else {
+    if (!isSafeForBacktracking(unicode)) return undefined;
+
+    matcher = { kind: 'backtracking', regex: new RegExp(unicode, flags + 'u') };
   }
 
-  // RE2 folds case in Unicode. Keep the bounded matcher on the same profile
-  // after spelling legacy escapes in the Unicode grammar.
-  const ignoreCase = flags.includes('i');
-  const fallback = ignoreCase ? unicodePattern : body;
+  if (matchers.size >= 256) {
+    for (const oldest of matchers.keys()) {
+      matchers.delete(oldest);
+      break;
+    }
+  }
 
-  if (fallback === undefined || !isSafeForBacktracking(fallback)) return undefined;
-
-  return { kind: 'backtracking', regex: new RegExp(fallback, ignoreCase ? flags + 'u' : flags) };
+  matchers.set(pattern, matcher);
+  return matcher;
 };
+
+// RE2's boundary assertion always sees ASCII. These are the only non-ASCII
+// code points whose simple fold is an ASCII word character.
+export const boundaryInput = (input: string) => input.replace(/K/g, 'k').replace(/ſ/g, 's');
 
 /** Whether `input` satisfies the pattern behind `matcher`. */
 export const patternMatches = (matcher: PatternMatcher, input: string): boolean => {
   switch (matcher.kind) {
     case 'linear':
-      return matcher.regex.test(input);
+      return matcher.regex.test(matcher.foldBoundaries ? boundaryInput(input) : input);
     case 'backtracking':
       let length = 0;
 

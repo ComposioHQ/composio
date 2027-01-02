@@ -31,7 +31,7 @@ from pydantic.fields import FieldInfo
 from pydantic_core import core_schema
 
 from composio.exceptions import InvalidSchemaError
-from composio.utils.schema_defaults import DefaultPlan
+from composio.utils.schema_defaults import DefaultPlan, mentions_defaults
 from composio.utils.schema_formats import (
     matches_json_schema_encoding,
     matches_json_schema_format,
@@ -42,12 +42,17 @@ from composio.utils.schema_patterns import (
     _string_pattern_matcher,
     _unsupported_pattern_property_message,
 )
-from composio.utils.schema_policy import prepare_json_schema_object_policy
+from composio.utils.schema_policy import (
+    CONTEXTUAL_KEYWORDS,
+    prepare_json_schema_object_policy,
+)
 from composio.utils.schema_positions import (
+    LITERAL_DATA_KEYWORDS,
     SCHEMA_ARRAY_KEYWORDS,
     SCHEMA_VALUE_KEYWORDS,
     SchemaDraft,
     SchemaPosition,
+    assert_finite_schema_numbers,
     check_supported_schema_keywords,
     dialect_child_position,
     ignores_ref_siblings,
@@ -62,15 +67,106 @@ _DEFAULTS_APPLIED = contextvars.ContextVar("composio_defaults_applied", default=
 _SOURCE_SCHEMA_ATTRIBUTE = "__composio_source_json_schema__"
 
 
+class _SchemaDocument:
+    """A root schema prepared and indexed once for everything converted from it.
+
+    References resolve by node identity, so a subschema keeps the base URI of
+    its ``$id`` resource only while it stays a node of this prepared root.
+    """
+
+    def __init__(self, schema: t.Any):
+        self._authored = schema
+        self.root = prepare_json_schema_object_policy(schema)
+        self.resolver = SchemaReferenceResolver(self.root)
+        self._checked: t.Set[t.Tuple[int, t.Any]] = set()
+        validator_class = _exact_validator_class(_validator_class_for(self.root))
+        self._validator = validator_class(self.root, registry=self.resolver.registry)
+
+    @functools.cached_property
+    def mentions_defaults(self) -> bool:
+        return mentions_defaults(self.root)
+
+    def node(self, schema: t.Any) -> t.Any:
+        """The prepared form of an authored subschema."""
+        if not isinstance(schema, dict):
+            return schema
+        if schema is self._authored:
+            return self.root
+        located = self._locate(schema)
+        if located is not None:
+            return located
+        return prepare_json_schema_object_policy(schema, root_schema=self.root)
+
+    def _locate(self, schema: t.Dict[str, t.Any]) -> t.Optional[t.Dict[str, t.Any]]:
+        """Find an authored node in the prepared root.
+
+        A composition branch or predicate is prepared for the object around it,
+        so it has no standalone form there.
+        """
+        stack: t.List[t.Tuple[t.Any, t.Any]] = [(self._authored, self.root)]
+        seen: t.Set[int] = set()
+        while stack:
+            authored, prepared = stack.pop()
+            if authored is schema:
+                return prepared if isinstance(prepared, dict) else None
+            if id(authored) in seen:
+                continue
+            seen.add(id(authored))
+            if isinstance(authored, dict) and isinstance(prepared, dict):
+                stack.extend(
+                    (child, prepared[key])
+                    for key, child in authored.items()
+                    if key in prepared
+                    and key not in LITERAL_DATA_KEYWORDS
+                    and key not in CONTEXTUAL_KEYWORDS
+                )
+            elif isinstance(authored, list) and isinstance(prepared, list):
+                stack.extend(zip(authored, prepared))
+        return None
+
+    def compile(self, schema: t.Any) -> t.Callable[[t.Any], t.Any]:
+        """Compile an exact JSON Schema acceptance check for a prepared node."""
+        # The SDK contract is Draft 7 plus the OpenAPI 3.0 boolean spelling for
+        # exclusive bounds. Falling the entire document back to Draft 4 would make
+        # `contains`, `const`, `if`/`then`/`else`, and `propertyNames` disappear.
+        # Schema regexes (`pattern`, `patternProperties`, `additionalProperties`
+        # key matching) never run on unbounded Python `re`, which is exponential
+        # on inputs such as `(a+)+$`.
+        _validate_dynamic_object_policies(
+            schema, self.root, self._checked, self.resolver
+        )
+        validator = self._validator.evolve(
+            schema=schema, _resolver=self.resolver.context(schema)
+        )
+
+        def validate(value: t.Any) -> t.Any:
+            try:
+                assert_finite_schema_numbers(value)
+                error = next(validator.iter_errors(value), None)
+            except (InvalidSchemaError, RecursionError) as exc:
+                raise ValueError(str(exc)) from exc
+            if error is not None:
+                location = ".".join(str(part) for part in error.path)
+                message = f"{location}: {error.message}" if location else error.message
+                raise ValueError(message)
+            return value
+
+        return validate
+
+
 class _SourceJsonSchema:
     """A compiled schema document, usable as ``Annotated`` metadata."""
 
-    def __init__(self, schema: t.Dict[str, t.Any], root_schema: t.Dict[str, t.Any]):
+    def __init__(self, schema: t.Dict[str, t.Any], document: _SchemaDocument):
         self.schema = schema
-        self.root_schema = root_schema
-        self._check = _validate_json_schema(schema, root_schema)
+        self.root_schema = document.root
+        self._check = document.compile(schema)
         self._defaults = DefaultPlan(
-            schema, root_schema, lambda node: _validate_json_schema(node, root_schema)
+            schema,
+            document.root,
+            document.compile,
+            resolver=document.resolver,
+            mentions_defaults=document.mentions_defaults,
         )
 
     def validate(self, value: t.Any) -> t.Any:
@@ -309,27 +405,34 @@ def json_schema_to_pydantic_type(
     :param root_schema: Full schema document used to resolve nested local references.
     :return: A Pydantic type.
     """
-    if json_schema is True or json_schema == {}:
-        return t.Any
-    if json_schema is False or json_schema.get("type") == []:
-        json_schema = {"not": {}}
-    schema = t.cast(
-        t.Dict[str, t.Any],
-        prepare_json_schema_object_policy(json_schema, root_schema=root_schema),
-    )
-    root = schema if root_schema is None else root_schema
-    if _is_object_model(schema):
-        # Only nodes of the root document keep the base of their references.
-        source = schema if root is schema else json_schema
-        properties, required = _conjoined_properties(source, root)
-        fields = _property_fields(
-            {**schema.get("properties", {}), **properties}, required, root
-        )
+    if root_schema is not None:
+        document = _SchemaDocument(root_schema)
+        return _prepared_schema_type(document.node(json_schema), document)
+    document = _SchemaDocument({"not": {}} if json_schema is False else json_schema)
+    return _prepared_schema_type(document.root, document)
+
+
+def _prepared_schema_type(
+    schema: t.Union[bool, t.Dict[str, t.Any]],
+    document: _SchemaDocument,
+    ancestors: t.FrozenSet[int] = frozenset(),
+) -> t.Any:
+    """Convert a prepared node of ``document``."""
+    if schema is True:
+        schema = {}
+    if schema is False or ("$ref" not in schema and schema.get("type") == []):
+        schema = {"not": {}}
+    # A productive recursive field keeps the source validator at the cycle.
+    if id(schema) not in ancestors and _is_object_model(schema):
         return _source_model(
-            schema.get("title", "GeneratedModel"), schema, root, fields
+            schema.get("title", "GeneratedModel"), schema, document, ancestors=ancestors
         )
-    label = _python_type(schema)
-    return t.Annotated[label, _SourceJsonSchema(schema, root)]  # ty: ignore[invalid-type-form]
+    label = (
+        t.Any
+        if "$ref" in schema and ignores_ref_siblings(document.root)
+        else _python_type(schema)
+    )
+    return t.Annotated[label, _SourceJsonSchema(schema, document)]  # ty: ignore[invalid-type-form]
 
 
 def _is_object_model(schema: t.Dict[str, t.Any]) -> bool:
@@ -358,47 +461,47 @@ def _declares_object(schema: t.Dict[str, t.Any]) -> bool:
 def _source_model(
     name: str,
     schema: t.Dict[str, t.Any],
-    root_schema: t.Dict[str, t.Any],
+    document: _SchemaDocument,
     fields: t.Optional[t.Dict[str, t.Any]] = None,
+    *,
+    ancestors: t.FrozenSet[int] = frozenset(),
 ) -> t.Type[BaseModel]:
     """Build the model for an object schema, with its properties as fields."""
-    source = _SourceJsonSchema(schema, root_schema)
+    source = _SourceJsonSchema(schema, document)
     if fields is None:
-        # A prepared schema has properties beside `$ref` only where Draft 7
-        # ignores them.
-        properties = {} if "$ref" in schema else schema.get("properties", {})
-        fields = _property_fields(properties, schema.get("required", []), root_schema)
+        properties, required = _conjoined_properties(schema, document)
+        fields = _property_fields(
+            properties, required, document, ancestors | {id(schema)}
+        )
     model = create_model(name, __base__=_SourceModel, **fields)
     setattr(model, _SOURCE_SCHEMA_ATTRIBUTE, source)
     return model
 
 
 def _conjoined_properties(
-    schema: t.Dict[str, t.Any], root_schema: t.Dict[str, t.Any]
+    schema: t.Dict[str, t.Any], document: _SchemaDocument
 ) -> t.Tuple[t.Dict[str, t.Any], t.Set[str]]:
     """The properties and required names of every schema that applies to the object."""
-    resolver: t.Optional[SchemaReferenceResolver] = None
-    siblings_apply = not ignores_ref_siblings(root_schema)
+    siblings_apply = not ignores_ref_siblings(document.root)
     properties: t.Dict[str, t.Any] = {}
     required: t.Set[str] = set()
     seen: t.Set[int] = set()
 
     def collect(node: t.Any) -> None:
-        nonlocal resolver
         if not isinstance(node, dict) or id(node) in seen:
             return
         seen.add(id(node))
         if "$ref" not in node or siblings_apply:
             for name, prop in node.get("properties", {}).items():
-                properties.setdefault(name, prop)
+                if properties.get(name, True) is True:
+                    properties[name] = prop
             if isinstance(node.get("required"), list):
                 required.update(node["required"])
             for branch in node.get("allOf", ()):
                 collect(branch)
         # Last, as in a prepared schema, so the node's own properties win.
         if "$ref" in node:
-            resolver = resolver or SchemaReferenceResolver(root_schema)
-            collect(resolver.resolve(node["$ref"], node))
+            collect(document.resolver.resolve(node["$ref"], node))
 
     collect(schema)
     return properties, required
@@ -407,13 +510,15 @@ def _conjoined_properties(
 def _property_fields(
     properties: t.Dict[str, t.Any],
     required: t.Collection[str],
-    root_schema: t.Dict[str, t.Any],
+    document: _SchemaDocument,
+    ancestors: t.FrozenSet[int],
 ) -> t.Dict[str, t.Any]:
     # The source document inserts defaults, so an absent field reads None.
     taken = set(properties)
     fields = {}
     for name, prop in properties.items():
-        field_name, field = _model_field(name, prop, required, None, root_schema, taken)
+        annotation = _prepared_schema_type(prop, document, ancestors)
+        field_name, field = _model_field(name, prop, required, None, annotation, taken)
         taken.add(field_name)
         fields[field_name] = field
     return fields
@@ -424,7 +529,7 @@ def _model_field(
     schema: t.Union[t.Dict[str, t.Any], bool],
     required: t.Collection[str],
     default: t.Any,
-    root_schema: t.Optional[t.Dict[str, t.Any]],
+    annotation: t.Any,
     siblings: t.Collection[str],
 ) -> t.Tuple[str, t.Tuple[t.Any, FieldInfo]]:
     """Describe one property as a Pydantic field, renaming names Pydantic reserves."""
@@ -452,10 +557,7 @@ def _model_field(
         description=description,
         examples=annotations.get("examples", []),
     )
-    return field_name, (
-        json_schema_to_pydantic_type(schema, root_schema=root_schema),
-        field,
-    )
+    return field_name, (annotation, field)
 
 
 _VALIDATOR_FOR_DRAFT: t.Mapping[SchemaDraft, t.Any] = {
@@ -493,7 +595,6 @@ def _validate_object_policy_schema(
     if isinstance(schema.get("additionalProperties"), dict):
         dynamic.append(schema["additionalProperties"])
     for subschema in dynamic:
-        _validator_class_for(root_schema).check_schema(subschema)
         for _ in _iter_reachable_schemas(subschema, root_schema):
             pass
 
@@ -529,9 +630,10 @@ def _iter_reachable_schemas(
     if visit_key in visited:
         return
     visited.add(visit_key)
-    yield schema
-
     reference = schema.get("$ref")
+    ignored = isinstance(reference, str) and ignores_ref_siblings(root_schema)
+    if not ignored:
+        yield schema
     if isinstance(reference, str):
         resolved = reference_resolver.resolve(reference, schema)
         if isinstance(resolved, (dict, list)):
@@ -539,6 +641,8 @@ def _iter_reachable_schemas(
                 resolved, root_schema, visited, validator_class, reference_resolver
             )
 
+    if ignored:
+        return
     for keyword in ("properties", "patternProperties", "dependentSchemas"):
         if not keyword_is_active(keyword, draft):
             continue
@@ -569,10 +673,12 @@ def _iter_reachable_schemas(
 
     items = schema.get("items")
     if isinstance(items, (dict, list)):
-        yield from _iter_reachable_schemas(items, root_schema, visited, validator_class)
+        yield from _iter_reachable_schemas(
+            items, root_schema, visited, validator_class, reference_resolver
+        )
 
     dependencies = schema.get("dependencies")
-    if isinstance(dependencies, dict):
+    if keyword_is_active("dependencies", draft) and isinstance(dependencies, dict):
         for child in dependencies.values():
             if isinstance(child, (dict, bool)):
                 yield from _iter_reachable_schemas(
@@ -589,9 +695,13 @@ def _has_dynamic_object_policy(schema: t.Dict[str, t.Any]) -> bool:
 def _validate_dynamic_object_policies(
     schema: t.Any,
     root_schema: t.Dict[str, t.Any],
+    checked: t.Set[t.Tuple[int, t.Any]],
+    resolver: SchemaReferenceResolver,
 ) -> None:
     """Validate every reachable dynamic object policy before conversion fallback."""
-    for candidate in _iter_reachable_schemas(schema, root_schema):
+    for candidate in _iter_reachable_schemas(
+        schema, root_schema, checked, reference_resolver=resolver
+    ):
         check_supported_schema_keywords(candidate)
         if "pattern" in candidate:
             pattern = candidate["pattern"]
@@ -612,8 +722,6 @@ def _is_json_multiple_of(value: t.Any, multiple: t.Any) -> bool:
     author's decimal intent.
     """
     number = decimal.Decimal(str(value))
-    if not number.is_finite():
-        return False
     numerator, denominator = number.as_integer_ratio()
     step_numerator, step_denominator = decimal.Decimal(str(multiple)).as_integer_ratio()
     return (numerator * step_denominator) % (denominator * step_numerator) == 0
@@ -815,6 +923,9 @@ def _linear_unevaluated_properties(keyword: t.Any) -> t.Any:
 
 
 _SAFE_REGEX_VALIDATOR_CLASSES: t.Set[t.Any] = set()
+_JSON_TYPE_NAMES = frozenset(
+    {"array", "boolean", "integer", "null", "number", "object", "string"}
+)
 
 
 def _exact_validation_format(
@@ -823,6 +934,19 @@ def _exact_validation_format(
     if not matches_json_schema_format(format_name, value):
         yield jsonschema_exceptions.ValidationError(
             f"{value!r} is not a valid {format_name!r} string"
+        )
+
+
+def _exact_validation_type(
+    validator: t.Any, types: t.Any, instance: t.Any, _schema: t.Any
+) -> t.Iterator[jsonschema_exceptions.ValidationError]:
+    names = [types] if isinstance(types, str) else types
+    # An unknown name, which jsonschema raises on, is the type of no value.
+    if not any(
+        validator.is_type(instance, name) for name in names if name in _JSON_TYPE_NAMES
+    ):
+        yield jsonschema_exceptions.ValidationError(
+            f"{instance!r} is not of type {', '.join(map(repr, names))}"
         )
 
 
@@ -850,6 +974,7 @@ def _with_safe_regex_keywords(validator_class: t.Any) -> t.Any:
         "pattern": _exact_validation_pattern,
         "patternProperties": _safe_pattern_properties,
         "format": _exact_validation_format,
+        "type": _exact_validation_type,
         "multipleOf": _exact_validation_multiple_of,
         "contentEncoding": _exact_validation_encoding,
     }
@@ -865,6 +990,19 @@ def _with_safe_regex_keywords(validator_class: t.Any) -> t.Any:
         return reference_validator(validator, reference, instance, schema)
 
     overrides["$ref"] = resolve_reference
+    additional_items = validator_class.VALIDATORS.get("additionalItems")
+    if additional_items is not None:
+
+        def tuple_additional_items(
+            validator: t.Any, extra: t.Any, instance: t.Any, schema: t.Any
+        ) -> t.Any:
+            # Only a tuple has additional items. jsonschema takes the length of a
+            # boolean ``items``, which raises.
+            if isinstance(schema.get("items"), list):
+                return additional_items(validator, extra, instance, schema)
+            return None
+
+        overrides["additionalItems"] = tuple_additional_items
     unevaluated = validator_class.VALIDATORS.get("unevaluatedProperties")
     if unevaluated is not None:
         overrides["unevaluatedProperties"] = _linear_unevaluated_properties(unevaluated)
@@ -914,34 +1052,9 @@ def _validate_json_schema(
     schema: t.Union[bool, t.Dict[str, t.Any]],
     root_schema: t.Dict[str, t.Any],
 ) -> t.Callable[[t.Any], t.Any]:
-    """Compile an exact JSON Schema acceptance check for a Pydantic model."""
-    # Exact validation sees the same closed objects as native conversion.
-    validation_root = prepare_json_schema_object_policy(root_schema)
-    validation_schema = prepare_json_schema_object_policy(
-        schema, root_schema=validation_root
-    )
-    # The SDK contract is Draft 7 plus the OpenAPI 3.0 boolean spelling for
-    # exclusive bounds. Falling the entire document back to Draft 4 would make
-    # `contains`, `const`, `if`/`then`/`else`, and `propertyNames` disappear.
-    # Schema regexes (`pattern`, `patternProperties`, `additionalProperties`
-    # key matching) never run on unbounded Python `re`, which is exponential
-    # on inputs such as `(a+)+$`.
-    _validate_dynamic_object_policies(validation_schema, validation_root)
-    validator_class = _exact_validator_class(_validator_class_for(validation_root))
-    validator = validator_class(
-        validation_root,
-        registry=SchemaReferenceResolver(validation_root).registry,
-    ).evolve(schema=validation_schema)
-
-    def validate(value: t.Any) -> t.Any:
-        error = next(validator.iter_errors(value), None)
-        if error is not None:
-            location = ".".join(str(part) for part in error.path)
-            message = f"{location}: {error.message}" if location else error.message
-            raise ValueError(message)
-        return value
-
-    return validate
+    """Compile an exact JSON Schema acceptance check for a subschema."""
+    document = _SchemaDocument(root_schema)
+    return document.compile(document.node(schema))
 
 
 def _without_literal_references(

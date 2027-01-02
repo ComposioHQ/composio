@@ -39,11 +39,6 @@ class UnsupportedDialectError(InvalidSchemaError):
         )
 
 
-def _require_object(schema: dict, keyword: str) -> None:
-    if keyword in schema and not isinstance(schema[keyword], dict):
-        raise InvalidSchemaError(f"Invalid JSON Schema {keyword}: expected an object.")
-
-
 def check_supported_schema_keywords(schema: dict) -> None:
     unsupported = UNSUPPORTED_SCHEMA_KEYWORDS.intersection(schema)
     if unsupported:
@@ -56,19 +51,6 @@ def check_supported_schema_keywords(schema: dict) -> None:
         ):
             raise InvalidSchemaError(
                 f"Invalid JSON Schema {keyword}: expected a nonempty array."
-            )
-    _require_object(schema, "properties")
-    _require_object(schema, "patternProperties")
-    if "multipleOf" in schema:
-        multiple = schema["multipleOf"]
-        if (
-            not isinstance(multiple, (int, float))
-            or isinstance(multiple, bool)
-            or multiple <= 0
-            or (isinstance(multiple, float) and not math.isfinite(multiple))
-        ):
-            raise InvalidSchemaError(
-                "Invalid JSON Schema multipleOf: expected a positive number."
             )
 
 
@@ -85,7 +67,7 @@ def child_schema_position(
         return "schema-map"
     if key in SCHEMA_ARRAY_KEYWORDS:
         return "schema-array"
-    if key == "dependencies":
+    if key in SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS:
         return "dependencies-map"
     if key == "items":
         return "schema-array" if isinstance(value, list) else "schema"
@@ -147,7 +129,10 @@ def keyword_is_active(keyword: str, draft: SchemaDraft) -> bool:
 def dialect_child_position(
     position: SchemaPosition, key: str, value: t.Any, draft: SchemaDraft
 ) -> SchemaPosition:
-    if position == "schema" and not keyword_is_active(key, draft):
+    if position == "schema" and (
+        not keyword_is_active(key, draft)
+        or (draft == "2020-12" and key == "items" and isinstance(value, list))
+    ):
         return "value"
     return child_schema_position(position, key, value)
 

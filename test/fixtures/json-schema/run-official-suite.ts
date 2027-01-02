@@ -184,7 +184,7 @@ export const pinnedUpstream = () =>
   });
 
 /** Download the pinned suite into a new, empty directory and return its root. */
-const downloadSuite = (upstream: Upstream) =>
+export const downloadSuite = (upstream: Upstream) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -216,7 +216,7 @@ const downloadSuite = (upstream: Upstream) =>
     return destination;
   });
 
-const testFiles = (suite: string, includeOptional: boolean) =>
+export const testFiles = (suite: string, includeOptional: boolean) =>
   Effect.gen(function* () {
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -237,7 +237,7 @@ const testFiles = (suite: string, includeOptional: boolean) =>
     ];
   });
 
-const SuiteFile = Schema.Struct({
+export const SuiteFile = Schema.Struct({
   tests: Schema.Array(
     Schema.Struct({
       description: Schema.String,

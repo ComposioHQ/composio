@@ -319,8 +319,10 @@ class TestQuestionCorpus:
     @pytest.mark.parametrize("case", load_rejection_cases(), ids=lambda case: case.id)
     def test_rejects_canonical_unsupported_schemas_before_questions(self, case) -> None:
         tool = make_tool("UNSUPPORTED", inputParameters=case.schema_)
-        with pytest.raises((ValueError, TypeError)):
+        with pytest.raises((ValueError, TypeError)) as raised:
             TypesafeProvider().wrap_tool(tool)
+        if case.error == "invalid-keyword":
+            assert f"Invalid JSON Schema {case.keyword}: expected " in str(raised.value)
 
     def test_reference_projection_matches_the_shared_boolean_question_contract(
         self,
@@ -373,7 +375,10 @@ class TestQuestionCorpus:
             "dependentSchemas": {"enabled": {"required": ["hidden"]}},
         }
         schema = {
-            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            # Draft 2020-12 replaced `dependencies`, so there it asserts nothing.
+            "$schema": "http://json-schema.org/draft-07/schema#"
+            if keyword == "dependencies"
+            else "https://json-schema.org/draft/2020-12/schema",
             "type": "object",
             "properties": {"enabled": {"type": "boolean"}},
             keyword: schemas[keyword],

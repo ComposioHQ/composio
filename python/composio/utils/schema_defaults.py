@@ -59,15 +59,18 @@ class DefaultPlan:
         schema: t.Any,
         root: t.Dict[str, t.Any],
         validate: t.Callable[[t.Any], Validator],
+        *,
+        resolver: SchemaReferenceResolver,
+        mentions_defaults: bool,
     ):
         self.schema = schema
-        self.resolver = SchemaReferenceResolver(root)
+        self.resolver = resolver
         self.draft = json_schema_draft(root)
         self.old_refs = ignores_ref_siblings(root)
         self.factory = validate
         self.validators: t.Dict[int, Validator] = {}
         self.has_defaults = False
-        if not mentions_defaults(root):
+        if not mentions_defaults:
             return
         visited: t.Set[int] = set()
         preflight_budget = [MAX_DEREFERENCED_NODES]

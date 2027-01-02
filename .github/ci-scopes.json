@@ -261,6 +261,33 @@
         "mise.lock"
       ]
     },
+    "sdk-parity": {
+      "workflow": "sdk.parity.yml",
+      "paths": [
+        "test/fixtures/json-schema/**",
+        "test/json-schema-*.ts",
+        "scripts/lib/**",
+        "ts/packages/core/src/**",
+        "ts/packages/core/package.json",
+        "python/README.md",
+        "uv.lock",
+        ".github/scripts/install-mise.sh",
+        ".github/scripts/read-mise-lock-version.sh",
+        "ts/packages/json-schema-to-zod/**",
+        "tsdown.config.base.ts",
+        "python/composio/**",
+        "python/pyproject.toml",
+        "python/setup.py",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/actions/setup-python-uv/action.yml",
+        ".github/workflows/sdk.parity.yml",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
     "docs-tests": {
       "workflow": "docs.check.yml",
       "paths": [

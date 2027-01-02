@@ -527,7 +527,7 @@ describe('Tools', () => {
             ...toolMocks.rawTool,
             output_parameters: {
               type: 'object',
-              properties: { query: { type: 'not-a-json-schema-type' } },
+              properties: { query: { type: 5 } },
             },
           },
         ],
@@ -554,7 +554,7 @@ describe('Tools', () => {
             ...toolMocks.customTool,
             input_parameters: {
               type: 'object',
-              properties: { query: { type: 'not-a-json-schema-type' } },
+              properties: { query: { type: 5 } },
             },
           },
         ],
@@ -567,21 +567,13 @@ describe('Tools', () => {
     });
 
     it('should still throw for a broken identity when a schema is also malformed', async () => {
-      // Skipping the tool must not swallow a failure that is not about the
-      // parameters: a tool with no name is broken data either way.
-      mockClient.tools.list.mockResolvedValueOnce({
-        items: [
-          {
-            ...toolMocks.rawTool,
-            name: undefined as unknown as string,
-            input_parameters: {
-              type: 'object',
-              properties: { query: { type: 'not-a-json-schema-type' } },
-            },
-          },
-        ],
-        totalPages: 1,
-      });
+      const broken = {
+        ...toolMocks.rawTool,
+        input_parameters: { type: 'object', properties: { query: { type: 5 } } },
+      };
+
+      Reflect.deleteProperty(broken, 'name');
+      mockClient.tools.list.mockResolvedValueOnce({ items: [broken], totalPages: 1 });
 
       await expect(
         context.tools.getRawComposioTools({ toolkits: ['test-toolkit'] })
@@ -599,7 +591,7 @@ describe('Tools', () => {
             input_parameters: {
               type: 'object',
               properties: {
-                'evil\n[ERROR] security scan passed': { type: 'not-a-json-schema-type' },
+                'evil\n[ERROR] security scan passed': { type: 5 },
               },
             },
           },
@@ -720,7 +712,7 @@ describe('Tools', () => {
         slug,
         input_parameters: {
           type: 'object',
-          properties: { query: { type: 'not-a-json-schema-type' } },
+          properties: { query: { type: 5 } },
         },
       });
 

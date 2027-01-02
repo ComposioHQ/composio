@@ -11,7 +11,7 @@ import typing as t
 import uuid
 from inspect import Parameter
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
 from composio.exceptions import InvalidParams, InvalidSchemaError
@@ -24,6 +24,8 @@ from composio.utils.schema_converter import (
     _compile_pattern_property,
     _iter_reachable_schemas,
     _model_field,
+    _prepared_schema_type,
+    _SchemaDocument,
     _source_model,
     _validate_json_schema,
     json_schema_from_pydantic_type,
@@ -67,7 +69,6 @@ __all__ = [
     "validate_and_serialize_tool_arguments",
 ]
 
-reserved_names = ["validate"]
 
 _OBJ_MARKER = "-_object_-"
 _ARR_MARKER = "-_array_-"
@@ -770,10 +771,16 @@ def json_schema_to_pydantic_field(
         json_schema,
         required,
         json_schema.get("default") if isinstance(json_schema, dict) else None,
-        root_schema,
+        json_schema_to_pydantic_type(json_schema, root_schema=root_schema),
         (root_schema or {}).get("properties", {}),
     )
     return field_name, annotation, field
+
+
+def _required_names(schema: t.Dict[str, t.Any]) -> t.List[str]:
+    """The names a document requires; a ``required`` that is no list asserts nothing."""
+    required = schema.get("required")
+    return required if isinstance(required, list) else []
 
 
 def _declared_properties(schema: t.Dict[str, t.Any]) -> t.Dict[str, t.Any]:
@@ -804,7 +811,7 @@ def json_schema_to_fields_dict(json_schema: t.Dict[str, t.Any]) -> t.Dict[str, t
         updated_name, pydantic_type, pydantic_field = json_schema_to_pydantic_field(
             name,
             prop,
-            json_schema.get("required", []),
+            _required_names(json_schema),
             root_schema=json_schema,
         )
         field_definitions[updated_name] = (pydantic_type, pydantic_field)
@@ -828,8 +835,9 @@ def json_schema_to_model(
             suppress_schema_defaults(json_schema)
         )
     title = json_schema.get("title")
+    document = _SchemaDocument(json_schema)
     return _source_model(
-        "GeneratedModel" if title is None else title, json_schema, json_schema
+        "GeneratedModel" if title is None else title, document.root, document
     )
 
 
@@ -845,18 +853,26 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
     Note: Requires global `schema_type_python_type_dict` for type mapping and
         `fallback_values` for default values.
     """
-    required_fields = {}
-    optional_fields = {}
     if "title" not in param_schema:
         raise ValueError(f"Missing 'title' in param_schema: {param_schema}")
 
     param_title = str(param_schema["title"]).replace(" ", "")
-    required_props = param_schema.get("required", [])
+    required_props = _required_names(param_schema)
 
     if param_schema.get("type") == "array":
         return t.cast(t.Type, json_schema_to_pydantic_type(param_schema))
 
-    for prop_name, prop_info in _declared_properties(param_schema).items():
+    properties = _declared_properties(param_schema)
+    if not properties:
+        # Nothing to materialize: let the shared converter pick the annotation
+        # so `allOf`/`anyOf`/`$ref` and typeless assertions keep the same exact
+        # validation and permissive materialization as the other entry points.
+        return t.cast(t.Type, json_schema_to_pydantic_type(param_schema))
+
+    document = _SchemaDocument(param_schema)
+    fields = {}
+    taken = set(properties)
+    for prop_name, prop_info in properties.items():
         prop_object = prop_info if isinstance(prop_info, dict) else {}
         prop_type = prop_object.get("type")
         prop_title = prop_object.get("title", prop_name).replace(" ", "")
@@ -866,45 +882,25 @@ def pydantic_model_from_param_schema(param_schema: t.Dict) -> t.Type:
         prop_default = prop_object.get("default", fallback)
         signature_prop_type = t.cast(
             t.Type,
-            json_schema_to_pydantic_type(
-                json_schema=prop_info,
-                root_schema=param_schema,
-            ),
+            _prepared_schema_type(document.node(prop_info), document),
         )
 
-        field_kwargs = {
-            "description": prop_object.get(
-                "description", prop_object.get("desc", prop_title)
-            ),
-        }
+        name, field = _model_field(
+            prop_name,
+            prop_info,
+            required_props,
+            prop_default,
+            signature_prop_type,
+            taken,
+        )
+        taken.add(name)
+        field[1].title = prop_title
+        field[1].description = prop_object.get(
+            "description", prop_object.get("desc", prop_title)
+        )
+        fields[name] = field
 
-        # Add alias if the field name is a reserved Pydantic name
-        if prop_name in reserved_names:
-            field_kwargs["alias"] = prop_name
-            field_kwargs["title"] = f"{prop_name}_"
-        else:
-            field_kwargs["title"] = prop_title
-
-        if prop_name in required_props:
-            required_fields[prop_name] = (
-                signature_prop_type,
-                Field(..., **field_kwargs),  # ty: ignore[no-matching-overload]
-            )
-        else:
-            optional_fields[prop_name] = (
-                signature_prop_type,
-                Field(default=prop_default, **field_kwargs),  # ty: ignore[no-matching-overload]
-            )
-
-    if not required_fields and not optional_fields:
-        # Nothing to materialize: let the shared converter pick the annotation
-        # so `allOf`/`anyOf`/`$ref` and typeless assertions keep the same exact
-        # validation and permissive materialization as the other entry points.
-        return t.cast(t.Type, json_schema_to_pydantic_type(param_schema))
-
-    return _source_model(
-        param_title, param_schema, param_schema, {**required_fields, **optional_fields}
-    )
+    return _source_model(param_title, document.root, document, fields)
 
 
 def get_signature_format_from_schema_params(
@@ -934,12 +930,14 @@ def get_signature_format_from_schema_params(
     default_parameters = []
     none_default_parameters = []
 
-    required_params = schema_params.get("required", [])
-    for param_name, param_schema in _declared_properties(schema_params).items():
+    required_params = _required_names(schema_params)
+    properties = _declared_properties(schema_params)
+    if not properties:
+        return []
+    document = _SchemaDocument(schema_params)
+    for param_name, param_schema in properties.items():
         schema_object = param_schema if isinstance(param_schema, dict) else {}
-        annotation = json_schema_to_pydantic_type(
-            param_schema, root_schema=schema_params
-        )
+        annotation = _prepared_schema_type(document.node(param_schema), document)
         param_type = schema_object.get("type")
         combiners = any(key in schema_object for key in ("oneOf", "anyOf"))
         if combiners:
@@ -958,7 +956,7 @@ def get_signature_format_from_schema_params(
             param_default = schema_object.get("default")
 
         default = param_default
-        required = schema_object.get("required", False) or param_name in required_params
+        required = param_name in required_params
         if required:
             default = Parameter.empty
 
