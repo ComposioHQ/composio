@@ -6,7 +6,6 @@ import typing as t
 import pytest
 from composio.exceptions import InvalidParams, InvalidSchemaError
 from composio.utils.schema_converter import (
-    _UnsatisfiableSchema,
     json_schema_from_pydantic_type,
     json_schema_to_pydantic_type,
 )
@@ -14,10 +13,12 @@ from composio.utils.schema_policy import prepare_json_schema_object_policy
 from composio.utils.shared import (
     alias_tool_input_schema,
     get_signature_format_from_schema_params,
+    json_schema_to_fields_dict,
     json_schema_to_model,
+    pydantic_model_from_param_schema,
     validate_and_serialize_tool_arguments,
 )
-from pydantic import Field, TypeAdapter, ValidationError
+from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 
 @pytest.mark.parametrize(
@@ -145,20 +146,6 @@ def test_nested_export_keeps_the_document_dialect():
             adapter.validate_python(["x"])
 
 
-def test_unsatisfiable_reference_markers_skip_inactive_keywords():
-    from composio.utils.schema_converter import _resolve_unsatisfiable_references
-
-    inactive = {"prefixItems": [{"$ref": "#/$defs/Never"}]}
-    schema = {
-        "$defs": {"Never": _UnsatisfiableSchema},
-        "properties": {"never": {"$ref": "#/$defs/Never"}},
-        **inactive,
-    }
-    resolved = _resolve_unsatisfiable_references(schema)
-    assert resolved["properties"]["never"] is _UnsatisfiableSchema
-    assert resolved["prefixItems"] == inactive["prefixItems"]
-
-
 def test_owned_model_rejects_invalid_defaults_and_can_suppress_annotations():
     source = {
         "type": "object",
@@ -192,6 +179,10 @@ def test_derived_model_export_rejects_structural_edits_precisely():
         Derived.model_json_schema()
     with pytest.raises(InvalidSchemaError, match="edit the JSON Schema and reconvert"):
         json_schema_from_pydantic_type(Derived)
+    # Pydantic's own export still describes the edited model, field by field.
+    exported = TypeAdapter(Derived).json_schema()
+    assert set(exported["properties"]) == {"value", "extra"}
+    assert exported["additionalProperties"] is False
 
 
 def test_serialization_preserves_nested_defaults_omission_aliases_and_dynamic_values():
@@ -797,6 +788,23 @@ def test_draft7_reference_siblings_stay_ignored_by_object_closure():
     }
 
 
+@pytest.mark.parametrize("closed", [True, False])
+def test_pydantic_export_of_a_model_with_references_keeps_its_object_policy(closed):
+    source = {
+        "type": "object",
+        "$defs": {"Name": {"type": "string"}},
+        "properties": {"name": {"$ref": "#/$defs/Name"}},
+        "additionalProperties": not closed,
+    }
+    model = json_schema_to_model(source)
+    # Pydantic owns `$ref` resolution in its own export, so the source document
+    # cannot be embedded there and the native field listing stands in for it.
+    exported = TypeAdapter(model).json_schema()
+    assert list(exported["properties"]) == ["name"]
+    assert (exported["additionalProperties"] is False) is closed
+    assert model.model_json_schema()["properties"] == source["properties"]
+
+
 def test_draft7_nullable_ref_sibling_does_not_make_an_object_union_nullable():
     schema = {
         "$schema": "http://json-schema.org/draft-07/schema#",
@@ -830,11 +838,256 @@ def test_unused_self_referencing_union_terminates(dialect, keyword):
     assert "type" not in prepared[keyword]["Loop"]
 
 
+@pytest.mark.parametrize("declared", ["object", ["object"]])
+def test_an_allof_object_branch_becomes_a_model_however_its_type_is_spelled(declared):
+    branch = {"type": declared, "properties": {"a": {"type": "string"}}}
+    converted = json_schema_to_pydantic_type(
+        {"allOf": [branch], "additionalProperties": True}
+    )
+
+    assert isinstance(converted, type) and issubclass(converted, BaseModel)
+    assert list(converted.model_fields) == ["a"]
+    assert TypeAdapter(converted).validate_python({"a": "ok"}).model_dump() == {
+        "a": "ok"
+    }
+
+
+def test_fields_of_an_open_allof_come_from_all_its_branches():
+    text, number = {"type": "string"}, {"type": "number"}
+    schema = {
+        "allOf": [
+            {"type": "object", "properties": {"a": text}, "required": ["a"]},
+            {"properties": {"a": {"minLength": 2}, "b": number}},
+        ],
+        "additionalProperties": True,
+    }
+    converted = json_schema_to_pydantic_type(schema)
+
+    assert {
+        name: field.is_required() for name, field in converted.model_fields.items()
+    } == {"a": True, "b": False}
+    assert converted.model_validate({"a": "ok", "c": 1}).model_dump() == {
+        "a": "ok",
+        "b": None,
+        "c": 1,
+    }
+    for invalid in ({}, {"a": "x"}, {"a": "ok", "b": "x"}):
+        with pytest.raises(ValidationError):
+            converted.model_validate(invalid)
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        pytest.param({"anyOf": [_A, _B]}, id="union"),
+        pytest.param(
+            {"allOf": [{"$ref": "#/$defs/A", **_B}], "additionalProperties": True},
+            id="reference-siblings",
+        ),
+    ],
+)
+def test_a_subschema_converted_with_its_root_keeps_all_its_names(schema):
+    model = json_schema_to_pydantic_type(
+        schema,
+        root_schema={"type": "object", "properties": {"p": schema}, "$defs": {"A": _A}},
+    )
+
+    assert set(model.model_fields) == {"a", "b"}
+
+
+def test_a_property_beside_a_reference_names_the_field_type_at_any_depth():
+    schema = {
+        "type": "object",
+        "$ref": "#/$defs/A",
+        "properties": {"a": {"type": "integer"}},
+    }
+    definitions = {"$defs": {"A": _A}}
+    root = json_schema_to_pydantic_type({**schema, **definitions})
+    nested = json_schema_to_pydantic_type(
+        schema, root_schema={"properties": {"p": schema}, **definitions}
+    )
+
+    for model in (root, nested):
+        assert "int" in str(model.model_fields["a"].annotation)
+
+
+@pytest.mark.parametrize("dialect", ["draft-07", "2020-12"])
+def test_fields_of_a_nested_resource_resolve_against_its_own_identifier(dialect):
+    uri, keyword = {
+        "draft-07": ("http://json-schema.org/draft-07/schema#", "definitions"),
+        "2020-12": ("https://json-schema.org/draft/2020-12/schema", "$defs"),
+    }[dialect]
+
+    def resource(name: str) -> dict[str, t.Any]:
+        return {
+            "type": "object",
+            "properties": {"own": _TEXT},
+            "allOf": [{"$ref": f"#/{keyword}/part"}],
+            "additionalProperties": True,
+            keyword: {
+                "part": {
+                    "type": "object",
+                    "properties": {name: _TEXT},
+                    "required": [name],
+                }
+            },
+        }
+
+    middle = {**resource("middle"), "$id": "https://example.com/middle"}
+    middle["properties"] = {
+        "leaf": {**resource("leaf"), "$id": "https://example.com/leaf"}
+    }
+    model = json_schema_to_pydantic_type(
+        {**resource("root"), "$schema": uri, "properties": {"middle": middle}}
+    )
+    names = []
+    for child in ("middle", "leaf", None):
+        names.append(set(model.model_fields))
+        if child:
+            model = next(
+                item
+                for item in (
+                    model.model_fields[child].annotation,
+                    *t.get_args(model.model_fields[child].annotation),
+                )
+                if isinstance(item, type) and issubclass(item, BaseModel)
+            )
+
+    assert names == [{"middle", "root"}, {"leaf", "middle"}, {"own", "leaf"}]
+
+
+@pytest.mark.parametrize(
+    "schema, required",
+    [
+        pytest.param({"required": ["a"]}, {"a": True}, id="own-required"),
+        pytest.param(
+            {"properties": {"o": _TEXT}}, {"o": False, "a": False}, id="own-properties"
+        ),
+        pytest.param(
+            {
+                "allOf": [
+                    _A,
+                    {"allOf": [{"properties": {"n": _TEXT}, "required": ["n"]}]},
+                ]
+            },
+            {"a": False, "n": True},
+            id="nested",
+        ),
+        pytest.param(
+            {
+                "$schema": "http://json-schema.org/draft-07/schema#",
+                "definitions": {"X": {"properties": {"x": _TEXT}, "required": ["x"]}},
+                "allOf": [
+                    _A,
+                    {"$ref": "#/definitions/X", "properties": {"ignored": _TEXT}},
+                    {"$ref": "#/definitions/X"},
+                    True,
+                ],
+            },
+            {"a": False, "x": True},
+            id="draft-07-reference",
+        ),
+        pytest.param({"allOf": [{**_A, "required": 5}]}, {"a": False}, id="malformed"),
+    ],
+)
+def test_fields_come_from_every_schema_that_applies_to_the_object(schema, required):
+    converted = json_schema_to_pydantic_type(
+        {"allOf": [_A], "additionalProperties": True, **schema}
+    )
+
+    assert {
+        name: field.is_required() for name, field in converted.model_fields.items()
+    } == required
+
+
+@pytest.mark.parametrize("declared", ["object", ["object"]])
+def test_a_type_that_draft7_ignores_beside_a_reference_selects_no_model(declared):
+    reference = {"$ref": "#/definitions/text", "type": declared}
+    schema = {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {"text": {"type": "string"}},
+    }
+
+    for source in (
+        {**schema, "allOf": [reference]},
+        {**schema, "$ref": "#/definitions/text", "allOf": [{"type": declared}]},
+        {**schema, **reference, "properties": {"a": True}},
+    ):
+        adapter = TypeAdapter(json_schema_to_pydantic_type(source))
+        assert adapter.validate_python("text") == "text"
+        with pytest.raises(ValidationError):
+            adapter.validate_python({})
+
+
+def test_a_model_ignores_the_properties_that_draft7_ignores_beside_a_reference():
+    model = json_schema_to_model(
+        {
+            "$schema": "http://json-schema.org/draft-07/schema#",
+            "definitions": {
+                "A": {
+                    "type": "object",
+                    "properties": {"a": {"type": "string"}},
+                    "required": ["a"],
+                }
+            },
+            "$ref": "#/definitions/A",
+            "type": "object",
+            "properties": {"a": {"type": "integer"}, "b": {"type": "string"}},
+            "required": ["b"],
+        }
+    )
+
+    assert model.model_validate({"a": "x"}).model_dump() == {"a": "x"}
+    with pytest.raises(ValidationError):
+        model.model_validate({"b": "x"})
+
+
+def test_pydantic_export_drops_only_the_annotation_that_holds_a_literal_reference():
+    def exported(schema):
+        return TypeAdapter(json_schema_to_pydantic_type(schema)).json_schema()
+
+    text = {"type": "string", "minLength": 2}
+    literal = [{"$ref": "x"}]
+
+    assert exported({**text, "examples": literal, "title": "T"}) == {
+        **text,
+        "title": "T",
+    }
+    nested = exported({"type": "array", "items": {**text, "examples": literal}})
+    assert nested == {"type": "array", "items": text}
+    # An assertion cannot be dropped without changing what the schema accepts.
+    assert exported({"const": {"$ref": "x"}}) == {}
+
+
+def test_a_param_model_ignores_what_draft7_ignores_beside_a_reference():
+    schema = {
+        "title": "Params",
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "definitions": {
+            "A": {
+                "type": "object",
+                "properties": {"a": {"type": "string"}},
+                "required": ["a"],
+            }
+        },
+        "$ref": "#/definitions/A",
+        "properties": {"b": {"type": "string"}},
+        "required": ["b"],
+    }
+    adapter = TypeAdapter(pydantic_model_from_param_schema(schema))
+
+    assert adapter.validate_python({"a": "x"}) == {"a": "x"}
+    with pytest.raises(ValidationError):
+        adapter.validate_python({"b": "x"})
+    assert json_schema_to_fields_dict(schema) == {}
+    assert get_signature_format_from_schema_params(schema) == []
+
+
 def test_open_single_branch_anyof_enforces_sibling_required():
     schema = {"anyOf": [_A], "additionalProperties": True, "required": ["a"]}
     adapter = TypeAdapter(json_schema_to_pydantic_type(schema))
 
-    assert adapter.validate_python({"a": "ok"}).model_dump() == {"a": "ok"}
+    assert adapter.validate_python({"a": "ok"}) == {"a": "ok"}
     with pytest.raises(ValidationError, match="required"):
         adapter.validate_python({})
 

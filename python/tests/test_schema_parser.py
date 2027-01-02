@@ -573,7 +573,7 @@ class TestJsonSchemaToPydanticType:
         assert hasattr(result, "__origin__")
         assert result.__origin__ is t.Union
         assert len(result.__args__) == 3
-        # Check that we have string, List[int], and a BaseModel subclass
+        # Members are introspection labels; the source schema validates them.
         args = result.__args__
         assert str in args
         # One should be a List type
@@ -581,11 +581,11 @@ class TestJsonSchemaToPydanticType:
             arg for arg in args if hasattr(arg, "__origin__") and arg.__origin__ is list
         ]
         assert len(list_types) == 1
-        # One should be a BaseModel subclass
-        model_types = [
-            arg for arg in args if isinstance(arg, type) and issubclass(arg, BaseModel)
-        ]
-        assert len(model_types) >= 1
+        assert t.Dict in args
+        adapter = TypeAdapter(json_schema_to_pydantic_type(json_schema))
+        assert adapter.validate_python({"field": "a"}) == {"field": "a"}
+        with pytest.raises(ValidationError):
+            adapter.validate_python({"field": 1})
 
     def test_oneof_nested_in_object(self):
         """Test oneOf field within an object schema."""
@@ -665,18 +665,15 @@ class TestJsonSchemaToPydanticType:
             ]
         }
         result = _materialized(json_schema_to_pydantic_type(json_schema))
-        # Should return Optional[BaseModel subclass] (Union with None)
+        # The members are introspection labels; the source schema validates them.
         assert hasattr(result, "__origin__")
         assert result.__origin__ is t.Union
-        # One of the args should be a BaseModel subclass
-        model_types = [
-            arg
-            for arg in result.__args__
-            if isinstance(arg, type) and issubclass(arg, BaseModel)
-        ]
-        assert len(model_types) == 1
-        # None should also be in the union
-        assert type(None) in result.__args__
+        assert set(result.__args__) == {t.Dict, type(None)}
+        adapter = TypeAdapter(json_schema_to_pydantic_type(json_schema))
+        assert adapter.validate_python(None) is None
+        assert adapter.validate_python({"field1": "a"}) == {"field1": "a"}
+        with pytest.raises(ValidationError):
+            adapter.validate_python({"field1": 1})
 
     def test_anyof_multiple_types(self):
         """Test anyOf with multiple non-null types."""

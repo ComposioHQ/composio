@@ -10,6 +10,7 @@ from pydantic import TypeAdapter, ValidationError
     "schema",
     [
         {"type": "number"},
+        {"multipleOf": 2},
         {"type": ["number", "null"]},
         {"type": "object", "properties": {"value": {"type": "number"}}},
     ],

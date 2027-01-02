@@ -1,11 +1,8 @@
-"""Tests for the schema_converter boolean-schema pre-filter."""
+"""Boolean subschemas and dynamic object policies through the public converters."""
 
 import pytest
 from composio.exceptions import InvalidSchemaError
-from composio.utils.schema_converter import (
-    _filter_boolean_schemas,
-    json_schema_to_pydantic_type,
-)
+from composio.utils.schema_converter import json_schema_to_pydantic_type
 from composio.utils.shared import json_schema_to_model
 from jsonschema import Draft7Validator
 from jsonschema.exceptions import SchemaError
@@ -14,32 +11,12 @@ from pydantic import TypeAdapter, ValidationError
 from tests.fixtures.json_schema_conversion_corpus import load_object_cases
 
 
-def test_true_becomes_empty_schema():
-    assert _filter_boolean_schemas(True) == {}
-
-
-def test_false_becomes_none():
-    assert _filter_boolean_schemas(False) is None
-
-
-def test_non_schema_value_passes_through():
-    assert _filter_boolean_schemas("passthrough") == "passthrough"  # ty: ignore[invalid-argument-type]
-
-
-def test_list_drops_false_and_keeps_rest():
-    assert _filter_boolean_schemas([True, False, {"type": "string"}]) == [
-        {},
-        {"type": "string"},
-    ]
-
-
-def test_list_of_all_false_becomes_none():
-    assert _filter_boolean_schemas([False, False]) is None
-
-
-def test_combiner_drops_false_entries():
+def test_combiner_with_a_false_entry_accepts_only_the_other_entries():
     schema = {"anyOf": [{"type": "string"}, False]}
-    assert _filter_boolean_schemas(schema) == {"anyOf": [{"type": "string"}]}
+    adapter = TypeAdapter(json_schema_to_pydantic_type(schema))
+    assert adapter.validate_python("kept") == "kept"
+    with pytest.raises(ValidationError):
+        adapter.validate_python(1)
 
 
 def test_combiner_with_all_false_entries_rejects_every_value():
@@ -48,18 +25,6 @@ def test_combiner_with_all_false_entries_rejects_every_value():
     for value in (None, "some string", 123, {}, []):
         with pytest.raises(ValidationError):
             adapter.validate_python(value)
-
-
-def test_false_property_is_preserved_as_rejecting():
-    schema = {"properties": {"a": False, "b": {"type": "string"}}}
-    filtered = _filter_boolean_schemas(schema)
-    assert "a" in filtered["properties"]
-    assert filtered["properties"]["b"] == {"type": "string"}
-
-
-def test_plain_keys_are_preserved():
-    schema = {"type": "string", "title": "X"}
-    assert _filter_boolean_schemas(schema) == {"type": "string", "title": "X"}
 
 
 @pytest.mark.schema
