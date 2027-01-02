@@ -1,3 +1,4 @@
+import boundaries from '../../../../test/fixtures/json-schema/boundary-cases.json';
 import { describe, expect, it } from 'vitest';
 import { format } from '@cfworker/json-schema';
 
@@ -48,6 +49,7 @@ describe('effective schema normalization', () => {
             'unresolved-reference': /Unresolved JSON Schema reference/,
             'nonproductive-reference-cycle':
               /Unsupported JSON Schema reference cycle without input progress/,
+            'invalid-keyword': /Invalid JSON Schema required: expected /,
             'invalid-schema-map': /Invalid JSON Schema properties: expected an object/,
           }[testCase.constructionError]
         );
@@ -177,4 +179,25 @@ describe('deterministic format assertions', () => {
       format.time = previous;
     }
   });
+});
+
+it('bounds schema nodes, data and cumulative pattern translation', () => {
+  const { levels, patternCharacters } = boundaries.limits;
+
+  type Nested = true | { not: Nested };
+  let schema: Nested = true;
+
+  for (let n = 1; n < levels; n++) schema = { not: schema };
+
+  expect(() => prepareJsonSchemaObjectPolicy(schema)).not.toThrow();
+  expect(() => prepareJsonSchemaObjectPolicy({ not: schema })).toThrow(/node depth/);
+  expect(() => prepareJsonSchemaObjectPolicy({ default: schema })).toThrow(/node depth/);
+  const allOf = Array.from({ length: patternCharacters / 1024 + 1 }, () => ({
+    pattern: 'a'.repeat(1024),
+  }));
+
+  expect(() => prepareJsonSchemaObjectPolicy({ allOf })).toThrow(/pattern budget/);
+  expect(() => prepareJsonSchemaObjectPolicy({ $defs: { child: { $id: '#' } } })).toThrow(
+    /Ambiguous/
+  );
 });

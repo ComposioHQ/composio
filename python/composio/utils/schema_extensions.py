@@ -93,7 +93,11 @@ def normalize_schema_extensions(
         result = {
             key: walk(
                 child,
-                dialect_child_position(position, key, child, draft),
+                "value"
+                if position == "schema"
+                and ignores_ref_siblings
+                and isinstance(value.get("$ref"), str)
+                else dialect_child_position(position, key, child, draft),
                 (*path, key),
                 draft,
                 literal or (position == "schema" and key in LITERAL_DATA_KEYWORDS),
@@ -286,7 +290,11 @@ def normalize_schema_extensions(
         for key, child in value.items():
             rewrite(
                 child,
-                dialect_child_position(position, key, child, draft),
+                "value"
+                if position == "schema"
+                and ignores_ref_siblings
+                and isinstance(value.get("$ref"), str)
+                else dialect_child_position(position, key, child, draft),
                 resource,
                 draft,
             )

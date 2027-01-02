@@ -1,7 +1,12 @@
 import { z } from 'zod/v3';
+import {
+  ignoresJsonSchemaReferenceSiblings,
+  isJsonSchemaKeywordActive,
+  jsonSchemaDraft,
+} from '@composio/json-schema-to-zod/schema-policy';
 import { CustomConnectionDataSchema } from './connectedAccountAuthStates.types';
 import { TransformToolSchemaModifier } from './modifiers.types';
-import { deduplicateJsonSchemaRequiredArrays } from '../utils/jsonSchema';
+import { normalizeToolSchema } from '../utils/jsonSchema';
 
 /**
  * Toolkit is the collection of tools,
@@ -16,17 +21,14 @@ export const ToolkitSchema = z.object({
 });
 export type Toolkit = z.infer<typeof ToolkitSchema>;
 
-// JSON Schema primitive types
-const JSONSchemaType = z.enum([
-  'string',
-  'number',
-  'integer',
-  'boolean',
-  'object',
-  'array',
-  'null',
-]);
-type JSONSchemaTypeName = z.infer<typeof JSONSchemaType>;
+/** A JSON Schema type name. A name JSON Schema does not define is a type no value has. */
+type JSONSchemaTypeName =
+  'string' | 'number' | 'integer' | 'boolean' | 'object' | 'array' | 'null' | (string & {});
+
+const JSONSchemaType = z.custom<JSONSchemaTypeName>(
+  value => typeof value === 'string',
+  'Expected a JSON Schema type name'
+);
 
 // JSON Schema property definition
 export interface JSONSchemaProperty {
@@ -148,7 +150,7 @@ class JsonSchemaObject<Shape extends z.ZodRawShape> extends z.ZodObject<Shape, '
     if (
       input.data &&
       Object.hasOwn(input.data, 'required') &&
-      !Array.isArray(input.data.required)
+      typeof input.data.required === 'boolean'
     ) {
       const data = { ...input.data };
 
@@ -164,7 +166,7 @@ class JsonSchemaObject<Shape extends z.ZodRawShape> extends z.ZodObject<Shape, '
 const jsonSchemaObject = <Shape extends z.ZodRawShape>(shape: Shape) =>
   new JsonSchemaObject(z.object(shape).passthrough()._def);
 
-export const JSONSchemaPropertySchema: z.ZodType<JSONSchemaProperty> = jsonSchemaObject({
+const propertyObject = jsonSchemaObject({
   type: z.union([JSONSchemaType, z.array(JSONSchemaType)]).optional(),
   description: z.string().optional(),
   anyOf: z.lazy(() => z.array(JSONSchemaValueSchema)).optional(),
@@ -210,8 +212,9 @@ export const JSONSchemaPropertySchema: z.ZodType<JSONSchemaProperty> = jsonSchem
   $defs: JSONSchemaValueMapSchema.optional(),
 });
 
-// Schema for parameters (input/output)
-const ParametersSchema = jsonSchemaObject({
+export const JSONSchemaPropertySchema: z.ZodType<JSONSchemaProperty> = propertyObject;
+
+const parameterObject = jsonSchemaObject({
   type: z.literal('object'),
   anyOf: z.array(JSONSchemaValueSchema).optional(),
   oneOf: z.array(JSONSchemaValueSchema).optional(),
@@ -238,7 +241,29 @@ const ParametersSchema = jsonSchemaObject({
   // both keywords; the parameters root must too.
   $defs: JSONSchemaValueMapSchema.optional(),
   definitions: JSONSchemaValueMapSchema.optional(),
-}).transform(deduplicateJsonSchemaRequiredArrays);
+});
+
+// Preserve ignored data where possible, including definition blocks used by references.
+const ParametersSchema = z.preprocess(source => {
+  const draft = jsonSchemaDraft(source);
+  const old = ignoresJsonSchemaReferenceSiblings(source);
+  const fields: z.ZodRawShape = propertyObject.shape;
+
+  return normalizeToolSchema(source, node => {
+    const ignored = old && typeof node.$ref === 'string';
+
+    for (const [key, value] of Object.entries(node)) {
+      if (
+        (ignored ||
+          !isJsonSchemaKeywordActive(key, draft) ||
+          (draft === '2020-12' && key === 'items' && Array.isArray(value))) &&
+        Object.hasOwn(fields, key) &&
+        !fields[key].safeParse(value).success
+      )
+        delete node[key];
+    }
+  });
+}, parameterObject);
 
 /**
  * Tool is a single action that can be performed by a toolkit.

@@ -40,6 +40,9 @@ jobs:
           uv pip install -e .
         working-directory: python
 
+      - name: Build the converter imported by core
+        run: pnpm --filter @composio/json-schema-to-zod build
+
       - name: Compare the SDKs
         run: |
           bun test/fixtures/json-schema/check-sdk-parity.ts --python python/.venv/bin/python

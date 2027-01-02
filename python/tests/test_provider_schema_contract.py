@@ -10,19 +10,18 @@ from decimal import Decimal
 from urllib.parse import unquote
 
 import pytest
+from composio.core.models.base import allow_tracking
+from composio.exceptions import JSONSchemaRefResolutionError
 from jsonschema import Draft7Validator
 from jsonschema.validators import extend, validator_for
 
-from composio.core.models.base import allow_tracking
-from composio.exceptions import JSONSchemaRefResolutionError
 from tests.fixtures.json_schema_conversion_corpus import (
-    load_provider_cases,
     load_default_mode_cases,
-    load_strict_cases,
+    load_provider_cases,
     load_rejection_cases,
+    load_strict_cases,
 )
 from tests.test_provider_argument_serialization import _make_tool, _matrix_invoke
-
 
 PROVIDERS = {
     "openai": ("composio.core.provider._openai", "OpenAIProvider"),
@@ -373,6 +372,7 @@ if SELECTED & {"openai_responses", "openai_agents"}:
     @pytest.mark.parametrize("case", load_strict_cases(), ids=lambda case: case.id)
     def test_native_strict_provider_projection_and_execution(name, case):
         from types import SimpleNamespace
+
         from openai.types.responses.response_output_item import ResponseFunctionToolCall
 
         module, class_name = PROVIDERS[name]
@@ -401,7 +401,7 @@ if SELECTED & {"openai_responses", "openai_agents"}:
                 (ValueError, TypeError),
                 match=(
                     "(?i)reference.*(?:cycle|progress)|unresolved.*reference"
-                    "|invalid json schema "
+                    "|invalid json schema required: expected |invalid json schema "
                     "(?:properties|patternProperties|dependencies|dependentSchemas): expected an object"
                 ),
             ):

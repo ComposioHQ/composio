@@ -1,6 +1,8 @@
 """The canonical corpus grades conversion, owned export, and argument aliases."""
 
 import copy
+import json
+from pathlib import Path
 
 import pytest
 from composio.utils.schema_converter import json_schema_to_pydantic_type
@@ -8,8 +10,9 @@ from composio.utils.shared import (
     alias_tool_input_schema,
     json_schema_from_pydantic_type,
     json_schema_to_model,
+    pydantic_model_from_param_schema,
 )
-from pydantic import TypeAdapter, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 
 from tests.fixtures.json_schema_conversion_corpus import (
     load_projection_cases,
@@ -142,3 +145,63 @@ def test_ground_truth_alias_projections_reject_unsupported_semantics(case):
 
     with pytest.raises(InvalidSchemaError):
         alias_tool_input_schema(case.schema_)
+
+
+_BOUNDARIES = json.loads(
+    (
+        Path(__file__).parents[2] / "test/fixtures/json-schema/boundary-cases.json"
+    ).read_text()
+)
+
+
+@pytest.mark.parametrize("schema", _BOUNDARIES["nonfinite"])
+def test_nonfinite_inputs(schema):
+    adapter = TypeAdapter(json_schema_to_pydantic_type(schema))
+    for n in (float("inf"), float("-inf"), float("nan")):
+        for value in (n, {"x": [n]}):
+            with pytest.raises(ValidationError):
+                adapter.validate_python(value)
+
+
+def test_public_model_properties():
+    cases = {case["id"]: case for case in _BOUNDARIES["cases"]}
+    recursive = cases["recursive-model"]
+    assert json_schema_to_model(recursive["schema"]).model_validate({"c": {}})
+    nested = cases["conjoined-model"]
+    model = json_schema_to_model(nested["schema"])
+    child = vars(model.model_validate(nested["instances"][1]))["nested"]
+    assert child.x == 1
+    fields = cases["public-field-names"]
+    legacy = pydantic_model_from_param_schema({"title": "Tool", **fields["schema"]})
+    data = fields["instances"][2]
+    instance = TypeAdapter(legacy).validate_python(data)
+    assert isinstance(instance, BaseModel)
+    assert instance.model_dump(by_alias=True, exclude_unset=True) == data
+
+
+def test_document_limits():
+    from composio.exceptions import InvalidSchemaError, JSONSchemaRefResolutionError
+
+    limits = _BOUNDARIES["limits"]
+    schema = True
+    for _ in range(limits["levels"] - 1):
+        schema = {"not": schema}
+    json_schema_to_pydantic_type(schema)
+    with pytest.raises(JSONSchemaRefResolutionError):
+        json_schema_to_pydantic_type({"not": schema})
+    with pytest.raises(InvalidSchemaError, match="pattern budget"):
+        json_schema_to_pydantic_type(
+            {
+                "allOf": [
+                    {"pattern": "a" * 1024}
+                    for _ in range(limits["patternCharacters"] // 1024 + 1)
+                ]
+            }
+        )
+    pattern = "(?=.)" + "".join(
+        r"[\p{L}" + chr(1224 + i) + "]" for i in range(limits["classes"])
+    )
+    adapter = TypeAdapter(
+        json_schema_to_pydantic_type({"pattern": pattern, "maxLength": 1000})
+    )
+    assert adapter.validate_python("a" * 100) == "a" * 100

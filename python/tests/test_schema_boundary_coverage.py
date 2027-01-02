@@ -3,9 +3,6 @@
 import copy
 
 import pytest
-from pydantic import TypeAdapter, ValidationError
-from referencing.exceptions import Unresolvable
-
 from composio.exceptions import InvalidSchemaError, JSONSchemaRefResolutionError
 from composio.utils import schema_extensions, schema_policy, schema_references
 from composio.utils.schema_converter import json_schema_to_pydantic_type
@@ -18,6 +15,8 @@ from composio.utils.schema_policy import prepare_json_schema_object_policy
 from composio.utils.schema_references import SchemaReferenceResolver
 from composio.utils.schema_shapes import InvalidKeywordError
 from composio.utils.shared import json_schema_to_model
+from pydantic import TypeAdapter, ValidationError
+from referencing.exceptions import Unresolvable
 
 
 @pytest.mark.parametrize("document", ["text", None])
@@ -95,8 +94,9 @@ def test_reference_rejects_invalid_utf8_anchor_and_non_schema_targets():
     resolver = SchemaReferenceResolver({"default": {"payload": 1}})
     with pytest.raises(InvalidSchemaError, match="Unresolved JSON Schema reference"):
         resolver.resolve("#%FF")
-    with pytest.raises(InvalidSchemaError, match="does not target a schema"):
+    with pytest.raises(InvalidSchemaError, match="does not target a schema") as exc:
         resolver.resolve("#/default/payload")
+    assert getattr(exc.value, "code", None) == "invalid-keyword"
     assert resolver.resolve("#/default/payload", require_schema=False) == 1
 
 
@@ -174,7 +174,7 @@ def test_explicit_reference_chains_stop_at_the_reference_graph_budget(monkeypatc
     }
     monkeypatch.setattr(schema_policy, "MAX_DEREFERENCED_NODES", 2)
     with pytest.raises(
-        JSONSchemaRefResolutionError, match="reference graph exceeds safety cap"
+        JSONSchemaRefResolutionError, match="declaration exceeds safety cap"
     ):
         prepare_json_schema_object_policy(source)
 

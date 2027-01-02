@@ -11,6 +11,7 @@ from composio.utils.json_schema import (
     MAX_DEREFERENCED_NODES,
     MAX_NODE_DEPTH,
 )
+from composio.utils.schema_contract_constants import MAX_DOCUMENT_PATTERN_LENGTH
 from composio.utils.schema_extensions import normalize_schema_extensions
 from composio.utils.schema_patterns import assert_schema_patterns
 from composio.utils.schema_positions import (
@@ -18,7 +19,6 @@ from composio.utils.schema_positions import (
     LITERAL_DATA_KEYWORDS,
     SchemaDraft,
     SchemaPosition,
-    _require_object,
     assert_finite_schema_numbers,
     check_supported_schema_keywords,
     declared_dialect,
@@ -81,8 +81,9 @@ def _relative_reference(target: str, base: str) -> str:
 def _reject_nonproductive_reference_cycles(
     schema: t.Any,
     resolver: SchemaReferenceResolver,
-    draft: SchemaDraft = "7",
-    conjoins_references: bool = True,
+    draft: SchemaDraft,
+    conjoins_references: bool,
+    check_target: t.Callable[[t.Any], None],
 ) -> t.Set[int]:
     """A reference cycle must move to a property or array element to terminate.
 
@@ -102,8 +103,6 @@ def _reject_nonproductive_reference_cycles(
             raise InvalidSchemaError(
                 "Unsupported JSON Schema keyword '$schema': mixed resource dialects are not supported."
             )
-        check_supported_schema_keywords(node)
-        assert_schema_patterns(node)
         identity = id(node)
         if identity in active:
             raise InvalidSchemaError(
@@ -120,6 +119,7 @@ def _reject_nonproductive_reference_cycles(
         reference = node.get("$ref")
         if isinstance(reference, str):
             target = resolver.resolve(reference, node)
+            check_target(target)
             if (
                 isinstance(target, dict)
                 and not resolver.is_registered(target)
@@ -160,7 +160,6 @@ def _reject_nonproductive_reference_cycles(
         for keyword in ("dependencies", "dependentSchemas"):
             if not keyword_is_active(keyword, draft):
                 continue
-            _require_object(node, keyword)
             for branch in node.get(keyword, {}).values():
                 group(branch, active)
         checked.add(identity)
@@ -184,6 +183,8 @@ def _reject_nonproductive_reference_cycles(
             if not keyword_is_active(keyword, draft):
                 continue
             children = node.get(keyword)
+            if draft == "2020-12" and keyword == "items" and isinstance(children, list):
+                continue
             for child in children if isinstance(children, list) else [children]:
                 group(child)
 
@@ -206,14 +207,16 @@ def prepare_json_schema_object_policy(
     root_conjoins = not ignores_ref_siblings(root)
     assert_finite_schema_numbers(root)
     declaration_visits = 0
+    declared: set[int] = set()
+    pattern_size = 0
 
     def declarations(
         value: t.Any,
         position: SchemaPosition = "schema",
-        draft: SchemaDraft = "7",
+        draft: SchemaDraft = root_draft,
         depth: int = 0,
     ) -> None:
-        nonlocal declaration_visits
+        nonlocal declaration_visits, pattern_size
         if position == "value":
             return
         declaration_visits += 1
@@ -223,14 +226,8 @@ def prepare_json_schema_object_policy(
             )
         if isinstance(value, list):
             for index, child in enumerate(value):
-                if position == "schema-array":
-                    check_schema_position(child, str(index))
-                declarations(
-                    child,
-                    "schema" if position == "schema-array" else "value",
-                    draft,
-                    depth + 1,
-                )
+                check_schema_position(child, str(index))
+                declarations(child, "schema", draft, depth + 1)
         elif isinstance(value, dict):
             if position == "schema":
                 # Every declared dialect must be supported, even in a
@@ -238,9 +235,24 @@ def prepare_json_schema_object_policy(
                 if "$schema" in value:
                     declared_dialect(value["$schema"])
                 draft = json_schema_draft(value, draft)
-                check_schema_shape(value, draft)
-                check_supported_schema_keywords(value)
+                if id(value) in declared:
+                    return
+                declared.add(id(value))
+                if not root_conjoins and isinstance(value.get("$ref"), str):
+                    return
+                if draft == root_draft:
+                    check_schema_shape(value, draft)
+                    pattern_size += len(value.get("pattern", "")) + sum(
+                        len(key)
+                        for key in value.get("patternProperties", {})
+                        if isinstance(key, str)
+                    )
+                    if pattern_size > MAX_DOCUMENT_PATTERN_LENGTH:
+                        raise InvalidSchemaError(
+                            "Unsupported JSON Schema pattern: document pattern budget exceeded"
+                        )
                 assert_schema_patterns(value)
+                check_supported_schema_keywords(value)
             for key, child in value.items():
                 child_position = dialect_child_position(position, key, child, draft)
                 if child_position == "schema":
@@ -256,7 +268,7 @@ def prepare_json_schema_object_policy(
     declarations(schema, draft=root_draft)
     resolver = SchemaReferenceResolver(root)
     evaluated = _reject_nonproductive_reference_cycles(
-        schema, resolver, root_draft, root_conjoins
+        schema, resolver, root_draft, root_conjoins, declarations
     )
     promoted: t.Set[int] = set()
     contexts: t.Dict[int, dict] = {}
@@ -460,8 +472,6 @@ def prepare_json_schema_object_policy(
             return value
         if position == "schema":
             state = state._replace(draft=json_schema_draft(value, state.draft))
-            check_supported_schema_keywords(value)
-            assert_schema_patterns(value)
 
         reference = value.get("$ref") if position == "schema" else None
         if (
@@ -512,7 +522,9 @@ def prepare_json_schema_object_policy(
             same_scope = position == "schema" and key in _SAME_INSTANCE
             result[key] = walk(
                 child,
-                dialect_child_position(position, key, child, state.draft),
+                "value"
+                if not root_conjoins and isinstance(reference, str)
+                else dialect_child_position(position, key, child, state.draft),
                 depth + 1,
                 state._replace(
                     in_composition=state.in_composition

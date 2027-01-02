@@ -34,8 +34,8 @@ describe('public schema boundary contracts', () => {
     expect(result).toEqual(testCase.schema);
   });
 
-  it('ignores non-array required at the root and on properties without mutating input', () => {
-    const source = { type: 'object', required: 'x', properties: { x: { required: true } } };
+  it('ignores boolean required at the root and on properties without mutating input', () => {
+    const source = { type: 'object', required: false, properties: { x: { required: true } } };
     const original = structuredClone(source);
 
     expect(ToolSchema.shape.inputParameters.parse(source)).toEqual({
@@ -44,6 +44,29 @@ describe('public schema boundary contracts', () => {
     });
     expect(source).toEqual(original);
     expect(() => JSONSchemaPropertySchema.parse({ required: [1] })).toThrow();
+    expect(() => ToolSchema.shape.inputParameters.parse({ ...source, required: 'x' })).toThrow();
+    expect(JSONSchemaPropertySchema.parse({ type: 'file' })).toEqual({ type: 'file' });
+  });
+
+  it('ignores malformed inactive assertions while keeping reference targets', () => {
+    const source = {
+      type: 'object',
+      $schema: 'http://json-schema.org/draft-07/schema#',
+      $ref: '#/definitions/x',
+      definitions: { x: true },
+      properties: 2,
+    };
+    const parameters = ToolSchema.shape.inputParameters;
+
+    expect(parameters.parse(source)).toMatchObject({ definitions: { x: true } });
+    expect(parameters.safeParse({ ...source, $ref: undefined }).success).toBe(false);
+    expect(
+      parameters.parse({
+        type: 'object',
+        $schema: 'https://json-schema.org/draft/2020-12/schema',
+        properties: { x: { items: [1], additionalItems: 2 } },
+      })?.properties
+    ).toEqual({ x: {} });
   });
 
   it('preserves recursive boolean subschemas and extension metadata', () => {

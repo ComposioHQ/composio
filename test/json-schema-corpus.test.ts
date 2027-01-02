@@ -11,7 +11,7 @@ import {
   OFFICIAL_SUITE_REPOSITORY,
   pinnedUpstream,
 } from './fixtures/json-schema/run-official-suite';
-import { disagreement, deviationCount } from './fixtures/json-schema/check-sdk-parity';
+import { disagreement, verdict } from './fixtures/json-schema/check-sdk-parity';
 import {
   generatedSchemas,
   generatedFormats,
@@ -91,6 +91,8 @@ const contractSchema = z.object({
     leapSecondsAllowed: z.literal(true),
   }),
   limits: z.record(z.string(), count),
+  categories: z.record(z.string(), z.string()),
+  scripts: z.record(z.string(), z.string()),
   patterns: z.record(z.string(), count),
   errors: z.record(z.string(), z.string().min(1)),
 });
@@ -709,11 +711,11 @@ describe('SDK parity gate', () => {
     });
   });
 
-  it('counts missing and different official answers', () => {
-    expect(deviationCount(question, question.expected)).toBe(0);
-    expect(deviationCount(question, [false, true, false])).toBe(2);
-    expect(deviationCount(question, 'rejected')).toBe(3);
-    expect(deviationCount(question, 'crash: failure')).toBe(3);
+  it('distinguishes moved failures and construction rejection', () => {
+    expect(verdict(question.expected)).toBe('100');
+    expect(verdict([false, true, false])).toBe('010');
+    expect(verdict('rejected')).toBe('rejected');
+    expect(verdict([false])).toBe('0');
   });
 
   for (const generate of [generatedSchemas, generatedFormats, generatedPatterns]) {

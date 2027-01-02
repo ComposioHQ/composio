@@ -405,43 +405,57 @@
     },
     {
       "id": "invalid-value-enum",
-      "schema": { "enum": "red" },
+      "schema": {
+        "enum": "red"
+      },
       "error": "invalid-keyword",
       "keyword": "enum"
     },
     {
       "id": "invalid-value-uniqueItems",
-      "schema": { "uniqueItems": 1 },
+      "schema": {
+        "uniqueItems": 1
+      },
       "error": "invalid-keyword",
       "keyword": "uniqueItems"
     },
     {
       "id": "invalid-value-minLength",
-      "schema": { "minLength": -1 },
+      "schema": {
+        "minLength": -1
+      },
       "error": "invalid-keyword",
       "keyword": "minLength"
     },
     {
       "id": "invalid-value-minimum",
-      "schema": { "minimum": false },
+      "schema": {
+        "minimum": false
+      },
       "error": "invalid-keyword",
       "keyword": "minimum"
     },
     {
       "id": "invalid-value-exclusiveMaximum",
-      "schema": { "exclusiveMaximum": "1" },
+      "schema": {
+        "exclusiveMaximum": "1"
+      },
       "error": "invalid-keyword",
       "keyword": "exclusiveMaximum"
     },
     {
       "id": "invalid-value-multipleOf",
-      "schema": { "multipleOf": 0 },
+      "schema": {
+        "multipleOf": 0
+      },
       "error": "invalid-keyword",
       "keyword": "multipleOf"
     },
     {
       "id": "invalid-value-format",
-      "schema": { "format": 23 },
+      "schema": {
+        "format": 23
+      },
       "error": "invalid-keyword",
       "keyword": "format"
     },
@@ -449,46 +463,168 @@
       "id": "invalid-value-dependentRequired",
       "schema": {
         "$schema": "https://json-schema.org/draft/2020-12/schema",
-        "dependentRequired": { "a": ["b", 3] }
+        "dependentRequired": {
+          "a": ["b", 3]
+        }
       },
       "error": "invalid-keyword",
       "keyword": "dependentRequired"
     },
     {
       "id": "invalid-value-type",
-      "schema": { "type": ["number", 1] },
+      "schema": {
+        "type": ["number", 1]
+      },
       "error": "invalid-keyword",
       "keyword": "type"
     },
     {
       "id": "string-schema",
-      "schema": { "not": "bad" },
+      "schema": {
+        "not": "bad"
+      },
       "error": "invalid-keyword",
       "keyword": "not"
     },
     {
       "id": "null-schema",
-      "schema": { "items": null },
+      "schema": {
+        "items": null
+      },
       "error": "invalid-keyword",
       "keyword": "items"
     },
     {
       "id": "non-schema-in-allOf",
-      "schema": { "allOf": [true, 3] },
+      "schema": {
+        "allOf": [true, 3]
+      },
       "error": "invalid-keyword",
       "keyword": "1"
     },
     {
       "id": "non-schema-property",
-      "schema": { "properties": { "size": [] } },
+      "schema": {
+        "properties": {
+          "size": []
+        }
+      },
       "error": "invalid-keyword",
       "keyword": "size"
     },
     {
       "id": "non-schema-definition",
-      "schema": { "definitions": { "unused": null } },
+      "schema": {
+        "definitions": {
+          "unused": null
+        }
+      },
       "error": "invalid-keyword",
       "keyword": "unused"
+    },
+    {
+      "id": "required-text",
+      "schema": {
+        "type": "object",
+        "required": "x"
+      },
+      "error": "invalid-keyword",
+      "keyword": "required"
+    },
+    {
+      "id": "required-non-string",
+      "schema": {
+        "type": "object",
+        "required": [{}]
+      },
+      "error": "invalid-keyword",
+      "keyword": "required"
+    },
+    {
+      "id": "dependency-non-string",
+      "schema": {
+        "type": "object",
+        "dependencies": {
+          "a": [{}]
+        }
+      },
+      "error": "invalid-keyword",
+      "keyword": "dependencies"
+    },
+    {
+      "id": "defs-array",
+      "schema": {
+        "type": "object",
+        "$defs": [1]
+      },
+      "error": "invalid-schema-map",
+      "keyword": "$defs"
+    },
+    {
+      "id": "definitions-null",
+      "schema": {
+        "type": "object",
+        "definitions": null
+      },
+      "error": "invalid-schema-map",
+      "keyword": "definitions"
+    },
+    {
+      "id": "duplicate-unused-id",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "x": {
+            "$id": "urn:a"
+          },
+          "y": {
+            "$id": "urn:a#"
+          }
+        }
+      },
+      "error": "ambiguous-reference",
+      "keyword": "$id"
+    },
+    {
+      "id": "duplicate-unused-anchor",
+      "schema": {
+        "type": "object",
+        "$defs": {
+          "x": {
+            "$anchor": "A"
+          },
+          "y": {
+            "$anchor": "A"
+          }
+        }
+      },
+      "error": "ambiguous-reference",
+      "keyword": "$anchor"
+    },
+    {
+      "id": "non-array-prefix-items",
+      "schema": {
+        "type": "object",
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "prefixItems": {}
+      },
+      "keyword": "prefixItems",
+      "error": "invalid-keyword"
+    },
+    {
+      "id": "embedded-dialect-beside-draft-seven-ref",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$ref": "#/definitions/x",
+        "definitions": {
+          "x": true,
+          "unused": {
+            "$schema": "bogus"
+          }
+        }
+      },
+      "error": "unsupported-dialect",
+      "keyword": "$schema"
     }
   ]
 }

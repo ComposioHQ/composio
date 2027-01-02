@@ -1,4 +1,8 @@
-import { KEYWORD_VALUE_SHAPES } from './contract-constants';
+import {
+  KEYWORD_VALUE_SHAPES,
+  SCHEMA_MAP_KEYWORDS,
+  SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS,
+} from './contract-constants';
 import { isPlainObject } from './utils/is-plain-object';
 
 export class InvalidKeywordError extends Error {
@@ -7,6 +11,10 @@ export class InvalidKeywordError extends Error {
   constructor(keyword: string, expected: string) {
     super(`Invalid JSON Schema ${keyword}: expected ${expected}.`);
   }
+}
+
+class InvalidSchemaMapError extends Error {
+  readonly code = 'invalid-schema-map';
 }
 
 type Shape = {
@@ -21,6 +29,11 @@ type KeywordGroups = typeof KEYWORD_VALUE_SHAPES;
 
 const SHAPES = {
   array: { keywords: KEYWORD_VALUE_SHAPES.array, expected: 'an array', accepts: Array.isArray },
+  booleanOrStringArray: {
+    keywords: KEYWORD_VALUE_SHAPES.booleanOrStringArray,
+    expected: 'a boolean or an array of strings',
+    accepts: value => typeof value === 'boolean' || isStringArray(value),
+  },
   boolean: {
     keywords: KEYWORD_VALUE_SHAPES.boolean,
     expected: 'a boolean',
@@ -72,6 +85,21 @@ export const assertKeywordValues = (
   schema: Record<string, unknown>,
   isActive: (keyword: string) => boolean
 ): void => {
+  for (const keyword of [...SCHEMA_MAP_KEYWORDS, ...SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS]) {
+    const value = schema[keyword];
+
+    if (value === undefined || !isActive(keyword)) continue;
+
+    if (!isPlainObject(value))
+      throw new InvalidSchemaMapError(`Invalid JSON Schema ${keyword}: expected an object.`);
+
+    if (
+      SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS.some(key => key === keyword) &&
+      Object.values(value).some(entry => Array.isArray(entry) && !isStringArray(entry))
+    )
+      throw new InvalidKeywordError(keyword, 'arrays of strings');
+  }
+
   for (const [keyword, { expected, accepts }] of KEYWORD_SHAPES) {
     const value = Object.hasOwn(schema, keyword) ? schema[keyword] : undefined;
 

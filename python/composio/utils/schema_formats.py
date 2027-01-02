@@ -29,7 +29,7 @@ _SEGMENTS = rf"(?:/(?:[{_URI_CHARS}:@]|%[0-9A-Fa-f]{{2}})*)*"
 _URI = re.compile(
     r"[A-Za-z][A-Za-z0-9+.-]*:"
     rf"(?://(?:(?:[{_URI_CHARS}:]|%[0-9A-Fa-f]{{2}})*@)?"
-    rf"(?:\[(?:([0-9A-Fa-f:.]+)|v[0-9A-Fa-f]+\.[{_URI_CHARS}:]+)\]"
+    rf"(?:\[(?:([0-9A-Fa-f:.]+)|[vV][0-9A-Fa-f]+\.[{_URI_CHARS}:]+)\]"
     rf"|(?:[{_URI_CHARS}]|%[0-9A-Fa-f]{{2}})*)(?::[0-9]*)?{_SEGMENTS}"
     rf"|/?(?:(?:[{_URI_CHARS}:@]|%[0-9A-Fa-f]{{2}})+{_SEGMENTS})?)"
     rf"(?:\?(?:[{_URI_CHARS}:@/?]|%[0-9A-Fa-f]{{2}})*)?"

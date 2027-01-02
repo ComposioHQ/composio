@@ -26,8 +26,11 @@ const inputProperties: Record<string, JSONSchemaProperty | boolean> | undefined 
   tool.inputParameters?.properties;
 void inputProperties;
 
-// @ts-expect-error known JSON Schema keywords keep their concrete types
-const invalidType: JSONSchemaProperty = { type: 'date' };
+const extensionType: JSONSchemaProperty = { type: 'file' };
+void extensionType;
+
+// @ts-expect-error a type name must still be a string
+const invalidType: JSONSchemaProperty = { type: 5 };
 void invalidType;
 
 // @ts-expect-error recursive properties must contain JSON Schema nodes

@@ -3,16 +3,19 @@
 from __future__ import annotations
 
 import functools
+import itertools
 import re
 from dataclasses import dataclass, field
 
 from pydantic_core import SchemaError, SchemaValidator
 
 from composio.utils.schema_contract_constants import (
+    CATEGORIES,
     LARGE_QUANTIFIER_SPAN,
     MAX_FALLBACK_CHOICES,
     MAX_FALLBACK_DEGREE,
     MAX_FALLBACK_REPEAT_COUNT,
+    SCRIPTS,
 )
 
 
@@ -24,61 +27,6 @@ class UnsupportedProperty(UnsupportedPattern):
     """The property has no allowed ECMA-262 spelling."""
 
 
-def _aliases(entries: str) -> dict[str, str]:
-    result = {}
-    for pair in entries.split():
-        alias, name = pair.split(":")
-        result[alias] = result[name] = name
-    return result
-
-
-# Unicode PropertyValueAliases. Rust uses loose matching, but ECMA-262
-# requires exact case, underscores and property names.
-_CATEGORIES = _aliases("""
-Cased_Letter:LC Close_Punctuation:Pe Combining_Mark:M Connector_Punctuation:Pc
-Control:Cc Currency_Symbol:Sc Dash_Punctuation:Pd Decimal_Number:Nd Enclosing_Mark:Me
-Final_Punctuation:Pf Format:Cf Initial_Punctuation:Pi Letter:L Letter_Number:Nl
-Line_Separator:Zl Lowercase_Letter:Ll Mark:M Math_Symbol:Sm Modifier_Letter:Lm
-Modifier_Symbol:Sk Nonspacing_Mark:Mn Number:N Open_Punctuation:Ps Other:C
-Other_Letter:Lo Other_Number:No Other_Punctuation:Po Other_Symbol:So
-Paragraph_Separator:Zp Private_Use:Co Punctuation:P Separator:Z Space_Separator:Zs
-Spacing_Mark:Mc Surrogate:Cs Symbol:S Titlecase_Letter:Lt Unassigned:Cn
-Uppercase_Letter:Lu cntrl:Cc digit:Nd punct:P
-""")
-_SCRIPTS = _aliases("""
-Adlm:Adlam Aghb:Caucasian_Albanian Ahom:Ahom Arab:Arabic Armi:Imperial_Aramaic
-Armn:Armenian Avst:Avestan Bali:Balinese Bamu:Bamum Bass:Bassa_Vah Batk:Batak
-Beng:Bengali Bhks:Bhaiksuki Bopo:Bopomofo Brah:Brahmi Brai:Braille
-Bugi:Buginese Buhd:Buhid Cakm:Chakma Cans:Canadian_Aboriginal Cari:Carian Cham:Cham
-Cher:Cherokee Chrs:Chorasmian Copt:Coptic Cpmn:Cypro_Minoan Cprt:Cypriot Cyrl:Cyrillic
-Deva:Devanagari Diak:Dives_Akuru Dogr:Dogra Dsrt:Deseret Dupl:Duployan
-Egyp:Egyptian_Hieroglyphs Elba:Elbasan Elym:Elymaic Ethi:Ethiopic Gara:Garay
-Geor:Georgian Glag:Glagolitic Gong:Gunjala_Gondi Gonm:Masaram_Gondi Goth:Gothic
-Gran:Grantha Grek:Greek Gujr:Gujarati Gukh:Gurung_Khema Guru:Gurmukhi Hang:Hangul
-Hani:Han Hano:Hanunoo Hatr:Hatran Hebr:Hebrew Hira:Hiragana Hluw:Anatolian_Hieroglyphs
-Hmng:Pahawh_Hmong Hmnp:Nyiakeng_Puachue_Hmong Hung:Old_Hungarian Ital:Old_Italic
-Java:Javanese Kali:Kayah_Li Kana:Katakana Kawi:Kawi Khar:Kharoshthi Khmr:Khmer
-Khoj:Khojki Kits:Khitan_Small_Script Knda:Kannada Krai:Kirat_Rai Kthi:Kaithi
-Lana:Tai_Tham Laoo:Lao Latn:Latin Lepc:Lepcha Limb:Limbu Lina:Linear_A Linb:Linear_B
-Lisu:Lisu Lyci:Lycian Lydi:Lydian Mahj:Mahajani Maka:Makasar Mand:Mandaic
-Mani:Manichaean Marc:Marchen Medf:Medefaidrin Mend:Mende_Kikakui Merc:Meroitic_Cursive
-Mero:Meroitic_Hieroglyphs Mlym:Malayalam Modi:Modi Mong:Mongolian Mroo:Mro
-Mtei:Meetei_Mayek Mult:Multani Mymr:Myanmar Nagm:Nag_Mundari Nand:Nandinagari
-Narb:Old_North_Arabian Nbat:Nabataean Newa:Newa Nkoo:Nko Nshu:Nushu Ogam:Ogham
-Olck:Ol_Chiki Onao:Ol_Onal Orkh:Old_Turkic Orya:Oriya Osge:Osage Osma:Osmanya
-Ougr:Old_Uyghur Palm:Palmyrene Pauc:Pau_Cin_Hau Perm:Old_Permic Phag:Phags_Pa
-Phli:Inscriptional_Pahlavi Phlp:Psalter_Pahlavi Phnx:Phoenician Plrd:Miao
-Prti:Inscriptional_Parthian Qaac:Coptic Qaai:Inherited Rjng:Rejang Rohg:Hanifi_Rohingya
-Runr:Runic Samr:Samaritan Sarb:Old_South_Arabian Saur:Saurashtra Sgnw:SignWriting
-Shaw:Shavian Shrd:Sharada Sidd:Siddham Sind:Khudawadi Sinh:Sinhala
-Sogd:Sogdian Sogo:Old_Sogdian Sora:Sora_Sompeng Soyo:Soyombo Sund:Sundanese Sunu:Sunuwar
-Sylo:Syloti_Nagri Syrc:Syriac Tagb:Tagbanwa Takr:Takri Tale:Tai_Le Talu:New_Tai_Lue
-Taml:Tamil Tang:Tangut Tavt:Tai_Viet Telu:Telugu Tfng:Tifinagh Tglg:Tagalog
-Thaa:Thaana Thai:Thai Tibt:Tibetan Tirh:Tirhuta Tnsa:Tangsa Todr:Todhri
-Toto:Toto Tutg:Tulu_Tigalari Ugar:Ugaritic Vaii:Vai Vith:Vithkuqi Wara:Warang_Citi
-Wcho:Wancho Xpeo:Old_Persian Xsux:Cuneiform Yezi:Yezidi Yiii:Yi Zanb:Zanabazar_Square
-Zinh:Inherited Zyyy:Common Zzzz:Unknown
-""")
 # The Unicode grammar folds the complement of a property under /iu.
 # Rust complements the folded set. Restore the cross-property folds.
 _CROSS_FOLDS = {
@@ -151,7 +99,7 @@ def _class_ranges(body: str, flags: str) -> str:
     def collect(block: str) -> None:
         if not inside.isinstance_python(block):
             return
-        if outside.isinstance_python(block):
+        if len(block) > 1 and outside.isinstance_python(block):
             mid = len(block) // 2
             collect(block[:mid])
             collect(block[mid:])
@@ -163,7 +111,11 @@ def _class_ranges(body: str, flags: str) -> str:
 
     for block in _scalar_blocks():
         collect(block)
-    return "".join(_literal(chr(lo)) + "-" + _literal(chr(hi)) for lo, hi in ranges)
+    # Compact endpoints keep re's parser cheap for repeated property classes.
+    return "".join(
+        re.escape(chr(lo)) + ("-" + re.escape(chr(hi)) if hi != lo else "")
+        for lo, hi in ranges
+    )
 
 
 @dataclass(frozen=True)
@@ -200,6 +152,7 @@ class _Translator:
         self.flags = flags[1] if flags else ""
         self.pattern = pattern[len(flags[0]) :] if flags else pattern
         self.fallback = fallback
+        self.fold = "(?i)" if "i" in self.flags else ""
         self.i = 0
         self.stack = [_Group()]
         self.has_names = False
@@ -217,7 +170,7 @@ class _Translator:
             raise UnsupportedProperty
         self.i = match.end()
         script = match[1] in ("sc", "Script")
-        name = (_SCRIPTS if script else _CATEGORIES).get(match[2])
+        name = (SCRIPTS if script else CATEGORIES).get(match[2])
         if not name:
             raise UnsupportedProperty
         if name == "Cs":
@@ -286,13 +239,17 @@ class _Translator:
             self.named_reference = True
         return _literal(_CONTROLS.get(c, c)), False
 
-    def bracket(self, body: str, negated: bool = False) -> str:
+    def bracket(self, body: str, negated: bool = False, properties: str = "") -> str:
+        if self.fallback and body and (self.fold or "\\p" in body or "[" in body):
+            body = _class_ranges(body, self.fold)
+        # A property often already covers a class's extra literal.
         if (
-            self.fallback
-            and body
-            and ("i" in self.flags or "\\p" in body or "[" in body)
+            properties
+            and re.fullmatch(r"\\U[0-9a-f]{8}", body)
+            and re.fullmatch("[" + properties + "]", chr(int(body[2:], 16)))
         ):
-            body = _class_ranges(body, "(?i)" if "i" in self.flags else "")
+            body = ""
+        body += properties
         if not body:
             body = _ANY
             negated = not negated
@@ -314,14 +271,23 @@ class _Translator:
         negated = s.startswith("^", self.i)
         self.i += int(negated)
         body = []
+        properties = []
         previous_set = False
         while self.i < len(s):
             c = s[self.i]
             self.i += 1
             if c == "]":
-                return self.bracket("".join(body), negated)
+                # Rust strings cannot contain surrogate code points.
+                text = re.sub(
+                    r"\\U0000d[89a-f]..(?:-\\U0000d[89a-f]..)?", "", "".join(body)
+                )
+                return self.bracket(text, negated, "".join(properties))
             if c == "\\":
+                prop = self.fallback and s.startswith(("p", "P"), self.i)
                 text, previous_set = self.escape(True)
+                if prop and text:
+                    properties.append(_class_ranges(text, self.fold))
+                    text = ""
             else:
                 # Annex B treats a dash next to a class escape as a literal.
                 next_set = (
@@ -518,7 +484,21 @@ class _Translator:
             degree <= MAX_FALLBACK_DEGREE
             and self.choices * branches <= MAX_FALLBACK_CHOICES
         )
+        if self.fallback:
+            out = _compact_classes(out)
         return Translation(flags + "".join(out), self.safe, minimum, maximum, run)
+
+
+def _compact_classes(tokens: list[str]) -> list[str]:
+    """Compile repeated expanded classes once, keeping the final atom quantifiable."""
+    result = []
+    for token, group in itertools.groupby(tokens):
+        n = len(list(group))
+        if n > 2 and token.startswith("["):
+            result.extend((token, "{" + str(n - 1) + "}", token))
+        else:
+            result.extend([token] * n)
+    return result
 
 
 @functools.lru_cache(maxsize=1024)
