@@ -32,6 +32,7 @@ jobs:
       cli_windows: ${{ steps.scope.outputs.cli_windows }}
       py_test: ${{ steps.scope.outputs.py_test }}
       py_check: ${{ steps.scope.outputs.py_check }}
+      sdk_parity: ${{ steps.scope.outputs.sdk_parity }}
       docs_tests: ${{ steps.scope.outputs.docs_tests }}
       docs_typescript_check: ${{ steps.scope.outputs.docs_typescript_check }}
       docs_python_snippets: ${{ steps.scope.outputs.docs_python_snippets }}
@@ -55,7 +56,7 @@ jobs:
           PR_AUTHOR: ${{ github.event.pull_request.user.login }}
         run: |
           scopes=$(bash .github/scripts/ci/affected.sh "$BASE_SHA" \
-            ts-test ts-typecheck ts-build ts-examples cli-check py-test py-check)
+            ts-test ts-typecheck ts-build ts-examples cli-check py-test py-check sdk-parity)
           # The docs, release tooling and Windows archive suites check a proposed change,
           # so they run on pull requests only. A push leaves their outputs unset, which
           # skips them.
@@ -114,6 +115,11 @@ jobs:
     secrets:
       COMPOSIO_API_KEY: ${{ secrets.COMPOSIO_API_KEY }}
 
+  sdk-parity:
+    needs: scope
+    if: needs.scope.outputs.sdk_parity == 'true'
+    uses: ./.github/workflows/sdk.parity.yml
+
   # One job of docs.check.yml per docs scope; the workflow runs when any of them is touched.
   docs-check:
     needs: scope
@@ -160,6 +166,7 @@ jobs:
       - cli-check
       - py-test
       - py-check
+      - sdk-parity
       - docs-check
       - sdk-release-check
     runs-on: ubuntu-latest

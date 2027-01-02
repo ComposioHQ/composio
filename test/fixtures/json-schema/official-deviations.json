@@ -1,0 +1,440 @@
+{
+  "reasons": [
+    {
+      "id": "closed-objects",
+      "contractSection": 4,
+      "reason": "An object with named properties rejects undeclared names.",
+      "groups": {
+        "additionalProperties.json": {
+          "additionalProperties are allowed by default": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "dependentSchemas.json": {
+          "dependent subschema incompatible with root": {
+            "2020-12": 1
+          },
+          "dependent subschema incompatible with root (dependencies)": {
+            "draft-07": 1
+          }
+        },
+        "not.json": {
+          "forbidden property": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "properties.json": {
+          "object properties validation": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "unevaluatedProperties.json": {
+          "property is evaluated in an uncle schema to unevaluatedProperties": {
+            "2020-12": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "draft-07-composed-references",
+      "contractSection": 4,
+      "reason": "Each referenced branch of a Draft 7 composition closes on its own names, so the composition rejects what its branches declare together.",
+      "groups": {
+        "id-legacy.json": {
+          "refs with relative uris and defs": {
+            "draft-07": 1
+          },
+          "relative refs with absolute uris and defs": {
+            "draft-07": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "asserted-formats",
+      "contractSection": 6,
+      "reason": "The listed formats and contentEncoding are assertions, where the suite treats them as annotations by default.",
+      "groups": {
+        "content.json": {
+          "validation of binary string-encoding": {
+            "2020-12": 1
+          },
+          "validation of binary-encoded media type documents": {
+            "2020-12": 1
+          },
+          "validation of binary-encoded media type documents with schema": {
+            "2020-12": 1
+          }
+        },
+        "format-date-time.json": {
+          "date-time annotation": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-date.json": {
+          "date format annotation": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-duration.json": {
+          "duration format annotation": {
+            "2020-12": 1
+          }
+        },
+        "format-email.json": {
+          "email format annotation": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-hostname.json": {
+          "hostname format annotation": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-ipv4.json": {
+          "ipv4 format annotation": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-ipv6.json": {
+          "ipv6 format": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-time.json": {
+          "time format": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-uri.json": {
+          "uri format annotation": {
+            "draft-07": 1,
+            "2020-12": 1
+          }
+        },
+        "format-uuid.json": {
+          "uuid format annotation": {
+            "2020-12": 1
+          }
+        }
+      }
+    },
+    {
+      "id": "annotation-formats",
+      "contractSection": 6,
+      "reason": "A format outside the list is an annotation, where the suite grades an implementation that asserts it.",
+      "groups": {
+        "format-idn-email.json": {
+          "validation of an internationalized e-mail addresses": {
+            "draft-07": 8,
+            "2020-12": 8
+          }
+        },
+        "format-idn-hostname.json": {
+          "validation of internationalized host names": {
+            "draft-07": 46,
+            "2020-12": 46
+          },
+          "validation of separators in internationalized host names": {
+            "draft-07": 12,
+            "2020-12": 12
+          }
+        },
+        "format-iri-reference.json": {
+          "validation of IRI References": {
+            "draft-07": 10,
+            "2020-12": 10
+          }
+        },
+        "format-iri.json": {
+          "validation of IRIs": {
+            "draft-07": 15,
+            "2020-12": 15
+          }
+        },
+        "format-json-pointer.json": {
+          "validation of JSON-pointers (JSON String Representation)": {
+            "draft-07": 12,
+            "2020-12": 12
+          }
+        },
+        "format-regex.json": {
+          "validation of regular expressions": {
+            "draft-07": 6,
+            "2020-12": 6
+          }
+        },
+        "format-relative-json-pointer.json": {
+          "validation of Relative JSON Pointers (RJP)": {
+            "draft-07": 14,
+            "2020-12": 14
+          }
+        },
+        "format-uri-reference.json": {
+          "validation of URI References": {
+            "draft-07": 14,
+            "2020-12": 14
+          }
+        },
+        "format-uri-template.json": {
+          "validation of URI-Templates": {
+            "draft-07": 21,
+            "2020-12": 21
+          }
+        }
+      }
+    },
+    {
+      "id": "hostname-syntax",
+      "contractSection": 6,
+      "reason": "hostname checks letter, digit, and hyphen labels. It allows a trailing dot and does not decode punycode.",
+      "groups": {
+        "format-hostname.json": {
+          "validation of host names": {
+            "draft-07": 1,
+            "2020-12": 1
+          },
+          "validation of A-label (punycode) host names": {
+            "draft-07": 23,
+            "2020-12": 23
+          }
+        }
+      }
+    },
+    {
+      "id": "no-remote-schemas",
+      "contractSection": 3,
+      "reason": "The SDKs never fetch a schema, so a reference to a remote document fails at construction.",
+      "groups": {
+        "anchor-legacy.json": {
+          "anchor within remote ref": {
+            "draft-07": 2
+          },
+          "Location-independent identifier in remote ref": {
+            "draft-07": 2
+          },
+          "$ref to $ref finds detached $anchor": {
+            "draft-07": 2
+          }
+        },
+        "anchor.json": {
+          "anchor within remote ref": {
+            "2020-12": 2
+          },
+          "Location-independent identifier in remote ref": {
+            "2020-12": 2
+          },
+          "$ref to $ref finds detached $anchor": {
+            "2020-12": 2
+          }
+        },
+        "id-legacy.json": {
+          "base URI change - change folder": {
+            "draft-07": 2
+          },
+          "base URI change - change folder in subschema": {
+            "draft-07": 2
+          },
+          "remote HTTP ref with different $id": {
+            "draft-07": 2
+          },
+          "remote HTTP ref with different URN $id": {
+            "draft-07": 2
+          },
+          "remote HTTP ref with nested absolute ref": {
+            "draft-07": 2
+          }
+        },
+        "id.json": {
+          "base URI change": {
+            "draft-07": 2,
+            "2020-12": 2
+          },
+          "base URI change - change folder": {
+            "2020-12": 2
+          },
+          "base URI change - change folder in subschema": {
+            "2020-12": 2
+          },
+          "retrieved nested refs resolve relative to their URI not $id": {
+            "draft-07": 2,
+            "2020-12": 2
+          },
+          "remote HTTP ref with different $id": {
+            "2020-12": 2
+          },
+          "remote HTTP ref with different URN $id": {
+            "2020-12": 2
+          },
+          "remote HTTP ref with nested absolute ref": {
+            "2020-12": 2
+          }
+        },
+        "ref-legacy.json": {
+          "fragment within remote ref": {
+            "draft-07": 2
+          },
+          "ref within remote ref": {
+            "draft-07": 2
+          },
+          "root ref in remote ref": {
+            "draft-07": 3
+          },
+          "remote ref with ref to definitions": {
+            "draft-07": 2
+          }
+        },
+        "ref.json": {
+          "Recursive references between schemas": {
+            "draft-07": 2,
+            "2020-12": 2
+          },
+          "remote ref": {
+            "draft-07": 2,
+            "2020-12": 2
+          },
+          "fragment within remote ref": {
+            "2020-12": 2
+          },
+          "ref within remote ref": {
+            "2020-12": 2
+          },
+          "root ref in remote ref": {
+            "2020-12": 3
+          },
+          "remote ref with ref to defs": {
+            "2020-12": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "dynamic-references",
+      "contractSection": 1,
+      "reason": "$dynamicRef and $dynamicAnchor are unsupported and fail at construction.",
+      "groups": {
+        "dynamicRef.json": {
+          "A $dynamicRef to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor (2020)": {
+            "2020-12": 2
+          },
+          "A $dynamicRef resolves to the first $dynamicAnchor still in scope that is encountered when the schema is evaluated (2020)": {
+            "2020-12": 2
+          },
+          "A $dynamicRef with intermediate scopes that don't include a matching $dynamicAnchor does not affect dynamic scope resolution (2020)": {
+            "2020-12": 2
+          },
+          "An $anchor with the same name as a $dynamicAnchor is not used for dynamic scope resolution (2020)": {
+            "2020-12": 1
+          },
+          "after leaving a dynamic scope, it is not used by a $dynamicRef (2020)": {
+            "2020-12": 3
+          },
+          "strict-tree schema, guards against misspelled properties (2020)": {
+            "2020-12": 2
+          },
+          "tests for implementation dynamic anchor and reference link (2020)": {
+            "2020-12": 3
+          },
+          "$ref and $dynamicAnchor are independent of order - $defs first (2020)": {
+            "2020-12": 3
+          },
+          "$ref and $dynamicAnchor are independent of order - $ref first (2020)": {
+            "2020-12": 3
+          },
+          "$ref to $dynamicRef finds detached $dynamicAnchor (2020)": {
+            "2020-12": 2
+          },
+          "$dynamicRef skips over intermediate resources - direct reference (2020)": {
+            "2020-12": 2
+          },
+          "$dynamicRef avoids the root of each schema, but scopes are still registered (2020)": {
+            "2020-12": 2
+          },
+          "A $dynamicRef to an $anchor in the same schema resource behaves like a normal $ref to an $anchor": {
+            "2020-12": 2
+          },
+          "A $ref to a $dynamicAnchor in the same schema resource behaves like a normal $ref to an $anchor": {
+            "2020-12": 2
+          },
+          "A $dynamicRef without anchor in fragment behaves identical to $ref": {
+            "2020-12": 2
+          },
+          "A $dynamicRef without a matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor": {
+            "2020-12": 1
+          },
+          "A $dynamicRef with a non-matching $dynamicAnchor in the same schema resource behaves like a normal $ref to $anchor": {
+            "2020-12": 1
+          },
+          "A $dynamicRef that initially resolves to a schema with a matching $dynamicAnchor resolves to the first $dynamicAnchor in the dynamic scope": {
+            "2020-12": 2
+          },
+          "A $dynamicRef that initially resolves to a schema without a matching $dynamicAnchor behaves like a normal $ref to $anchor": {
+            "2020-12": 1
+          },
+          "multiple dynamic paths to the $dynamicRef keyword (2020)": {
+            "2020-12": 4
+          },
+          "$dynamicRef points to a boolean schema": {
+            "2020-12": 2
+          }
+        },
+        "unevaluatedItems.json": {
+          "unevaluatedItems with $dynamicRef (2020-12)": {
+            "2020-12": 2
+          }
+        },
+        "unevaluatedProperties.json": {
+          "unevaluatedProperties with $dynamicRef (2020)": {
+            "2020-12": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "custom-dialects",
+      "contractSection": 1,
+      "reason": "A $schema outside the supported list fails at construction.",
+      "groups": {
+        "vocabulary.json": {
+          "schema that uses custom metaschema with no validation vocabulary": {
+            "2020-12": 3
+          },
+          "ignore unrecognized optional vocabulary (dynamic anchor)": {
+            "2020-12": 2
+          }
+        }
+      }
+    },
+    {
+      "id": "checked-defaults",
+      "contractSection": 9,
+      "reason": "A default that fails its own schema is rejected at construction.",
+      "groups": {
+        "default.json": {
+          "invalid type for default": {
+            "draft-07": 2,
+            "2020-12": 2
+          },
+          "invalid string value for default": {
+            "draft-07": 2,
+            "2020-12": 2
+          },
+          "the default keyword does not do anything if the property is missing": {
+            "draft-07": 3,
+            "2020-12": 3
+          }
+        }
+      }
+    }
+  ]
+}

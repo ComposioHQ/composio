@@ -29,6 +29,7 @@ Prefix a glob with `!` to exclude matching files from that scope. Git applies ex
 | `cli-check`             | `cli.check.yml` (CLI unit tests, install script tests) | yes          | yes            | yes             |
 | `py-test`               | `py.test.yml`                                          | yes          | yes            | yes             |
 | `py-check`              | `py.check.yaml`                                        | yes          | yes            | yes             |
+| `sdk-parity`            | `sdk.parity.yml`                                       | yes          | yes            | yes             |
 | `docs-tests`            | `docs.check.yml`, job `test`                           | yes          | no             | yes             |
 | `docs-typescript-check` | `docs.check.yml`, job `typescript-check`               | yes          | no             | yes             |
 | `docs-python-snippets`  | `docs.check.yml`, job `python-snippets`                | yes          | no             | yes             |

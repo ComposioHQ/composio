@@ -336,5 +336,6 @@ test('the CI gate skips the published-package docs suites only for release app P
     'cli_check=false',
     'py_test=false',
     'py_check=false',
+    'sdk_parity=false',
   ]);
 });

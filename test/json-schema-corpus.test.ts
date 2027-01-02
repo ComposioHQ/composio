@@ -11,6 +11,12 @@ import {
   OFFICIAL_SUITE_REPOSITORY,
   pinnedUpstream,
 } from './fixtures/json-schema/run-official-suite';
+import { disagreement, deviationCount } from './fixtures/json-schema/check-sdk-parity';
+import {
+  generatedSchemas,
+  generatedFormats,
+  generatedPatterns,
+} from './fixtures/json-schema/generate-parity-cases';
 import { forEachSchema, UnsupportedDialectError } from './json-schema-oracle';
 
 const root = path.join(import.meta.dir, '..');
@@ -74,6 +80,7 @@ const contractSchema = z.object({
     annotation: keywordList,
     literalData: keywordList,
     unsupported: keywordList,
+    valueShapes: z.record(z.string(), keywordList),
     inactive: z.record(z.string(), keywordList),
   }),
   formats: z.object({
@@ -494,6 +501,17 @@ describe('shared JSON Schema data contracts', () => {
     }
   });
 
+  it('rejects a malformed keyword for every value shape', () => {
+    const rows = shaped('rejection').filter(row => row.error === 'invalid-keyword');
+    const covered = new Set(rows.map(row => row.keyword));
+
+    for (const [shape, names] of Object.entries(contract.keywords.valueShapes))
+      expect(
+        names.some(name => covered.has(name)),
+        shape
+      ).toBe(true);
+  });
+
   it('uses unsupported vocabulary only in rows that expect its rejection', () => {
     const unsupported = new Set(contract.keywords.unsupported);
 
@@ -656,4 +674,57 @@ describe('shared JSON Schema data contracts', () => {
         String(movable)
       ).toThrow();
   });
+});
+
+describe('SDK parity gate', () => {
+  const question = {
+    id: 'integer',
+    schema: { type: 'integer' },
+    instances: [0, false, '1'],
+    expected: [true, false, false],
+  };
+
+  it('accepts agreement on construction and on every instance', () => {
+    expect(disagreement(question, 'rejected', 'rejected')).toBeUndefined();
+    expect(disagreement(question, question.expected, [...question.expected])).toBeUndefined();
+  });
+
+  it('keeps only the first differing instance', () => {
+    expect(disagreement(question, question.expected, [true, true, true])).toEqual({
+      question: { ...question, instances: [false] },
+      verdict: 'TypeScript rejects, Python accepts',
+    });
+  });
+
+  it('reports construction failures and even identical crashes without instances', () => {
+    const empty = { ...question, instances: [] };
+
+    expect(disagreement(question, 'rejected', question.expected)).toEqual({
+      question: empty,
+      verdict: 'TypeScript rejected, Python builds a model',
+    });
+    expect(disagreement(question, 'crash: failure', 'crash: failure')).toEqual({
+      question: empty,
+      verdict: 'TypeScript crash: failure, Python crash: failure',
+    });
+  });
+
+  it('counts missing and different official answers', () => {
+    expect(deviationCount(question, question.expected)).toBe(0);
+    expect(deviationCount(question, [false, true, false])).toBe(2);
+    expect(deviationCount(question, 'rejected')).toBe(3);
+    expect(deviationCount(question, 'crash: failure')).toBe(3);
+  });
+
+  for (const generate of [generatedSchemas, generatedFormats, generatedPatterns]) {
+    it(`${generate.name} reproduces the same cases for each seed`, () => {
+      const first = generate(1, 5);
+      const other = generate(2, 5);
+
+      expect(generate(1, 5)).toEqual(first);
+      expect(other.map(({ schema, instances }) => [schema, instances])).not.toEqual(
+        first.map(({ schema, instances }) => [schema, instances])
+      );
+    });
+  }
 });

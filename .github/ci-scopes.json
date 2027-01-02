@@ -261,6 +261,26 @@
         "mise.lock"
       ]
     },
+    "sdk-parity": {
+      "workflow": "sdk.parity.yml",
+      "paths": [
+        "test/fixtures/json-schema/**",
+        "scripts/lib/**",
+        "ts/packages/json-schema-to-zod/src/**",
+        "ts/packages/json-schema-to-zod/package.json",
+        "python/composio/**",
+        "python/pyproject.toml",
+        "python/setup.py",
+        ".github/actions/setup-node-pnpm-bun/action.yml",
+        ".github/actions/setup-python-uv/action.yml",
+        ".github/workflows/sdk.parity.yml",
+        "package.json",
+        "pnpm-lock.yaml",
+        "pnpm-workspace.yaml",
+        "mise.toml",
+        "mise.lock"
+      ]
+    },
     "docs-tests": {
       "workflow": "docs.check.yml",
       "paths": [
