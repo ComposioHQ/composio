@@ -33,8 +33,7 @@
     "@openai/agents": "^0.21.0",
     "dotenv": "catalog:",
     "openai": "catalog:",
-    "zod": "catalog:",
-    "zod-to-json-schema": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "catalog:",

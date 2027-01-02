@@ -1,19 +1,10 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
+import { assertZodVersion } from '../src/zod-floor';
 
-afterEach(() => {
-  vi.doUnmock('zod/v4/core');
-  vi.resetModules();
-});
-
-describe('the entry point below the zod floor', () => {
-  it('refuses to load and names the floor', async () => {
-    vi.resetModules();
-    vi.doMock('zod/v4/core', async importOriginal => ({
-      ...(await importOriginal<object>()),
-      version: { major: 4, minor: 0, patch: 0 },
-    }));
-    await expect(import('../src/index')).rejects.toThrow(
-      '@composio/json-schema-to-zod requires zod >= 4.1.13; found 4.0.0'
+describe('the zod entry point', () => {
+  it('names the required range and the installed version', () => {
+    expect(() => assertZodVersion({ major: 5, minor: 0, patch: 0 })).toThrow(
+      '@composio/json-schema-to-zod requires zod ^4.6.7; found 5.0.0'
     );
   });
 

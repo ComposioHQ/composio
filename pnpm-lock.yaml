@@ -96,9 +96,6 @@ catalogs:
     zod:
       specifier: ^4.6.7
       version: 4.6.7
-    zod-to-json-schema:
-      specifier: ^3.25.2
-      version: 3.25.2
   mastra:
     '@ai-sdk/openai':
       specifier: 3.0.148
@@ -886,9 +883,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -1282,9 +1276,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@cloudflare/workers-types':
         specifier: 'catalog:'
@@ -1530,9 +1521,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.7
-      zod-to-json-schema:
-        specifier: 'catalog:'
-        version: 3.25.2(zod@4.6.7)
     devDependencies:
       '@types/bun':
         specifier: 'catalog:'
@@ -1893,8 +1881,8 @@ importers:
         specifier: ^4.6.7
         version: 4.6.7
       zod-floor:
-        specifier: npm:zod@4.1.13
-        version: zod@4.1.13
+        specifier: npm:zod@4.6.7
+        version: zod@4.6.7
 
   ts/packages/providers/anthropic:
     dependencies:
@@ -2276,7 +2264,7 @@ importers:
         specifier: ^7.30.3
         version: 7.30.5
       zod:
-        specifier: '>=4.1.13 <5'
+        specifier: ^4.6.7
         version: 4.6.7
     devDependencies:
       '@composio/core':
@@ -7278,6 +7266,7 @@ packages:
 
   openapi-typescript@7.13.0:
     resolution: {integrity: sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ==}
+    deprecated: openapi-typescript is in maintenance mode, and will not be getting any new updates or security fixes. please move to an alternative package.
     hasBin: true
     peerDependencies:
       typescript: ^5.x
@@ -8440,9 +8429,6 @@ packages:
 
   zod@3.25.76:
     resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
-
-  zod@4.1.13:
-    resolution: {integrity: sha512-AvvthqfqrAhNH9dnfmrfKzX5upOdjUVJYFqNSlkmGf64gRaTzlPwz99IHYnVs28qYAybvAlBV+H7pn0saFY4Ig==}
 
   zod@4.4.3:
     resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
@@ -14774,8 +14760,6 @@ snapshots:
       zod: 4.6.7
 
   zod@3.25.76: {}
-
-  zod@4.1.13: {}
 
   zod@4.4.3: {}
 

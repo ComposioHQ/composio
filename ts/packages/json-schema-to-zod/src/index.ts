@@ -1,6 +1,6 @@
 import { version } from 'zod/v4/core';
 
-import { ZOD_FLOOR, formatZodVersion, meetsZodFloor } from './zod-floor';
+import { assertZodVersion } from './zod-floor';
 
 export type * from './types';
 export {
@@ -18,8 +18,4 @@ export {
   type SchemaPosition,
 } from './schema-policy';
 
-if (!meetsZodFloor(version)) {
-  throw new Error(
-    `@composio/json-schema-to-zod requires zod >= ${formatZodVersion(ZOD_FLOOR)}; found ${formatZodVersion(version)}`
-  );
-}
+assertZodVersion(version);

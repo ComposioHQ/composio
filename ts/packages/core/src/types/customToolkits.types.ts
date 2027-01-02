@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 const CustomToolkitApiKeyFieldSchema = z.object({
   displayName: z.string().min(1).max(100).optional(),

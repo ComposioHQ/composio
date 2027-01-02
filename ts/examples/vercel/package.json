@@ -22,8 +22,7 @@
     "@modelcontextprotocol/sdk": "catalog:",
     "ai": "catalog:",
     "dotenv": "catalog:",
-    "zod": "catalog:",
-    "zod-to-json-schema": "catalog:"
+    "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:",

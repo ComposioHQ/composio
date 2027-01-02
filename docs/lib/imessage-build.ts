@@ -11,7 +11,7 @@ export interface BuildStage {
 }
 
 const shell = `import { experimental_createTool } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 export const sendMessage = experimental_createTool('SEND', {
   name: 'Send iMessage',
@@ -23,7 +23,7 @@ export const sendMessage = experimental_createTool('SEND', {
 `;
 
 const typed = `import { experimental_createTool } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 export const sendMessage = experimental_createTool('SEND', {
   name: 'Send iMessage',
@@ -38,7 +38,7 @@ export const sendMessage = experimental_createTool('SEND', {
 `;
 
 const full = `import { experimental_createTool } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { runAppleScript, SEND_SCRIPT } from './applescript';
 
 export const sendMessage = experimental_createTool('SEND', {
@@ -129,7 +129,7 @@ export const FILE_BUILDS: Record<string, { file: string; stages: BuildStage[] }>
       {
         title: 'Typed inputs',
         description:
-          'Declare the input schema with zod/v3, which the Composio custom-tool API expects.',
+          'Declare the input schema with zod@^4.6.7.',
         code: typed,
       },
       {

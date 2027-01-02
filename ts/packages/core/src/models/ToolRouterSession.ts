@@ -55,7 +55,7 @@ import {
   ConnectedAccountAclConfig,
 } from '../types/connectedAccounts.types';
 import { ACL_ONLY_FOR_SHARED_ERROR_FRAGMENT, serializeExperimentalForWire } from './Experimental';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { transform } from '../utils/transform';
 import { ToolkitConnectionStateSchema } from '../types/toolRouter.types';
 import {

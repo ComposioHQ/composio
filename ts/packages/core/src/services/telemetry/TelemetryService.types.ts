@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 export const TelemetryMetricSourceSchema = z.object({
   host: z
@@ -36,7 +36,10 @@ export const TelemetryPayloadSchema = z.object({
     .number()
     .describe('The timestamp of the function invocation in epoch seconds')
     .optional(),
-  props: z.record(z.any()).optional().describe('The properties of the function invocation'),
+  props: z
+    .record(z.string(), z.any())
+    .optional()
+    .describe('The properties of the function invocation'),
   source: TelemetryMetricSourceSchema.optional(),
   metadata: TelemetryMetricMetadataSchema.optional(),
   error: z

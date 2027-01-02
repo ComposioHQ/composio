@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { Auth } from '@composio/client';
 import type { Scope } from '@composio/client';
 import {
@@ -75,12 +75,10 @@ export const userDataPath = () => {
  * CLI; only the two fields the SDK consumes are validated, everything else is
  * carried through untouched.
  */
-const UserDataFileSchema = z
-  .object({
-    api_key: z.string().nullish(),
-    base_url: z.string().nullish(),
-  })
-  .passthrough();
+const UserDataFileSchema = z.looseObject({
+  api_key: z.string().nullish(),
+  base_url: z.string().nullish(),
+});
 
 export type UserDataFile = z.infer<typeof UserDataFileSchema>;
 

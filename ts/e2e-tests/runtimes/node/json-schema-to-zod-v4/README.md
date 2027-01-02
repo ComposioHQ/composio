@@ -4,7 +4,7 @@ Verifies that `@composio/json-schema-to-zod` works correctly with `zod@4`.
 
 ## Why This Exists
 
-The `@composio/json-schema-to-zod` package must support both Zod v3 and v4. This suite ensures:
+This suite checks the converter with Zod `^4.6.7`.
 
 - JSON Schema to Zod conversion works with Zod v4
 - All schema types (string, object, array, anyOf) convert correctly

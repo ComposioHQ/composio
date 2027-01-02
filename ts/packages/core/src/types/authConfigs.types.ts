@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 export const AuthConfigTypes = {
   CUSTOM: 'use_custom_auth',
@@ -70,11 +70,10 @@ export const CreateComposioManagedAuthConfigParamsSchema = z.object({
   type: z.literal('use_composio_managed_auth'),
   name: z.string().optional(),
   credentials: z
-    .object({
+    .looseObject({
       scopes: z.union([z.string(), z.array(z.string())]).optional(),
       user_scopes: z.union([z.string(), z.array(z.string())]).optional(),
     })
-    .passthrough()
     .optional(),
   toolAccessConfig: AuthConfigCreationToolAccessConfigSchema.optional(),
   isEnabledForToolRouter: z.boolean().optional(),
@@ -157,11 +156,10 @@ export type AuthConfigListResponse = z.infer<typeof AuthConfigListResponseSchema
 export const AuthCustomConfigUpdateParamsSchema = z.object({
   type: z.literal('custom'),
   credentials: z
-    .object({
+    .looseObject({
       scopes: z.union([z.string(), z.array(z.string())]).optional(),
       user_scopes: z.union([z.string(), z.array(z.string())]).optional(),
     })
-    .passthrough()
     .optional(),
   isEnabledForToolRouter: z.boolean().optional(),
   /**

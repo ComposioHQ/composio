@@ -265,7 +265,7 @@ const sentBody = (fetch: ReturnType<typeof createClient>['fetch']): Record<strin
   const init = fetch.mock.calls[0]?.[1];
 
   assert(typeof init?.body === 'string');
-  return z.record(z.unknown()).parse(JSON.parse(init.body));
+  return z.record(z.string(), z.unknown()).parse(JSON.parse(init.body));
 };
 
 describe('answering a call that required user input', () => {
@@ -540,7 +540,7 @@ const bodyOfCall = (fetch: ReturnType<typeof createClient>['fetch'], index: numb
   const init = fetch.mock.calls[index]?.[1];
 
   assert(typeof init?.body === 'string');
-  return z.record(z.unknown()).parse(JSON.parse(init.body));
+  return z.record(z.string(), z.unknown()).parse(JSON.parse(init.body));
 };
 
 const completed = { result_type: 'completed', data: { id: 'msg_1' }, error: null, log_id: 'log_1' };

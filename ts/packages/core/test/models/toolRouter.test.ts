@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { z } from 'zod';
-import { z as zodV3 } from 'zod/v3';
 import { ToolRouter } from '../../src/models/ToolRouter';
 import ComposioClient, {
   APIError,
@@ -2141,7 +2140,7 @@ describe('ToolRouter', () => {
           multiAccount: { maxAccountsPerToolkit: 1 },
         }).catch(e => e);
 
-        expect(error).toBeInstanceOf(zodV3.ZodError);
+        expect(error).toBeInstanceOf(z.ZodError);
         expect(error).not.toBeInstanceOf(ValidationError);
         expect(mockClient.toolRouter.session.create).not.toHaveBeenCalled();
       });
@@ -4922,7 +4921,7 @@ describe('ToolRouter', () => {
         const session = await toolRouter.use(sessionId);
         const error = await session.update({ expectedConfigVersion: 0 }).catch(e => e);
 
-        expect(error).toBeInstanceOf(zodV3.ZodError);
+        expect(error).toBeInstanceOf(z.ZodError);
         expect(error).not.toBeInstanceOf(ValidationError);
         expect(mockClient.toolRouter.session.patch).not.toHaveBeenCalled();
       });

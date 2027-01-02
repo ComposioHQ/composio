@@ -4,7 +4,7 @@ Verifies that `@composio/mastra` works correctly with `zod@4` in a Tool Router w
 
 ## Why This Exists
 
-Issue [#2109](https://github.com/ComposioHQ/composio/issues/2109) tracks Mastra integration support. The `@composio/mastra` provider must work with both Zod v3 and v4. This suite ensures:
+Issue [#2109](https://github.com/ComposioHQ/composio/issues/2109) tracks Mastra integration support. The `@composio/mastra` provider requires Zod `^4.6.7`. This suite checks the following behavior.
 
 - MastraProvider integrates correctly with Composio core
 - MCP client can connect to Composio's Tool Router endpoint

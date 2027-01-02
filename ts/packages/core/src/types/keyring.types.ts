@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 /**
  * A public JWK a secret can be sealed to. Fields keep their JWK names so a

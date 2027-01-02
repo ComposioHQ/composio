@@ -900,10 +900,16 @@ export class Triggers<TProvider extends BaseComposioProvider<unknown, unknown, u
 
     if (!parsedParams.success) {
       // Extract missing required parameters for a more helpful error message
+      const supplied: Record<string, unknown> = params;
       const missingParams = parsedParams.error.issues
-        .filter(issue => issue.code === 'invalid_type' && issue.received === 'undefined')
+        .filter(
+          issue =>
+            issue.code === 'invalid_type' &&
+            typeof issue.path[0] === 'string' &&
+            supplied?.[issue.path[0]] === undefined
+        )
         .map(issue => {
-          const paramName = issue.path[0] as string;
+          const paramName = String(issue.path[0]);
           const headerMap: Record<string, string> = {
             id: 'webhook-id',
             timestamp: 'webhook-timestamp',

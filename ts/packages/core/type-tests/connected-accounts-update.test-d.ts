@@ -6,7 +6,7 @@
  * accepting a status change mixed with an alias or credential update.
  */
 import type { ConnectedAccountPatchParams } from '@composio/client/resources/connected-accounts';
-import type { z } from 'zod/v3';
+import type { z } from 'zod';
 import {
   PatchConnectedAccountParamsSchema,
   type Composio,

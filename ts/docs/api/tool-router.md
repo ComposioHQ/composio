@@ -294,7 +294,7 @@ There are three ways to define custom tools:
 
 ```typescript
 import { experimental_createTool } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 const grep = experimental_createTool('GREP', {
   name: 'Grep Search',

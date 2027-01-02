@@ -152,7 +152,7 @@
     "zod": "catalog:"
   },
   "peerDependencies": {
-    "zod": ">=4.1.13 <5"
+    "zod": "^4.6.7"
   },
   "dependencies": {
     "@composio/client": "catalog:",

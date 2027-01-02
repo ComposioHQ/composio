@@ -1,4 +1,4 @@
-import z from 'zod/v3';
+import z from 'zod';
 
 export const MCPServerInstanceSchema = z.object({
   id: z.string(),
@@ -24,7 +24,6 @@ export const MCPConfigCreationParamsSchema = z.object({
   allowedTools: z.array(z.string()).optional(),
   manuallyManageConnections: z
     .boolean()
-    .default(false)
     .optional()
     .describe(
       `Whether to manually manage accounts. If true, you need to manage accounts manually connect user accounts. 
@@ -94,7 +93,6 @@ export interface MCPConfigCreateResponse extends MCPConfigResponse {
 export const MCPGetInstanceParamsSchema = z.object({
   manuallyManageConnections: z
     .boolean()
-    .default(false)
     .optional()
     .describe(
       `Whether to manually manage accounts. If true, you need to manage accounts manually connect user accounts. 

@@ -32,7 +32,7 @@
 
 import { isPlainObject } from './modifiers/FileToolModifier.utils.neutral';
 import { jsonSchemaToZod } from '@composio/json-schema-to-zod';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { JSONSchemaPropertySchema } from '../types/tool.types';
 import {
   isJsonSchemaKeywordActive,

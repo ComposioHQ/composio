@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { AuthSchemeTypes } from './authConfigs.types';
 
 export const ConnectionStatuses = {
@@ -485,7 +485,7 @@ const NoAuthConnectionDataSchema = z.discriminatedUnion('status', [
     expired_at: z.string().optional(),
   }).catchall(z.unknown()),
 ]);
-const CustomNoAuthConnectionDataSchema = BaseSchemeRaw.catchall(z.unknown());
+const CustomNoAuthConnectionDataSchema = BaseSchemeRaw;
 
 // CALCOM_AUTH
 const CalcomAuthBaseSchema = BaseSchemeRaw.extend({
@@ -596,7 +596,7 @@ const CustomServiceAccountConnectionDataSchema = z
     installation_id: z.string(),
     private_key: z.string(),
   })
-  .merge(BaseSchemeRaw)
+  .extend(BaseSchemeRaw.shape)
   .catchall(z.unknown());
 
 // SAML
@@ -683,7 +683,7 @@ const CustomDcrOauthConnectionDataSchema = z
     access_token: z.string(),
     client_id: z.string(),
   })
-  .merge(BaseSchemeRaw)
+  .extend(BaseSchemeRaw.shape)
   .catchall(z.unknown());
 
 export const ConnectionDataSchema = z.discriminatedUnion('authScheme', [

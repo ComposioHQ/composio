@@ -1,4 +1,4 @@
-import z from 'zod/v3';
+import z from 'zod';
 import { DEFAULT_TOOL_ROUTER_SESSION_FILES_MOUNT_ID } from '../utils/constants';
 
 export const ToolRouterSessionFilesMountListOptionsSchema = z.object({

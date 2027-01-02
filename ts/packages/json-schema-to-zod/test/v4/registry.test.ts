@@ -14,8 +14,9 @@ describe('v4 registry', () => {
   it('runs on a copy that meets the floor', () => {
     expect(meetsZodFloor(version)).toBe(true);
     expect(meetsZodFloor(ZOD_FLOOR)).toBe(true);
-    expect(meetsZodFloor({ major: 4, minor: 1, patch: 12 })).toBe(false);
+    expect(meetsZodFloor({ major: 4, minor: 6, patch: 6 })).toBe(false);
     expect(meetsZodFloor({ major: 4, minor: 0, patch: 0 })).toBe(false);
-    expect(meetsZodFloor({ major: 5, minor: 0, patch: 0 })).toBe(true);
+    expect(meetsZodFloor({ major: 4, minor: 7, patch: 0 })).toBe(true);
+    expect(meetsZodFloor({ major: 5, minor: 0, patch: 0 })).toBe(false);
   });
 });

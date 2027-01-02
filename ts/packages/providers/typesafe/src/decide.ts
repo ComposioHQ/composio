@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { ROUTING_QUESTION_ID, routingQuestion } from './compile';
 import { NONE_KEY, optionValues } from './keys';
 import {

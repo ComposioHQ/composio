@@ -1,4 +1,4 @@
-import { z } from 'zod/v3';
+import { z } from 'zod';
 
 export const SessionWebhookEventTypes = {
   BEFORE_EXECUTE: 'composio.session_hook.before_execute',
@@ -8,23 +8,21 @@ export const SessionWebhookEventTypes = {
 export type SessionWebhookEventType =
   (typeof SessionWebhookEventTypes)[keyof typeof SessionWebhookEventTypes];
 
-const SessionWebhookMetadataSchema = z
-  .object({
-    /** ID of the project */
-    project_id: z.string(),
-    /** ID of the session the call was made in */
-    session_id: z.string(),
-    /** ID of the user the session belongs to */
-    user_id: z.string(),
-    /** ID of the hook that sent this event, as set on the session */
-    hook_id: z.string(),
-    /**
-     * ID of the call. The `before_execute` and `after_execute` events for one
-     * call carry the same ID. Omitted by an API version that predates it.
-     */
-    tool_call_id: z.string().optional(),
-  })
-  .passthrough();
+const SessionWebhookMetadataSchema = z.looseObject({
+  /** ID of the project */
+  project_id: z.string(),
+  /** ID of the session the call was made in */
+  session_id: z.string(),
+  /** ID of the user the session belongs to */
+  user_id: z.string(),
+  /** ID of the hook that sent this event, as set on the session */
+  hook_id: z.string(),
+  /**
+   * ID of the call. The `before_execute` and `after_execute` events for one
+   * call carry the same ID. Omitted by an API version that predates it.
+   */
+  tool_call_id: z.string().optional(),
+});
 
 /**
  * Where an event came from. `hook_id` is the hook's id on the session, and
@@ -32,48 +30,42 @@ const SessionWebhookMetadataSchema = z
  */
 export type SessionWebhookMetadata = z.infer<typeof SessionWebhookMetadataSchema>;
 
-const SessionWebhookToolCallSchema = z
-  .object({
-    /** Slug of the toolkit (for example `gmail`) */
-    toolkit_slug: z.string(),
-    /** Slug of the tool (for example `GMAIL_SEND_EMAIL`) */
-    tool_slug: z.string(),
-    /** Version of the toolkit the tool runs from */
-    toolkit_version: z.string(),
-    /** ID of the connected account the call uses. Omitted when the call doesn't use one. */
-    connected_account_id: z.string().optional(),
-    /** The arguments the tool is called with */
-    arguments: z.record(z.unknown()),
-  })
-  .passthrough();
+const SessionWebhookToolCallSchema = z.looseObject({
+  /** Slug of the toolkit (for example `gmail`) */
+  toolkit_slug: z.string(),
+  /** Slug of the tool (for example `GMAIL_SEND_EMAIL`) */
+  tool_slug: z.string(),
+  /** Version of the toolkit the tool runs from */
+  toolkit_version: z.string(),
+  /** ID of the connected account the call uses. Omitted when the call doesn't use one. */
+  connected_account_id: z.string().optional(),
+  /** The arguments the tool is called with */
+  arguments: z.looseObject({}),
+});
 
 /** A tool call. */
 export type SessionWebhookToolCall = z.infer<typeof SessionWebhookToolCallSchema>;
 
-const SessionWebhookToolResponseSchema = z
-  .object({
-    /** The data the tool returned */
-    data: z.record(z.unknown()),
-    /** Error message when the tool failed, otherwise null */
-    error: z.string().nullable(),
-  })
-  .passthrough();
+const SessionWebhookToolResponseSchema = z.looseObject({
+  /** The data the tool returned */
+  data: z.looseObject({}),
+  /** Error message when the tool failed, otherwise null */
+  error: z.string().nullable(),
+});
 
 /** What a tool call returned. */
 export type SessionWebhookToolResponse = z.infer<typeof SessionWebhookToolResponseSchema>;
 
 const SessionWebhookHttpMethodSchema = z.enum(['GET', 'POST', 'PUT', 'DELETE', 'PATCH', 'HEAD']);
 
-const SessionWebhookHttpParameterSchema = z
-  .object({
-    /** Header or query parameter name */
-    name: z.string(),
-    /** Header or query parameter value */
-    value: z.string(),
-    /** Whether the parameter is a header or a query parameter */
-    type: z.enum(['header', 'query']),
-  })
-  .passthrough();
+const SessionWebhookHttpParameterSchema = z.looseObject({
+  /** Header or query parameter name */
+  name: z.string(),
+  /** Header or query parameter value */
+  value: z.string(),
+  /** Whether the parameter is a header or a query parameter */
+  type: z.enum(['header', 'query']),
+});
 
 const BinaryBodyUrlSchema = z.object({
   url: z.string(),
@@ -85,52 +77,44 @@ const BinaryBodyBase64Schema = z.object({
   content_type: z.string().optional(),
   url: z.never().optional(),
 });
-const BinaryBodySchema = z.union([
-  BinaryBodyUrlSchema.passthrough(),
-  BinaryBodyBase64Schema.passthrough(),
-]);
+const BinaryBodySchema = z.union([BinaryBodyUrlSchema.loose(), BinaryBodyBase64Schema.loose()]);
 
-const SessionWebhookHttpRequestSchema = z
-  .object({
-    /** Slug of the toolkit whose API is called (for example `github`) */
-    toolkit_slug: z.string(),
-    /** ID of the connected account the call uses. Omitted when the call doesn't use one. */
-    connected_account_id: z.string().optional(),
-    method: SessionWebhookHttpMethodSchema,
-    /** The endpoint as the agent gave it: a path relative to the toolkit's API base URL, or a full URL */
-    endpoint: z.string(),
-    /** Headers and query parameters the agent added. The credentials Composio adds are not included. */
-    parameters: z.array(SessionWebhookHttpParameterSchema),
-    /** The request body. Omitted when there is none or the request uploads a file. */
-    body: z.unknown().optional(),
-    /** The file the request uploads, as a URL or base64-encoded bytes. */
-    binary_body: BinaryBodySchema.optional(),
-  })
-  .passthrough();
+const SessionWebhookHttpRequestSchema = z.looseObject({
+  /** Slug of the toolkit whose API is called (for example `github`) */
+  toolkit_slug: z.string(),
+  /** ID of the connected account the call uses. Omitted when the call doesn't use one. */
+  connected_account_id: z.string().optional(),
+  method: SessionWebhookHttpMethodSchema,
+  /** The endpoint as the agent gave it: a path relative to the toolkit's API base URL, or a full URL */
+  endpoint: z.string(),
+  /** Headers and query parameters the agent added. The credentials Composio adds are not included. */
+  parameters: z.array(SessionWebhookHttpParameterSchema),
+  /** The request body. Omitted when there is none or the request uploads a file. */
+  body: z.unknown().optional(),
+  /** The file the request uploads, as a URL or base64-encoded bytes. */
+  binary_body: BinaryBodySchema.optional(),
+});
 
 /** A proxy call: an HTTP request to a toolkit's API. */
 export type SessionWebhookHttpRequest = z.infer<typeof SessionWebhookHttpRequestSchema>;
 
-const SessionWebhookHttpResponseSchema = z
-  .object({
-    /** HTTP status the app's API returned */
-    status: z.number(),
-    /** Headers the app's API returned. Credential values Composio added are redacted. */
-    headers: z.record(z.string()),
-    /** Response body the app's API returned. Omitted when it is binary. */
-    data: z.unknown().optional(),
-    /** The file the API returned, as a temporary download link. Present when the response is binary. */
-    binary_data: z
-      .object({
-        url: z.string(),
-        content_type: z.string(),
-        size: z.number(),
-        expires_at: z.string().optional(),
-      })
-      .passthrough()
-      .optional(),
-  })
-  .passthrough();
+const SessionWebhookHttpResponseSchema = z.looseObject({
+  /** HTTP status the app's API returned */
+  status: z.number(),
+  /** Headers the app's API returned. Credential values Composio added are redacted. */
+  headers: z.record(z.string(), z.string()),
+  /** Response body the app's API returned. Omitted when it is binary. */
+  data: z.unknown().optional(),
+  /** The file the API returned, as a temporary download link. Present when the response is binary. */
+  binary_data: z
+    .looseObject({
+      url: z.string(),
+      content_type: z.string(),
+      size: z.number(),
+      expires_at: z.string().optional(),
+    })
+    .optional(),
+});
 
 /** What a proxy call returned. */
 export type SessionWebhookHttpResponse = z.infer<typeof SessionWebhookHttpResponseSchema>;
@@ -147,20 +131,17 @@ const sessionWebhookEnvelopeFields = {
  * Sent before a call runs. `data.type` says whether it is a tool call
  * (`tool_call`) or a proxy call (`http_request`).
  */
-const SessionWebhookBeforeExecuteEventSchema = z
-  .object({
-    ...sessionWebhookEnvelopeFields,
-    type: z.literal(SessionWebhookEventTypes.BEFORE_EXECUTE),
-    data: z.discriminatedUnion('type', [
-      z
-        .object({ type: z.literal('tool_execute'), tool_call: SessionWebhookToolCallSchema })
-        .passthrough(),
-      z
-        .object({ type: z.literal('proxy_execute'), http_request: SessionWebhookHttpRequestSchema })
-        .passthrough(),
-    ]),
-  })
-  .passthrough();
+const SessionWebhookBeforeExecuteEventSchema = z.looseObject({
+  ...sessionWebhookEnvelopeFields,
+  type: z.literal(SessionWebhookEventTypes.BEFORE_EXECUTE),
+  data: z.discriminatedUnion('type', [
+    z.looseObject({ type: z.literal('tool_execute'), tool_call: SessionWebhookToolCallSchema }),
+    z.looseObject({
+      type: z.literal('proxy_execute'),
+      http_request: SessionWebhookHttpRequestSchema,
+    }),
+  ]),
+});
 
 export type SessionWebhookBeforeExecuteEvent = z.infer<
   typeof SessionWebhookBeforeExecuteEventSchema
@@ -170,28 +151,22 @@ export type SessionWebhookBeforeExecuteEvent = z.infer<
  * Sent after a call ran, with what it returned: `tool_response` for a tool
  * call, `http_response` for a proxy call.
  */
-const SessionWebhookAfterExecuteEventSchema = z
-  .object({
-    ...sessionWebhookEnvelopeFields,
-    type: z.literal(SessionWebhookEventTypes.AFTER_EXECUTE),
-    data: z.discriminatedUnion('type', [
-      z
-        .object({
-          type: z.literal('tool_execute'),
-          tool_call: SessionWebhookToolCallSchema,
-          tool_response: SessionWebhookToolResponseSchema,
-        })
-        .passthrough(),
-      z
-        .object({
-          type: z.literal('proxy_execute'),
-          http_request: SessionWebhookHttpRequestSchema,
-          http_response: SessionWebhookHttpResponseSchema,
-        })
-        .passthrough(),
-    ]),
-  })
-  .passthrough();
+const SessionWebhookAfterExecuteEventSchema = z.looseObject({
+  ...sessionWebhookEnvelopeFields,
+  type: z.literal(SessionWebhookEventTypes.AFTER_EXECUTE),
+  data: z.discriminatedUnion('type', [
+    z.looseObject({
+      type: z.literal('tool_execute'),
+      tool_call: SessionWebhookToolCallSchema,
+      tool_response: SessionWebhookToolResponseSchema,
+    }),
+    z.looseObject({
+      type: z.literal('proxy_execute'),
+      http_request: SessionWebhookHttpRequestSchema,
+      http_response: SessionWebhookHttpResponseSchema,
+    }),
+  ]),
+});
 
 export type SessionWebhookAfterExecuteEvent = z.infer<typeof SessionWebhookAfterExecuteEventSchema>;
 

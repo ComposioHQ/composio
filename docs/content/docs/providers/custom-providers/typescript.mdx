@@ -168,7 +168,7 @@ export class MyAgentProvider extends BaseAgenticProvider<AgentToolkit, AgentTool
 
 ## Build Zod schemas
 
-If your framework expects Zod v4 schemas, import `jsonSchemaToZod` or `jsonSchemaToZodShape` from `@composio/json-schema-to-zod/v4`. This entry builds classic Zod v4 schemas and requires Zod `4.1.13` or newer. It stores schema annotations in metadata so `z.toJSONSchema()` preserves them. The root `@composio/json-schema-to-zod` entry builds Zod v3 schemas.
+Install Zod `^4.6.7`. Import `jsonSchemaToZod` or `jsonSchemaToZodShape` from `@composio/json-schema-to-zod` to build Zod 4 schemas. Use `z.toJSONSchema()` to export the schema with its annotations.
 
 ## Support strict tool schemas
 

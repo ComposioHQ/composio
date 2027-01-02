@@ -18,7 +18,7 @@ import {
   type ToolExecuteResponse,
   type beforeExecuteModifier,
 } from '@composio/core';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { confidenceGate, shortlistTools } from './companion';
 import { compileTool, compileToolSet } from './compile';
 import { DEFAULT_MODEL, assertSettings, createAsk, decide, type Ask } from './decide';

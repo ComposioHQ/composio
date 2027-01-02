@@ -7,7 +7,7 @@
  */
 import type { ToolRouterInputRequest } from '../errors/ToolRouterErrors';
 import type { ToolRouterInputResponse } from '../types/toolRouter.types';
-import { z } from 'zod/v3';
+import { z } from 'zod';
 import { LOCAL_TOOL_PREFIX } from '../models/CustomTool';
 
 const MULTI_EXECUTE_TOOL_SLUG = 'COMPOSIO_MULTI_EXECUTE_TOOL';
@@ -49,7 +49,7 @@ export type ToolApprovalDecision = 'approve' | 'deny';
 const BatchInput = z.object({ tools: z.array(z.unknown()) });
 const BatchItem = z.object({
   tool_slug: z.string(),
-  arguments: z.record(z.unknown()).catch({}),
+  arguments: z.record(z.string(), z.unknown()).catch({}),
 });
 const DecisionChoice = z.object({ const: z.string() });
 const DecisionForm = z.object({

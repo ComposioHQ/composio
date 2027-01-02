@@ -138,7 +138,7 @@ def get_user_profile(input: UserLookupInput, ctx):
 <Tab value="TypeScript">
 ```typescript
 import { Composio, experimental_createTool } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 // ---cut---
 
 const profiles: Record<string, { name: string; email: string; tier: string }> = {
@@ -207,7 +207,7 @@ tools = session.tools()
 <Tab value="TypeScript">
 ```typescript
 import { Composio, experimental_createTool } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 declare const getUserProfile: ReturnType<typeof experimental_createTool>;
 const composio = new Composio({ apiKey: "your_api_key" });
@@ -369,7 +369,7 @@ def send_promo_email(input: PromoEmailInput, ctx):
 <Tab value="TypeScript">
 ```typescript
 import { Composio, experimental_createTool } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 // ---cut---
 
 const sendPromoEmail = experimental_createTool("SEND_PROMO_EMAIL", {
@@ -449,7 +449,7 @@ tools = session.tools()
 <Tab value="TypeScript">
 ```typescript
 import { Composio, experimental_createTool } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 declare const sendPromoEmail: ReturnType<typeof experimental_createTool>;
 const composio = new Composio({ apiKey: "your_api_key" });
@@ -586,7 +586,7 @@ import {
   experimental_createTool,
   experimental_createToolkit,
 } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 // ---cut---
 
 const userManagement = experimental_createToolkit("USER_MANAGEMENT", {
@@ -655,7 +655,7 @@ tools = session.tools()
 <Tab value="TypeScript">
 ```typescript
 import { Composio, experimental_createToolkit } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 declare const userManagement: ReturnType<typeof experimental_createToolkit>;
 const composio = new Composio({ apiKey: "your_api_key" });
@@ -772,7 +772,7 @@ print([tool.name for tool in tools])
 ```typescript
 import { Composio, experimental_createTool } from "@composio/core";
 import { OpenAIAgentsProvider } from "@composio/openai-agents";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 const composio = new Composio({
   apiKey: "your_api_key",
@@ -944,7 +944,7 @@ session = composio.use(
 <Tab value="TypeScript">
 ```typescript
 import { Composio, experimental_createTool } from "@composio/core";
-import { z } from "zod/v3";
+import { z } from "zod";
 
 declare const getUserProfile: ReturnType<typeof experimental_createTool>;
 const composio = new Composio({ apiKey: "your_api_key" });

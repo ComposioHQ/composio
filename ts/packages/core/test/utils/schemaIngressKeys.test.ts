@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { z } from 'zod/v3';
+import type { z } from 'zod';
 import { JSONSchemaPropertySchema, ToolSchema } from '../../src/types/tool.types';
 import { dereferenceJsonSchema } from '../../src/utils/jsonSchema';
 
@@ -171,11 +171,11 @@ describe('JSON Schema own property names at ingress', () => {
       ['properties', 'prototype'],
     ]);
 
-    const paths = (issues: z.ZodIssue[]): (string | number)[][] =>
+    const paths = (issues: z.ZodIssue[]): PropertyKey[][] =>
       issues.flatMap(issue => [
         issue.path,
         ...(issue.code === 'invalid_union'
-          ? issue.unionErrors.flatMap(error => paths(error.issues))
+          ? issue.errors.flatMap(branch => paths(branch).map(path => [...issue.path, ...path]))
           : []),
       ]);
 
