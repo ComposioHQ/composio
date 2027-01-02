@@ -1,0 +1,420 @@
+[
+  {
+    "id": "ascii-word",
+    "pattern": "^[\\w-]+$",
+    "accepted": ["A_3-"],
+    "rejected": ["é", "ſ", "٣"]
+  },
+  {
+    "id": "ascii-digit",
+    "pattern": "^\\d+$",
+    "accepted": ["12"],
+    "rejected": ["٣", "𝟛"]
+  },
+  {
+    "id": "inverse-classes",
+    "pattern": "^\\W\\D$",
+    "accepted": ["é٣"],
+    "rejected": ["x1"]
+  },
+  {
+    "id": "boundary",
+    "pattern": "\\bcat\\b",
+    "accepted": ["écaté"],
+    "rejected": ["cat9"]
+  },
+  {
+    "id": "whitespace",
+    "pattern": "^[\\s]+$",
+    "accepted": ["﻿ \u000b"],
+    "rejected": ["", "\u001c"]
+  },
+  {
+    "id": "non-space",
+    "pattern": "^\\S$",
+    "accepted": [""],
+    "rejected": ["﻿"]
+  },
+  {
+    "id": "dot",
+    "pattern": "^.$",
+    "accepted": ["😀"],
+    "rejected": ["\n", "\r", " ", " "]
+  },
+  {
+    "id": "posix",
+    "pattern": "^[[:alpha:]]$",
+    "accepted": ["a]", "[]"],
+    "rejected": ["a", "b"]
+  },
+  {
+    "id": "intersection",
+    "pattern": "^[a&&b]$",
+    "accepted": ["&", "a", "b"],
+    "rejected": ["c"]
+  },
+  {
+    "id": "symmetric",
+    "pattern": "^[a~~b]$",
+    "accepted": ["~"],
+    "rejected": ["z"]
+  },
+  {
+    "id": "identity",
+    "pattern": "^\\A\\a\\<\\>\\z\\Z\\h\\_$",
+    "accepted": ["Aa<>zZh_"],
+    "rejected": ["a"]
+  },
+  {
+    "id": "hex-braces",
+    "pattern": "^\\x{41}$",
+    "accepted": ["xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"],
+    "rejected": ["A"]
+  },
+  {
+    "id": "octal",
+    "pattern": "^\\101\\0\\8\\cA$",
+    "accepted": ["A\u00008\u0001"],
+    "rejected": ["A"]
+  },
+  {
+    "id": "class-controls",
+    "pattern": "^[\\b\\c1]$",
+    "accepted": ["\b", "\u0011"],
+    "rejected": ["b"]
+  },
+  {
+    "id": "legacy-hyphens",
+    "pattern": "^[\\w-.][.-\\d]$",
+    "accepted": ["--", "a5"],
+    "rejected": ["é5"]
+  },
+  {
+    "id": "literal-braces",
+    "pattern": "^a{,3}}]$",
+    "accepted": ["a{,3}}]"],
+    "rejected": ["a"]
+  },
+  {
+    "id": "empty-set",
+    "pattern": "^[]$",
+    "accepted": [],
+    "rejected": ["", "]"]
+  },
+  {
+    "id": "anything",
+    "pattern": "^[^]$",
+    "accepted": ["\n", "😀"],
+    "rejected": [""]
+  },
+  {
+    "id": "code-point",
+    "pattern": "^\\u{41}\\u{1F600}$",
+    "accepted": ["A😀"],
+    "rejected": ["uuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuuu{1F600}"]
+  },
+  {
+    "id": "pair",
+    "pattern": "^\\uD83D\\uDE00$",
+    "accepted": ["😀"],
+    "rejected": [""]
+  },
+  {
+    "id": "catalog",
+    "pattern": "^[\\p{L}\\s]*$",
+    "accepted": ["José", "東京", "Á﻿"],
+    "rejected": ["3", "{}"]
+  },
+  {
+    "id": "negative-property",
+    "pattern": "^\\P{Letter}+$",
+    "accepted": ["٣😀"],
+    "rejected": ["é"]
+  },
+  {
+    "id": "category",
+    "pattern": "^\\p{gc=Lu}\\p{General_Category=Lowercase_Letter}$",
+    "accepted": ["Éé"],
+    "rejected": ["éÉ"]
+  },
+  {
+    "id": "script",
+    "pattern": "^[\\p{sc=Grek}\\p{Script=Han}]+$",
+    "accepted": ["π漢"],
+    "rejected": ["é"]
+  },
+  {
+    "id": "unicode-and-legacy",
+    "pattern": "^\\p{Letter}\\_\\u{2}$",
+    "accepted": ["é_\u0002"],
+    "rejected": ["p{Letter}_uu"]
+  },
+  {
+    "id": "fallback-ascii",
+    "pattern": "^(?=\\w)\\d.$",
+    "accepted": ["1é"],
+    "rejected": ["٣a", "1\r", "1a\n"]
+  },
+  {
+    "id": "fallback-space",
+    "pattern": "^(?=[\\s])\\S?\\s$",
+    "accepted": ["﻿"],
+    "rejected": [""]
+  },
+  {
+    "id": "fallback-astral",
+    "pattern": "^(?=.)\\u{1F600}$",
+    "accepted": ["😀"],
+    "rejected": [""]
+  },
+  {
+    "id": "fallback-property",
+    "pattern": "^(?=\\p{L}).$",
+    "accepted": ["É"],
+    "rejected": ["1"]
+  },
+  {
+    "id": "fold-boundary",
+    "pattern": "(?i)^\\b\\w+\\b$",
+    "accepted": ["Kſ"],
+    "rejected": ["é"]
+  },
+  {
+    "id": "fold-negated-property",
+    "pattern": "(?i)^\\P{Lu}$",
+    "accepted": ["a", "A", "!"],
+    "rejected": ["İ"]
+  },
+  {
+    "id": "zero-padded-repeat",
+    "pattern": "^a{002}$",
+    "accepted": ["aa"],
+    "rejected": ["a{002}"]
+  },
+  {
+    "id": "strict-source",
+    "pattern": "(?i)^a/b\n$",
+    "accepted": ["A/b\n"],
+    "rejected": ["ab"]
+  },
+  {
+    "id": "subtract",
+    "pattern": "[a--b]",
+    "unsupported": true
+  },
+  {
+    "id": "possessive",
+    "pattern": "a++",
+    "unsupported": true
+  },
+  {
+    "id": "python",
+    "pattern": "(?P<n>a)",
+    "unsupported": true
+  },
+  {
+    "id": "flags",
+    "pattern": "(?m)a",
+    "unsupported": true
+  },
+  {
+    "id": "scoped",
+    "pattern": "(?i:a)",
+    "unsupported": true
+  },
+  {
+    "id": "repeat",
+    "pattern": "a{1001}",
+    "unsupported": true
+  },
+  {
+    "id": "prop",
+    "pattern": "\\p",
+    "unsupported": true
+  },
+  {
+    "id": "short",
+    "pattern": "\\pL",
+    "unsupported": true
+  },
+  {
+    "id": "bare",
+    "pattern": "\\p{Greek}",
+    "unsupported": true
+  },
+  {
+    "id": "binary",
+    "pattern": "\\p{Emoji}",
+    "unsupported": true
+  },
+  {
+    "id": "binaryclass",
+    "pattern": "[\\P{Alphabetic}]",
+    "unsupported": true
+  },
+  {
+    "id": "wrongcase",
+    "pattern": "\\p{letter}",
+    "unsupported": true
+  },
+  {
+    "id": "unknown",
+    "pattern": "\\p{Nonsense}",
+    "unsupported": true
+  },
+  {
+    "id": "scriptname",
+    "pattern": "\\p{Script=Nope}",
+    "unsupported": true
+  },
+  {
+    "id": "negated",
+    "pattern": "\\P",
+    "unsupported": true
+  },
+  {
+    "id": "choice",
+    "pattern": "^(?=a)(a|b)*$",
+    "unsupported": true
+  },
+  {
+    "id": "bounded-count",
+    "pattern": "^(?=\\w)\\u{61}{0,3}$",
+    "accepted": ["aa"],
+    "rejected": ["", "b"]
+  },
+  {
+    "id": "bounded-fold",
+    "pattern": "(?i)^(?=.)[a-z]i\\W$",
+    "accepted": ["II!", "ſiı"],
+    "rejected": ["İi!", "iİ!", "iiI"]
+  },
+  {
+    "id": "bounded-negated",
+    "pattern": "(?i)^(?=.)\\P{Lu}$",
+    "accepted": ["i"],
+    "rejected": ["İ"]
+  },
+  {
+    "id": "bounded-boundary",
+    "pattern": "(?i)^(?=\\b)\\w$",
+    "accepted": ["K"],
+    "rejected": ["İ"]
+  },
+  {
+    "id": "bounded-nonboundary",
+    "pattern": "^(?=\\B)$",
+    "accepted": [""],
+    "rejected": ["x"]
+  },
+  {
+    "id": "variable-behind",
+    "pattern": "(?<=a+)b",
+    "unsupported": true
+  },
+  {
+    "id": "unequal-behind",
+    "pattern": "(?<=a|bc)d",
+    "unsupported": true
+  },
+  {
+    "id": "legacy-assertion",
+    "pattern": "^(?=\\p{L}){2}.$",
+    "accepted": ["é"],
+    "rejected": ["0"]
+  },
+  {
+    "id": "dash-range",
+    "pattern": "^[--0]$",
+    "accepted": ["."],
+    "rejected": ["1"]
+  },
+  {
+    "id": "catalog-repeat",
+    "pattern": "^[-\\p{L}\\p{Nl}\\d ,.']{0,300}$",
+    "accepted": ["", "José", "1-Ⅳ"],
+    "rejected": ["!", "١"]
+  },
+  {
+    "id": "astral-repeat",
+    "pattern": "^\\p{L}{300,}$",
+    "accepted": [],
+    "rejected": ["é"]
+  },
+  {
+    "id": "surrogate-edges",
+    "pattern": "^\\P{sc=Unknown}$",
+    "accepted": ["a"],
+    "rejected": ["퟿", ""]
+  },
+  {
+    "id": "escaped-name",
+    "pattern": "^(?<\\u0061>.)$",
+    "accepted": ["a"],
+    "rejected": ["ab"]
+  },
+  {
+    "id": "alternative-names",
+    "pattern": "^(?:(?<n>a)|(?<n>b))$",
+    "accepted": ["a", "b"],
+    "rejected": ["c"]
+  },
+  {
+    "id": "lazy-repeat",
+    "pattern": "^\\p{L}{0,500}?$",
+    "accepted": ["A"],
+    "rejected": ["0"]
+  },
+  {
+    "id": "repeat-suffix",
+    "pattern": "^\\p{L}{1,500}x$",
+    "accepted": ["ax"],
+    "rejected": ["x"]
+  },
+  {
+    "id": "folded-reverse",
+    "pattern": "(?i)^[z-a]$",
+    "unsupported": true
+  },
+  {
+    "id": "invalid-name",
+    "pattern": "(?<\\u{ffffffff}>)",
+    "unsupported": true
+  },
+  {
+    "id": "counted-prefix",
+    "pattern": "^x\\p{L}{1,500}y$",
+    "accepted": ["xÉy"],
+    "rejected": ["xy"]
+  },
+  {
+    "id": "counted-run",
+    "pattern": "\\p{L}{2,500}",
+    "accepted": ["3ÉΓ4"],
+    "rejected": ["x1a"]
+  },
+  {
+    "id": "counted-start",
+    "pattern": "^\\p{L}{2,500}",
+    "accepted": ["ÉΓ2"],
+    "rejected": ["2ÉΓ"]
+  },
+  {
+    "id": "counted-end",
+    "pattern": "\\p{L}{2,500}$",
+    "accepted": ["2ÉΓ"],
+    "rejected": ["ÉΓ2"]
+  },
+  {
+    "id": "unknown-script",
+    "pattern": "^\\p{Script=Unknown}$",
+    "accepted": [""],
+    "rejected": ["a"]
+  },
+  {
+    "id": "known-script",
+    "pattern": "^\\P{sc=Zzzz}$",
+    "accepted": ["a"],
+    "rejected": [""]
+  }
+]

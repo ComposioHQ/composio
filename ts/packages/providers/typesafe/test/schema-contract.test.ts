@@ -17,7 +17,9 @@ describe('typescript/typesafe shared question projection contract', () => {
       const source = invalid;
 
       expect(() => provider.wrapTool(toolForSchema(source))).toThrow(
-        /unsupported|unresolved|ambiguous|pattern|reference|nonempty array|expected an object/i
+        testCase.error === 'invalid-keyword'
+          ? `Invalid JSON Schema ${testCase.keyword}: expected `
+          : /unsupported|unresolved|ambiguous|pattern|reference|nonempty array|expected an object/i
       );
     });
   }

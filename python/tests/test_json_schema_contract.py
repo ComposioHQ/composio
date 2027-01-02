@@ -80,6 +80,7 @@ def test_argument_aliases_follow_the_shared_provider_instances(case):
 def test_unsupported_schema_contracts_fail_during_construction(case):
     from composio.exceptions import InvalidSchemaError
     from composio.utils.schema_positions import UnsupportedDialectError
+    from composio.utils.schema_shapes import InvalidKeywordError
 
     with pytest.raises(InvalidSchemaError) as raised:
         json_schema_to_pydantic_type(case.schema_)
@@ -103,6 +104,10 @@ def test_unsupported_schema_contracts_fail_during_construction(case):
         assert "ambiguous json schema resource" in message
     elif case.error == "invalid-composition":
         assert "expected a nonempty array" in message
+    elif case.error == "invalid-keyword":
+        assert isinstance(raised.value, InvalidKeywordError)
+        assert raised.value.code == case.error
+        assert f"invalid json schema {case.keyword.lower()}: expected " in message
     elif case.error == "invalid-schema-map":
         assert (
             f"invalid json schema {case.keyword.lower()}: expected an object" in message

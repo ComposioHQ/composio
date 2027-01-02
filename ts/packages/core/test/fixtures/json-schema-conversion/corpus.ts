@@ -199,6 +199,7 @@ const RejectionCase = z.object({
     'unresolved-reference',
     'ambiguous-reference',
     'invalid-composition',
+    'invalid-keyword',
     'invalid-schema-map',
   ]),
   keyword: z.string(),

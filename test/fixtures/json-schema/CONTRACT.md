@@ -1,12 +1,15 @@
 # JSON Schema input contract
 
-Contract version: 1
+Contract version: 2
 
-This document defines how the Composio Python and TypeScript SDKs interpret the JSON Schema documents that describe tool inputs. It is normative: "must" and "must not" are requirements on both SDKs. The machine-readable parts live in [`contract.json`](./contract.json), and the expected answers live in the case files beside it.
+This document defines how the Composio Python and TypeScript SDKs interpret the JSON Schema documents that describe tool inputs. It is normative: "must" and "must not" are requirements on both SDKs. Where it is silent, the JSON Schema specification decides, as the pinned official test suite states it. No validator library is an authority: a library that answers differently is a bug in the SDK that uses it. The machine-readable parts live in [`contract.json`](./contract.json), and the expected answers live in the case files beside it.
 
 ## Status
 
-Contract version 1 is the target for the next major release of `@composio/core`, `@composio/json-schema-to-zod`, and the `composio` Python package. Until that release ships, the corpus is reviewed data that the root meta-tests and the Ajv oracle check; the SDK implementations adopt it as a gate in the same release.
+Both SDKs implement contract version 2, and CI fails when they answer a schema differently. The version numbers this document; it is not a package version.
+
+- Version 2 asserts formats identically in both SDKs, ties patterns to ECMA-262, rejects malformed keyword values with `invalid-keyword`, and makes the comparison of the SDKs a required check.
+- Version 1 was the first contract.
 
 A change to any rule below, or to `contract.json`, requires a contract version bump, a changeset, and corpus rows that pin the new behavior.
 
@@ -38,7 +41,13 @@ The rule applies to every `$schema` at an active schema position, including embe
 
 A document uses one dialect. A `$schema` naming a _different supported_ dialect fails with `unsupported-vocabulary` when its subschema becomes active: a definition no reference reaches stays inert data, and a definition that is used fails at construction. An unused definition naming an unsupported dialect still fails at construction, because no active reading of the document can make it valid.
 
-Keywords from another dialect are inactive data, not assertions. For example, `prefixItems` in a Draft 7 document and `additionalItems` in a Draft 2020-12 document constrain nothing. `contract.json` lists the inactive keywords per dialect. `$dynamicRef` and `$dynamicAnchor` are unsupported at active positions and fail with `unsupported-vocabulary`.
+Keywords from another dialect are inactive data, not assertions. For example, `prefixItems` in a Draft 7 document and `additionalItems` in a Draft 2020-12 document constrain nothing. `contract.json` lists the inactive keywords per dialect. `$dynamicRef` and `$dynamicAnchor` are unsupported at active positions and fail with `unsupported-vocabulary`. In a Draft 2020-12 document, an array in `items` is the older tuple spelling and constrains nothing.
+
+A known keyword with a value of the wrong kind, such as a text `minLength`, fails with `invalid-keyword`. So does a schema position that holds neither an object nor a boolean. `contract.json` lists the kind each keyword needs under `valueShapes`. Three cases are not malformed:
+
+- An inactive keyword is data, so its value is not checked.
+- A `required` that is not an array is ignored, because older drafts put `required: true` on a property.
+- An unknown type name, such as `file`, is a type no value has. An empty `type` array accepts nothing.
 
 ## 2. Schema positions and literal data
 
@@ -50,7 +59,8 @@ A value is a schema only at a schema position: the root, and the children of the
 
 ## 3. References
 
-- References resolve within the document. Bundled `$id` resources, `$anchor` names, and escaped JSON Pointers (percent-decoding first, then `~1` and `~0`) keep their resource context.
+- References resolve within the document. Bundled `$id` resources, `$anchor` names, and escaped JSON Pointers (percent-decoding first, then `~1` and `~0`) keep their resource context. In Draft 7, an `$id` that is only a fragment names an anchor.
+- Declared Draft 7 ignores an `$id` beside `$ref`, except at the document root, where it names the document.
 - A reference without a local target fails with `unresolved-reference`. Remote references always fail; the SDKs never fetch.
 - Two resources or anchors with the same identifier fail with `ambiguous-reference`.
 - A reference cycle that revisits an input location without consuming input fails with `nonproductive-reference-cycle`. Cycles through `properties` or `items` are productive and allowed.
@@ -72,7 +82,7 @@ Validation follows JSON types. Booleans are not integers, strings are not coerce
 
 ## 6. Formats
 
-The SDKs assert these formats on strings: `date`, `date-time`, `duration`, `email`, `hostname`, `ip`, `ipv4`, `ipv6`, `time`, `uri`, and `uuid`. They also assert `contentEncoding: base64`. Other formats are annotations. A format never constrains a non-string value.
+The SDKs assert these formats on strings: `date`, `date-time`, `duration`, `email`, `hostname`, `ip`, `ipv4`, `ipv6`, `time`, `uri`, and `uuid`. They also assert `contentEncoding: base64`. Other formats are annotations, whatever the validator library supports. A format never constrains a non-string value, and `contentEncoding` applies to strings whether or not the schema declares a `type`. `format-cases.json` holds the reviewed answers.
 
 - `time` and `date-time` follow the RFC 3339 ABNF: the `T` separator is required, a zone is required, valid offsets are accepted, and a leap second is accepted only at 23:59:60 UTC.
 - `duration` follows RFC 3339 Appendix A.
@@ -96,6 +106,8 @@ An empty `enum` is unsatisfiable.
 
 ## 8. Patterns
 
+- Patterns use the ECMA-262 Unicode grammar, with the Annex B compatibility syntax for legacy tokens, so `\d` and `\w` match ASCII only.
+- Unicode property escapes support `General_Category` and `Script` with their standard aliases. Any other property fails with `unsupported-pattern`. Which characters a category or script contains follows the Unicode version of the runtime, so characters assigned in recent versions can differ.
 - A pattern runs on a linear-time matcher when the matcher supports it.
 - Otherwise, a restricted backtracking fallback is allowed only when the schema declares `maxLength` of at most 1,000 and the pattern passes the static budget in `contract.json`.
 - A pattern longer than 1,024 characters, or one neither path accepts, fails with `unsupported-pattern` at construction.
@@ -149,6 +161,7 @@ Construction errors carry one of these codes:
 | `ambiguous-reference`           | Duplicate resource or anchor identifiers                  |
 | `invalid-composition`           | `allOf`, `anyOf`, or `oneOf` that is not a nonempty array |
 | `invalid-schema-map`            | An active schema map with a non-object value              |
+| `invalid-keyword`               | A keyword value, or a schema, of the wrong kind           |
 | `invalid-default`               | A default that fails its schema, conflicts, or never ends |
 
 The `invalid-schema-map` check applies to active `properties`, `patternProperties`, `dependencies`, and `dependentSchemas` keywords.
@@ -161,6 +174,8 @@ The `invalid-schema-map` check applies to active `properties`, `patternPropertie
 | `test/json-schema-corpus.test.ts` | Case files are consistent with each other and with `contract.json`.                                               |
 | `test/json-schema-oracle.ts`      | An independent Ajv grader applying this contract's dialect table, format profile, and leading pattern flag group. |
 | `generated/` constants            | Derived from `contract.json` by `generate-contract-constants.ts`.                                                 |
-| Official suite lane               | Runs the pinned JSON-Schema-Test-Suite for drift. Informational, never gating.                                    |
+| `check-sdk-parity.ts`             | Both SDKs answer the whole official suite, the pattern cases, and generated schemas identically. Required in CI.  |
+| `official-deviations.json`        | Every official answer both SDKs deviate from, each with the section of this contract that requires it.            |
+| Official suite lane               | Runs the pinned JSON-Schema-Test-Suite through the Ajv oracle for drift. Informational, never gating.             |
 
 The investigation that produced this contract is recorded in [`provenance/investigation-history.json`](./provenance/investigation-history.json). No test reads it.

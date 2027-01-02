@@ -243,6 +243,7 @@ def test_provider_rejects_unsupported_schema_before_execution(name, case):
         "nonproductive-reference-cycle": r"(?i)reference.*(?:cycle|progress)",
         "unresolved-reference": r"(?i)(?:unresolved|cannot resolve).*reference",
         "invalid-composition": r"(?i)nonempty array",
+        "invalid-keyword": rf"Invalid JSON Schema {re.escape(case.keyword)}: expected ",
         "invalid-schema-map": rf"Invalid JSON Schema {re.escape(case.keyword)}: expected an object",
         "ambiguous-reference": r"(?i)ambiguous.*(?:reference|resource|anchor)",
     }

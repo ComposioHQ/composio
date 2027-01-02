@@ -59,17 +59,6 @@ def check_supported_schema_keywords(schema: dict) -> None:
             )
     _require_object(schema, "properties")
     _require_object(schema, "patternProperties")
-    if "multipleOf" in schema:
-        multiple = schema["multipleOf"]
-        if (
-            not isinstance(multiple, (int, float))
-            or isinstance(multiple, bool)
-            or multiple <= 0
-            or (isinstance(multiple, float) and not math.isfinite(multiple))
-        ):
-            raise InvalidSchemaError(
-                "Invalid JSON Schema multipleOf: expected a positive number."
-            )
 
 
 def child_schema_position(

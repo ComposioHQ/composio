@@ -104,9 +104,22 @@ def normalize_schema_extensions(
             return result
         if ignores_ref_siblings and isinstance(result.get("$ref"), str):
             origins[id(result)] = path
+            # An identifier Draft 7 ignores here would still rebase the reference in
+            # most readers. The root's identifier names the document.
+            if path:
+                result.pop("$id", None)
+                result.pop("id", None)
             if isinstance(result.get("$id"), str):
                 resource_ids[path] = result["$id"]
             return result
+        # Older drafts mark a property itself with ``required: true``, which asserts
+        # nothing here.
+        if not isinstance(result.get("required"), list):
+            result.pop("required", None)
+        # Draft 2020-12 moved tuples to ``prefixItems``; the older spelling asserts
+        # nothing.
+        if draft == "2020-12" and isinstance(result.get("items"), list):
+            result.pop("items")
         if result.get("enum") == []:
             result.pop("enum")
             result["not"] = {}
@@ -162,7 +175,7 @@ def normalize_schema_extensions(
                 result.pop(exclusive)
         encoding = result.get("contentEncoding")
         if (
-            "string" in kinds
+            ("string" in kinds or "type" not in result)
             and isinstance(encoding, str)
             and encoding.lower() == "base64"
         ):

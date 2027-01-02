@@ -34,6 +34,18 @@ describe('public schema boundary contracts', () => {
     expect(result).toEqual(testCase.schema);
   });
 
+  it('ignores non-array required at the root and on properties without mutating input', () => {
+    const source = { type: 'object', required: 'x', properties: { x: { required: true } } };
+    const original = structuredClone(source);
+
+    expect(ToolSchema.shape.inputParameters.parse(source)).toEqual({
+      type: 'object',
+      properties: { x: {} },
+    });
+    expect(source).toEqual(original);
+    expect(() => JSONSchemaPropertySchema.parse({ required: [1] })).toThrow();
+  });
+
   it('preserves recursive boolean subschemas and extension metadata', () => {
     const schema = {
       properties: { enabled: true, rejected: false },

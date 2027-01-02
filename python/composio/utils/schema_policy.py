@@ -29,11 +29,14 @@ from composio.utils.schema_positions import (
     keyword_is_active,
 )
 from composio.utils.schema_references import SchemaReferenceResolver
+from composio.utils.schema_shapes import check_schema_position, check_schema_shape
 
 _COMPOSITIONS = frozenset({"allOf", "anyOf", "oneOf"})
 _SAME_LOCATION = frozenset({"then", "else", "dependencies", "dependentSchemas"})
 _PREDICATES = frozenset({"if", "not", "contains", "propertyNames"})
 _SAME_INSTANCE = _COMPOSITIONS | _SAME_LOCATION | {"if", "not"}
+# A schema under these is prepared for its surroundings, not as a whole object.
+CONTEXTUAL_KEYWORDS = _SAME_INSTANCE | _PREDICATES
 
 
 class _Walk(t.NamedTuple):
@@ -219,7 +222,9 @@ def prepare_json_schema_object_policy(
                 "JSON Schema declaration exceeds safety cap"
             )
         if isinstance(value, list):
-            for child in value:
+            for index, child in enumerate(value):
+                if position == "schema-array":
+                    check_schema_position(child, str(index))
                 declarations(
                     child,
                     "schema" if position == "schema-array" else "value",
@@ -233,16 +238,21 @@ def prepare_json_schema_object_policy(
                 if "$schema" in value:
                     declared_dialect(value["$schema"])
                 draft = json_schema_draft(value, draft)
+                check_schema_shape(value, draft)
                 check_supported_schema_keywords(value)
                 assert_schema_patterns(value)
             for key, child in value.items():
+                child_position = dialect_child_position(position, key, child, draft)
+                if child_position == "schema":
+                    check_schema_position(child, key)
                 declarations(
                     child,
-                    dialect_child_position(position, key, child, draft),
+                    child_position,
                     draft,
                     depth + 1,
                 )
 
+    check_schema_position(schema, "document")
     declarations(schema, draft=root_draft)
     resolver = SchemaReferenceResolver(root)
     evaluated = _reject_nonproductive_reference_cycles(

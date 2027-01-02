@@ -12,7 +12,8 @@ export {
   type ReferenceSiblings,
 } from './dialect';
 export { decodeJsonPointer, escapeJsonPointerToken } from './json-pointer';
-import { jsonSchemaFormats } from './formats';
+import { isAssertedFormat } from './formats';
+import { assertKeywordValues, InvalidKeywordError } from './keyword-values';
 import { compilePattern } from './utils/compile-pattern';
 import {
   INACTIVE_KEYWORDS,
@@ -73,13 +74,10 @@ const base64Pattern = '^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]
 const normalizeExtensions = (source: SchemaObject, path: readonly string[]): SchemaObject => {
   if (source.$ref === '') source.$ref = '#';
 
-  const types = Array.isArray(source.type) ? source.type : [source.type];
+  // Older drafts mark a property itself with `required: true`, which asserts nothing here.
+  if (!Array.isArray(source.required)) delete source.required;
 
-  if (
-    source.multipleOf !== undefined &&
-    !(typeof source.multipleOf === 'number' && source.multipleOf > 0)
-  )
-    throw new Error('Invalid JSON Schema multipleOf: expected a positive number.');
+  const types = Array.isArray(source.type) ? source.type : [source.type];
 
   if (Array.isArray(source.enum) && source.enum.length === 0) {
     delete source.enum;
@@ -126,7 +124,7 @@ const normalizeExtensions = (source: SchemaObject, path: readonly string[]): Sch
   }
 
   if (
-    types.includes('string') &&
+    (source.type === undefined || types.includes('string')) &&
     typeof source.contentEncoding === 'string' &&
     source.contentEncoding.toLowerCase() === 'base64'
   ) {
@@ -223,6 +221,7 @@ export type JsonSchemaReferenceResolver = {
 /** Index registered resources without evaluating opaque extension payloads. */
 export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaReferenceResolver => {
   const draft = jsonSchemaDraft(root);
+  const ignoresSiblings = ignoresJsonSchemaReferenceSiblings(root);
   const resources = new Map<string, unknown>([['', root]]);
   const anchors = new Map<string, unknown>();
   const ambiguous = new Set<string>();
@@ -251,18 +250,23 @@ export const createJsonSchemaReferenceResolver = (root: unknown): JsonSchemaRefe
     let base = inherited;
 
     if (position === 'schema' && isObject(value)) {
-      const id = value.$id ?? value.id;
+      // Draft 7 ignores an identifier beside `$ref`, which would rebase it.
+      const ignored = ignoresSiblings && value !== root && typeof value.$ref === 'string';
+      const id = ignored ? undefined : (value.$id ?? value.id);
 
-      if (typeof id === 'string') base = absolute(id, inherited);
+      if (typeof id === 'string' && id.startsWith('#')) {
+        // Draft 7 spells an anchor as a fragment identifier.
+        register(anchors, `${inherited.split('#')[0]}${id}`, value);
+      } else if (typeof id === 'string') {
+        base = absolute(id, inherited);
+
+        if (base.includes('#')) register(anchors, base, value);
+        else register(resources, base, value);
+      }
 
       bases.set(value, base);
 
-      if (value === root || typeof id === 'string') {
-        if (base.includes('#')) register(anchors, base, value);
-        else register(resources, base, value);
-
-        if (value === root) register(resources, base.split('#')[0], value);
-      }
+      if (value === root) register(resources, base.split('#')[0], value);
 
       if (typeof value.$anchor === 'string')
         register(anchors, `${base.split('#')[0]}#${value.$anchor}`, value);
@@ -750,9 +754,61 @@ const rewriteNullablePointers = (
   rewrite(effective, 'schema');
 };
 
+/**
+ * Checks every schema position before anything interprets the document, unused
+ * definitions included, so a malformed schema never reaches the interpreter.
+ */
+const assertSchemaShapes = (root: unknown, rootDraft: Draft): void => {
+  const seen = new Map<SchemaPosition, WeakSet<object>>();
+  const pending: Array<readonly [unknown, SchemaPosition, Draft, string]> = [
+    [root, 'schema', rootDraft, '$'],
+  ];
+
+  for (let next = pending.pop(); next !== undefined; next = pending.pop()) {
+    const [value, position, inherited, name] = next;
+
+    if (position === 'value' || value === undefined) continue;
+
+    if (position === 'schema' && typeof value === 'boolean') continue;
+
+    if (typeof value !== 'object' || value === null) {
+      if (position === 'schema') throw new InvalidKeywordError(name, 'an object or a boolean');
+
+      continue;
+    }
+
+    const visited = seen.get(position) ?? new WeakSet<object>();
+
+    if (visited.has(value)) continue;
+
+    seen.set(position, visited.add(value));
+    let draft = inherited;
+
+    if (position === 'schema') {
+      if (!isObject(value)) throw new InvalidKeywordError(name, 'an object or a boolean');
+
+      const schema = value;
+
+      if (schema.$schema !== undefined) {
+        declaredJsonSchemaDialect(schema.$schema);
+        draft = jsonSchemaDraft(schema);
+      }
+
+      const active = draft;
+
+      assertKeywordValues(schema, keyword => !inactiveKeyword(keyword, active));
+    }
+
+    for (const [key, child] of Object.entries(value))
+      pending.push([child, schemaChildPosition(position, key, child, draft), draft, key]);
+  }
+};
+
 /** Applies Composio's implicit object closure once per composed instance location. */
 export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
   const draft = jsonSchemaDraft(schema);
+
+  assertSchemaShapes(schema, draft);
   const originalResolver = createJsonSchemaReferenceResolver(schema);
   const contexts = new WeakMap<object, unknown>();
 
@@ -967,7 +1023,7 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             childPosition,
             nextDeferred,
             nextPredicate,
-            sameLocation ? references : new Set(),
+            references,
             [...path, key],
             literal || (position === 'schema' && literalKeywords.has(key)),
             nextDeferred && statesRest
@@ -1012,6 +1068,16 @@ export const prepareJsonSchemaObjectPolicy = <T>(schema: T): T => {
             output.type = 'object';
         }
       }
+
+      // An identifier Draft 7 ignores beside `$ref` would still rebase the
+      // reference in most readers. The root's identifier names the document.
+      if (explicitOld && typeof output.$ref === 'string' && path.length > 0) {
+        delete output.$id;
+        delete output.id;
+      }
+
+      // Draft 2020-12 moved tuples to `prefixItems`; the older spelling asserts nothing.
+      if (draft === '2020-12' && Array.isArray(output.items)) delete output.items;
 
       const effective =
         explicitOld && typeof output.$ref === 'string' ? output : normalizeExtensions(output, path);
@@ -1068,8 +1134,7 @@ export const projectJsonSchemaAnnotations = <T>(
         for (const key of ['description', 'title', 'example', 'examples']) delete value[key];
 
       if (options.withoutAnnotations) {
-        if (typeof value.format === 'string' && !Object.hasOwn(jsonSchemaFormats, value.format))
-          delete value.format;
+        if (!isAssertedFormat(value.format)) delete value.format;
 
         delete value.contentEncoding;
         delete value.contentMediaType;

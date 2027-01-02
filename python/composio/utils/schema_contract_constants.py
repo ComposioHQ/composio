@@ -58,6 +58,32 @@ ANNOTATION_KEYWORDS = frozenset(
 )
 LITERAL_DATA_KEYWORDS = frozenset({"const", "default", "enum", "example", "examples"})
 UNSUPPORTED_KEYWORDS = frozenset({"$dynamicAnchor", "$dynamicRef"})
+KEYWORD_VALUE_SHAPES = MappingProxyType(
+    {
+        "array": frozenset({"enum"}),
+        "boolean": frozenset({"uniqueItems"}),
+        "count": frozenset(
+            {
+                "maxContains",
+                "maxItems",
+                "maxLength",
+                "maxProperties",
+                "minContains",
+                "minItems",
+                "minLength",
+                "minProperties",
+            }
+        ),
+        "number": frozenset({"maximum", "minimum"}),
+        "numberOrBoolean": frozenset({"exclusiveMaximum", "exclusiveMinimum"}),
+        "positiveNumber": frozenset({"multipleOf"}),
+        "string": frozenset(
+            {"$anchor", "$id", "$ref", "contentEncoding", "format", "pattern"}
+        ),
+        "stringArrayMap": frozenset({"dependentRequired"}),
+        "stringOrStringArray": frozenset({"type"}),
+    }
+)
 INACTIVE_KEYWORDS = MappingProxyType(
     {
         "draft-07": frozenset(

@@ -30,7 +30,9 @@ const contractRegExp = Object.assign(
   { code: 'contractRegExp' }
 );
 
-const sourceOracle = (source: unknown) => {
+const sourceOracle = (source: ReturnType<typeof getJsonSchemaSource>) => {
+  if (source === undefined) throw new Error('Missing schema source');
+
   const options = {
     strict: false,
     logger: false as const,
@@ -41,8 +43,19 @@ const sourceOracle = (source: unknown) => {
   };
   const draft = schemaDraft(source);
   const oracle = draft === '2020-12' ? new Ajv2020(options) : new Ajv(options);
+  // Ajv rejects nonstandard types before grading any values.
+  const typeOnly = z
+    .strictObject({ type: z.union([z.string(), z.array(z.string())]) })
+    .safeParse(source);
 
-  return oracle.compile(source as object | boolean);
+  if (typeOnly.success) {
+    const { type } = typeOnly.data;
+    const names = Array.isArray(type) ? type : [type];
+
+    if (names.every(name => !oracle.validateSchema({ type: name }))) return oracle.compile(false);
+  }
+
+  return oracle.compile(source);
 };
 
 describe.each(builders)('source schema contract ($name)', builder => {
@@ -101,11 +114,15 @@ describe.each(builders)('source schema contract ($name)', builder => {
         'unresolved-reference': /Unresolved JSON Schema reference/,
         'ambiguous-reference': /Ambiguous JSON Schema resource/,
         'invalid-composition': /Invalid JSON Schema/,
+        'invalid-keyword': `Invalid JSON Schema ${keyword}: expected `,
         'invalid-schema-map': `Invalid JSON Schema ${keyword}: expected an object.`,
       };
       const message = messages[error];
 
       expect(() => builder.convert(schema)).toThrow(message);
+
+      if (error === 'invalid-keyword')
+        expect(() => builder.convert(schema)).toThrow(expect.objectContaining({ code: error }));
     }
   );
 

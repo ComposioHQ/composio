@@ -16,9 +16,11 @@ MODULES = {
     "schema_extensions.py",
     "schema_formats.py",
     "schema_patterns.py",
+    "schema_pattern_translation.py",
     "schema_policy.py",
     "schema_positions.py",
     "schema_references.py",
+    "schema_shapes.py",
     "shared.py",
     "strict_schema.py",
 }

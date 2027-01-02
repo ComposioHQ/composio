@@ -277,6 +277,20 @@ def test_alias_collision_across_branches_fails_without_overwriting_names():
         aliases.restore_arguments({"param_key": 1, "$key": 2})
 
 
+def test_signature_requiredness_comes_from_the_parent_array():
+    optional, nested = get_signature_format_from_schema_params(
+        {
+            "required": True,
+            "properties": {
+                "x": {"type": "string", "required": True, "default": "ok"},
+                "child": {"type": "object", "required": ["x"]},
+            },
+        }
+    )
+    assert optional.default == "ok"
+    assert nested.default is not nested.empty
+
+
 def test_untitled_allof_signature_preserves_assertions():
     parameters = get_signature_format_from_schema_params(
         {"properties": {"value": {"allOf": [{"type": "integer"}, {"minimum": 2}]}}}

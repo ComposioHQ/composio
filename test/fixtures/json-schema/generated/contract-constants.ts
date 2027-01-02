@@ -1,6 +1,6 @@
 // Generated from test/fixtures/json-schema/contract.json by generate-contract-constants.ts. Do not edit.
 
-export const CONTRACT_VERSION = 1;
+export const CONTRACT_VERSION = 2;
 export const DEFAULT_DIALECT = 'draft-07' as const;
 export const SUPPORTED_DIALECT_URIS = {
   'draft-07': [
@@ -69,6 +69,26 @@ export const ANNOTATION_KEYWORDS = [
 ] as const;
 export const LITERAL_DATA_KEYWORDS = ['const', 'default', 'enum', 'example', 'examples'] as const;
 export const UNSUPPORTED_KEYWORDS = ['$dynamicAnchor', '$dynamicRef'] as const;
+export const KEYWORD_VALUE_SHAPES = {
+  array: ['enum'],
+  boolean: ['uniqueItems'],
+  count: [
+    'maxContains',
+    'maxItems',
+    'maxLength',
+    'maxProperties',
+    'minContains',
+    'minItems',
+    'minLength',
+    'minProperties',
+  ],
+  number: ['maximum', 'minimum'],
+  numberOrBoolean: ['exclusiveMaximum', 'exclusiveMinimum'],
+  positiveNumber: ['multipleOf'],
+  string: ['$anchor', '$id', '$ref', 'contentEncoding', 'format', 'pattern'],
+  stringArrayMap: ['dependentRequired'],
+  stringOrStringArray: ['type'],
+} as const;
 export const INACTIVE_KEYWORDS = {
   'draft-07': [
     '$recursiveAnchor',
@@ -112,6 +132,7 @@ export const ERROR_CODES = [
   'ambiguous-reference',
   'invalid-composition',
   'invalid-default',
+  'invalid-keyword',
   'invalid-schema-map',
   'nonproductive-reference-cycle',
   'unresolved-reference',

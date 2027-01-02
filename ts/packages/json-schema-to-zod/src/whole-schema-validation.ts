@@ -14,7 +14,7 @@ import type { JsonSchema } from './types';
 import { compilePattern } from './utils/compile-pattern';
 import { patternMatches, type PatternMatcher } from './utils/linear-pattern';
 import { toUnicodePattern } from './utils/unicode-pattern';
-import { withJsonSchemaFormats } from './formats';
+import { isAssertedFormat, withJsonSchemaFormats } from './formats';
 import { validationIssues, type JsonSchemaValidationIssue } from './validation-issues';
 import {
   createJsonSchemaReferenceResolver,
@@ -537,6 +537,9 @@ const prepareInterpreterSchema = (
   if (typeof value.$ref === 'string') {
     value.$ref = renameRefThroughPatternKeys(value.$ref, root, renamePatternKeys, schemaObjects);
   }
+
+  // The interpreter asserts every format in its own table.
+  if (!isAssertedFormat(value.format)) delete value.format;
 
   const patternFormatName =
     typeof value.pattern === 'string'

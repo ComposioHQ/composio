@@ -21,6 +21,7 @@ from composio.utils.schema_positions import (
     LITERAL_DATA_KEYWORDS,
     SchemaPosition,
     child_schema_position,
+    ignores_ref_siblings,
     json_schema_draft,
     keyword_is_active,
 )
@@ -48,6 +49,7 @@ class SchemaReferenceResolver:
         seen: set[int] = set()
         visits = 0
         draft = json_schema_draft(root)
+        ignores_siblings = ignores_ref_siblings(root)
 
         def resource(node: t.Any) -> Resource:
             return Resource.from_contents(node, default_specification=DRAFT7)
@@ -72,6 +74,14 @@ class SchemaReferenceResolver:
                     )
                 return
             identifier = node.get("$id", node.get("id"))
+            # Draft 7 ignores an identifier beside ``$ref``, which would rebase it.
+            # The root's identifier names the document.
+            if (
+                ignores_siblings
+                and node is not root
+                and isinstance(node.get("$ref"), str)
+            ):
+                identifier = None
             if isinstance(identifier, str):
                 absolute, fragment = (
                     (base, identifier[1:])
@@ -137,10 +147,14 @@ class SchemaReferenceResolver:
         """Whether a node belongs to indexed schema or extension data."""
         return id(node) in self._contexts
 
+    def context(self, node: t.Any) -> t.Any:
+        """The ``referencing`` resolver scoped to a node's resource."""
+        return self._contexts.get(id(node), self._default)
+
     def resolve(
         self, reference: str, node: t.Any = None, *, require_schema: bool = True
     ) -> t.Any:
-        context = self._contexts.get(id(node), self._default)
+        context = self.context(node)
         base = self._bases.get(id(node), self._root_base)
         absolute, fragment = (
             (base, reference[1:])

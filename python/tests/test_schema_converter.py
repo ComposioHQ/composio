@@ -5,7 +5,6 @@ from composio.exceptions import InvalidSchemaError
 from composio.utils.schema_converter import json_schema_to_pydantic_type
 from composio.utils.shared import json_schema_to_model
 from jsonschema import Draft7Validator
-from jsonschema.exceptions import SchemaError
 from pydantic import TypeAdapter, ValidationError
 
 from tests.fixtures.json_schema_conversion_corpus import load_object_cases
@@ -257,10 +256,10 @@ def test_dynamic_default_materialization_preserves_plain_python_values():
         (
             {
                 "type": "object",
-                "patternProperties": {"^value_": {"type": "not-a-json-schema-type"}},
+                "patternProperties": {"^value_": {"type": 5}},
             },
-            SchemaError,
-            "not valid under any of the given schemas",
+            InvalidSchemaError,
+            "Invalid JSON Schema type",
         ),
         (
             {
@@ -289,10 +288,10 @@ def test_dynamic_default_materialization_preserves_plain_python_values():
         (
             {
                 "type": "object",
-                "additionalProperties": {"type": "not-a-json-schema-type"},
+                "additionalProperties": {"type": 5},
             },
-            SchemaError,
-            "not valid under any of the given schemas",
+            InvalidSchemaError,
+            "Invalid JSON Schema type",
         ),
     ],
     ids=[

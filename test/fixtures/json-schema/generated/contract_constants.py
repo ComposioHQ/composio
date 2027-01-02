@@ -2,7 +2,7 @@
 
 from types import MappingProxyType
 
-CONTRACT_VERSION = 1
+CONTRACT_VERSION = 2
 DEFAULT_DIALECT = "draft-07"
 SUPPORTED_DIALECT_URIS = MappingProxyType(
     {
@@ -86,6 +86,32 @@ ANNOTATION_KEYWORDS = frozenset(
 )
 LITERAL_DATA_KEYWORDS = frozenset({"const", "default", "enum", "example", "examples"})
 UNSUPPORTED_KEYWORDS = frozenset({"$dynamicAnchor", "$dynamicRef"})
+KEYWORD_VALUE_SHAPES = MappingProxyType(
+    {
+        "array": frozenset({"enum"}),
+        "boolean": frozenset({"uniqueItems"}),
+        "count": frozenset(
+            {
+                "maxContains",
+                "maxItems",
+                "maxLength",
+                "maxProperties",
+                "minContains",
+                "minItems",
+                "minLength",
+                "minProperties",
+            }
+        ),
+        "number": frozenset({"maximum", "minimum"}),
+        "numberOrBoolean": frozenset({"exclusiveMaximum", "exclusiveMinimum"}),
+        "positiveNumber": frozenset({"multipleOf"}),
+        "string": frozenset(
+            {"$anchor", "$id", "$ref", "contentEncoding", "format", "pattern"}
+        ),
+        "stringArrayMap": frozenset({"dependentRequired"}),
+        "stringOrStringArray": frozenset({"type"}),
+    }
+)
 INACTIVE_KEYWORDS = MappingProxyType(
     {
         "draft-07": frozenset(
@@ -136,6 +162,7 @@ ERROR_CODES = frozenset(
         "ambiguous-reference",
         "invalid-composition",
         "invalid-default",
+        "invalid-keyword",
         "invalid-schema-map",
         "nonproductive-reference-cycle",
         "unresolved-reference",

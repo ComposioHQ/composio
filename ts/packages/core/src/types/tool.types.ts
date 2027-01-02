@@ -144,6 +144,18 @@ class JsonSchemaObject<Shape extends z.ZodRawShape> extends z.ZodObject<Shape, '
       return result;
     };
 
+    // Older drafts put a boolean required on individual properties.
+    if (
+      input.data &&
+      Object.hasOwn(input.data, 'required') &&
+      !Array.isArray(input.data.required)
+    ) {
+      const data = { ...input.data };
+
+      delete data.required;
+      input = { ...input, data };
+    }
+
     const parsed = super._parse(input);
 
     return z.isAsync(parsed) ? parsed.then(preserve) : preserve(parsed);

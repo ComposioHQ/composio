@@ -42,6 +42,26 @@ export const SCHEMA_OR_SCHEMA_ARRAY_KEYWORDS = ['items'] as const;
 export const SCHEMA_OR_STRING_ARRAY_MAP_KEYWORDS = ['dependencies'] as const;
 export const LITERAL_DATA_KEYWORDS = ['const', 'default', 'enum', 'example', 'examples'] as const;
 export const UNSUPPORTED_KEYWORDS = ['$dynamicAnchor', '$dynamicRef'] as const;
+export const KEYWORD_VALUE_SHAPES = {
+  array: ['enum'],
+  boolean: ['uniqueItems'],
+  count: [
+    'maxContains',
+    'maxItems',
+    'maxLength',
+    'maxProperties',
+    'minContains',
+    'minItems',
+    'minLength',
+    'minProperties',
+  ],
+  number: ['maximum', 'minimum'],
+  numberOrBoolean: ['exclusiveMaximum', 'exclusiveMinimum'],
+  positiveNumber: ['multipleOf'],
+  string: ['$anchor', '$id', '$ref', 'contentEncoding', 'format', 'pattern'],
+  stringArrayMap: ['dependentRequired'],
+  stringOrStringArray: ['type'],
+} as const;
 export const INACTIVE_KEYWORDS = {
   'draft-07': [
     '$recursiveAnchor',

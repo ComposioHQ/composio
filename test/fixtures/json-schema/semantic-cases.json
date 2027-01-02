@@ -5335,6 +5335,286 @@
           "accepted": false
         }
       ]
+    },
+    {
+      "id": "nested-resource-reference-keeps-its-own-base",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "$id": "https://example.com/root.json",
+        "type": "object",
+        "properties": {
+          "outer": {
+            "$id": "nested.json",
+            "type": "object",
+            "properties": {
+              "value": {
+                "$ref": "#/$defs/inner"
+              }
+            },
+            "$defs": {
+              "inner": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "$defs": {
+          "inner": {
+            "type": "integer"
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "outer": {
+              "value": "x"
+            }
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "outer": {
+              "value": 1
+            }
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "draft-07-fragment-identifier-is-an-anchor",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "type": "object",
+        "properties": {
+          "value": {
+            "$ref": "#named"
+          }
+        },
+        "definitions": {
+          "Named": {
+            "$id": "#named",
+            "type": "string"
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "x"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "draft-07-ignores-an-identifier-beside-a-reference",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$id": "https://example.com/base/root.json",
+        "type": "object",
+        "properties": {
+          "value": {
+            "$id": "https://example.com/other/",
+            "$ref": "part.json"
+          }
+        },
+        "definitions": {
+          "used": {
+            "$id": "part.json",
+            "type": "string"
+          },
+          "unused": {
+            "$id": "https://example.com/other/part.json",
+            "type": "integer"
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "value": "x"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "value": 1
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "unlisted-formats-are-annotations",
+      "schema": {
+        "type": "object",
+        "properties": {
+          "regex": {
+            "type": "string",
+            "format": "regex"
+          },
+          "template": {
+            "type": "string",
+            "format": "uri-template"
+          },
+          "pointer": {
+            "type": "string",
+            "format": "json-pointer"
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "regex": "[abc",
+            "template": "https://example.com/{",
+            "pointer": "no slash"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "regex": 1
+          },
+          "accepted": false
+        }
+      ]
+    },
+    {
+      "id": "base64-encoding-applies-without-a-declared-type",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "object",
+        "properties": {
+          "data": {
+            "contentEncoding": "base64"
+          }
+        }
+      },
+      "instances": [
+        {
+          "input": {
+            "data": "YWJj"
+          },
+          "accepted": true
+        },
+        {
+          "input": {
+            "data": "not base64"
+          },
+          "accepted": false
+        },
+        {
+          "input": {
+            "data": 1
+          },
+          "accepted": true
+        }
+      ]
+    },
+    {
+      "id": "unused-mutually-referencing-definitions",
+      "schema": {
+        "type": "string",
+        "definitions": { "a": { "$ref": "#/definitions/b" }, "b": { "$ref": "#/definitions/a" } }
+      },
+      "instances": [
+        { "input": "ok", "accepted": true },
+        { "input": 0, "accepted": false }
+      ]
+    },
+    {
+      "id": "draft-07-root-identifier-resolves-reference",
+      "schema": {
+        "$schema": "http://json-schema.org/draft-07/schema#",
+        "$id": "https://example.org/root.json",
+        "$ref": "part.json",
+        "definitions": { "part": { "$id": "https://example.org/part.json", "type": "integer" } }
+      },
+      "instances": [
+        { "input": 2, "accepted": true },
+        { "input": "2", "accepted": false }
+      ]
+    },
+    {
+      "id": "additional-items-ignored-with-boolean-items",
+      "schema": { "type": "array", "items": true, "additionalItems": false },
+      "instances": [
+        { "input": [], "accepted": true },
+        { "input": [1, 2], "accepted": true },
+        { "input": "text", "accepted": false }
+      ]
+    },
+    {
+      "id": "non-array-required-is-ignored",
+      "schema": { "required": true, "properties": { "x": { "type": "string" } } },
+      "instances": [
+        { "input": {}, "accepted": true },
+        { "input": { "x": "a" }, "accepted": true },
+        { "input": { "x": 1 }, "accepted": false }
+      ]
+    },
+    {
+      "id": "unknown-type-name",
+      "schema": { "type": "file" },
+      "instances": [
+        { "input": null, "accepted": false },
+        { "input": true, "accepted": false },
+        { "input": 1, "accepted": false },
+        { "input": 1.5, "accepted": false },
+        { "input": "x", "accepted": false },
+        { "input": [], "accepted": false },
+        { "input": {}, "accepted": false }
+      ]
+    },
+    {
+      "id": "empty-type-array",
+      "schema": { "type": [] },
+      "instances": [
+        { "input": null, "accepted": false },
+        { "input": true, "accepted": false },
+        { "input": 1, "accepted": false },
+        { "input": 1.5, "accepted": false },
+        { "input": "x", "accepted": false },
+        { "input": [], "accepted": false },
+        { "input": {}, "accepted": false }
+      ]
+    },
+    {
+      "id": "modern-array-items-is-inactive",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "type": "array",
+        "items": [false],
+        "maxItems": 2
+      },
+      "instances": [
+        { "input": [1], "accepted": true },
+        { "input": ["x", false], "accepted": true },
+        { "input": [1, 2, 3], "accepted": false }
+      ]
+    },
+    {
+      "id": "draft-07-ignores-malformed-inactive-keywords",
+      "schema": {
+        "type": "array",
+        "minContains": "many",
+        "dependentRequired": false,
+        "prefixItems": [null]
+      },
+      "instances": [
+        { "input": [1], "accepted": true },
+        { "input": 1, "accepted": false }
+      ]
     }
   ]
 }

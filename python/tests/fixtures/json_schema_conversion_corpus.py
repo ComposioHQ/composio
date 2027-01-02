@@ -308,6 +308,7 @@ class RejectionCase(BaseModel):
         "unresolved-reference",
         "ambiguous-reference",
         "invalid-composition",
+        "invalid-keyword",
         "invalid-schema-map",
     ]
     keyword: str

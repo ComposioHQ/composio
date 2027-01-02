@@ -6,8 +6,6 @@ import ipaddress
 import re
 import typing as t
 
-from rfc3986_validator import validate_rfc3986
-
 _DATE = re.compile(r"([0-9]{4})-([0-9]{2})-([0-9]{2})")
 _TIME = re.compile(
     r"([0-9]{2}):([0-9]{2}):([0-9]{2})(?:\.[0-9]+)?"
@@ -23,6 +21,19 @@ _DURATION = re.compile(
 )
 _EMAIL_ATOM = frozenset(
     "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.!#$%&'*+/=?^_`{|}~-"
+)
+# RFC 3986 unreserved and sub-delims, for use inside a character class.
+_URI_CHARS = r"A-Za-z0-9._~!$&'()*+,;=\-"
+_SEGMENTS = rf"(?:/(?:[{_URI_CHARS}:@]|%[0-9A-Fa-f]{{2}})*)*"
+# RFC 3986 appendix A. Group 1 is a bracketed IPv6 host.
+_URI = re.compile(
+    r"[A-Za-z][A-Za-z0-9+.-]*:"
+    rf"(?://(?:(?:[{_URI_CHARS}:]|%[0-9A-Fa-f]{{2}})*@)?"
+    rf"(?:\[(?:([0-9A-Fa-f:.]+)|v[0-9A-Fa-f]+\.[{_URI_CHARS}:]+)\]"
+    rf"|(?:[{_URI_CHARS}]|%[0-9A-Fa-f]{{2}})*)(?::[0-9]*)?{_SEGMENTS}"
+    rf"|/?(?:(?:[{_URI_CHARS}:@]|%[0-9A-Fa-f]{{2}})+{_SEGMENTS})?)"
+    rf"(?:\?(?:[{_URI_CHARS}:@/?]|%[0-9A-Fa-f]{{2}})*)?"
+    rf"(?:\#(?:[{_URI_CHARS}:@/?]|%[0-9A-Fa-f]{{2}})*)?"
 )
 _HOST_LABEL = re.compile(r"[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?")
 
@@ -121,9 +132,8 @@ def _email(value: str) -> bool:
 
 
 def _uri(value: str) -> bool:
-    if not value.isascii() or any(char.isspace() for char in value):
-        return False
-    return validate_rfc3986(value, rule="URI") is not None
+    match = _URI.fullmatch(value)
+    return match is not None and (match[1] is None or _ip(match[1], 6))
 
 
 _FORMATS: t.Dict[str, t.Callable[[str], bool]] = {

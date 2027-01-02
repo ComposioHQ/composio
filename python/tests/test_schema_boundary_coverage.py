@@ -9,13 +9,41 @@ from referencing.exceptions import Unresolvable
 from composio.exceptions import InvalidSchemaError, JSONSchemaRefResolutionError
 from composio.utils import schema_extensions, schema_policy, schema_references
 from composio.utils.schema_converter import json_schema_to_pydantic_type
+from composio.utils.schema_defaults import mentions_defaults
 from composio.utils.schema_extensions import (
     normalize_schema_extensions,
     suppress_schema_defaults,
 )
 from composio.utils.schema_policy import prepare_json_schema_object_policy
 from composio.utils.schema_references import SchemaReferenceResolver
+from composio.utils.schema_shapes import InvalidKeywordError
 from composio.utils.shared import json_schema_to_model
+
+
+@pytest.mark.parametrize("document", ["text", None])
+def test_non_schema_document_is_rejected(document):
+    with pytest.raises(InvalidKeywordError, match="object or a boolean"):
+        json_schema_to_pydantic_type(document)
+
+
+def test_explicit_root_keeps_its_reference_context():
+    schema = {"$ref": "#/$defs/count", "$defs": {"count": {"type": "integer"}}}
+    adapter = TypeAdapter(json_schema_to_pydantic_type(schema, root_schema=schema))
+    assert adapter.validate_python(1) == 1
+    with pytest.raises(ValidationError):
+        adapter.validate_python("1")
+
+
+def test_default_scan_terminates_on_cycles_and_checks_siblings():
+    cycle = {}
+    cycle["self"] = cycle
+    assert not mentions_defaults(cycle)
+    assert mentions_defaults([cycle, {"default": False}])
+
+
+def test_dependency_map_rejects_an_array_before_interpreting_entries():
+    with pytest.raises(InvalidSchemaError, match="dependencies: expected an object"):
+        json_schema_to_pydantic_type({"dependencies": ["not a schema"]})
 
 
 def test_reference_anchor_bindings_preserve_legacy_fragment_ids_and_decoded_names():

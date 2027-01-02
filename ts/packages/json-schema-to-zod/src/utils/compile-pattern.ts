@@ -1,5 +1,6 @@
 import { MAX_PATTERN_LENGTH } from '../contract-constants';
 import {
+  boundaryInput,
   createPatternMatcher,
   MAX_BACKTRACKING_INPUT_LENGTH,
   patternMatches,
@@ -54,18 +55,18 @@ export class InvalidPatternError extends Error {
  */
 export class SchemaPatternRegExp extends RegExp {
   readonly matcher: PatternMatcher;
-  readonly #flagGroup: string;
+  readonly #authored: string;
 
   constructor(pattern: string, matcher: PatternMatcher) {
-    const { flags, body } = splitFlagGroup(pattern);
+    const { flags } = splitFlagGroup(pattern);
 
-    super(body, flags);
+    super(matcher.kind === 'backtracking' ? matcher.regex.source : matcher.unicode, flags + 'u');
     this.matcher = matcher;
-    this.#flagGroup = pattern.slice(0, pattern.length - body.length);
+    this.#authored = pattern;
   }
 
   override get source(): string {
-    return this.#flagGroup + super.source;
+    return this.#authored;
   }
 
   override test(input: string): boolean {
@@ -76,8 +77,26 @@ export class SchemaPatternRegExp extends RegExp {
     const string = String(input);
 
     switch (this.matcher.kind) {
-      case 'linear':
-        return this.matcher.regex.exec(string) as RegExpExecArray | null;
+      case 'linear': {
+        if (!this.matcher.foldBoundaries) {
+          // SAFETY: RE2JS documents native exec results including index and input, but types them as arrays.
+          return this.matcher.regex.exec(string) as RegExpExecArray | null;
+        }
+
+        // Folding K and S preserves UTF-16 offsets. Slice the original input
+        // so captures keep their exact spelling.
+        const match = this.matcher.regex.matcher(boundaryInput(string));
+
+        if (!match.find()) return null;
+
+        const captures = Array.from({ length: match.groupCount() + 1 }, (_, group) =>
+          match.start(group) < 0 ? undefined : string.slice(match.start(group), match.end(group))
+        );
+
+        // SAFETY: find() guarantees group 0. Unmatched optional groups are undefined
+        // in native exec results too, though RegExpExecArray declares only strings.
+        return Object.assign(captures, { index: match.start(), input: string }) as RegExpExecArray;
+      }
       case 'backtracking':
         return patternMatches(this.matcher, string) ? this.matcher.regex.exec(string) : null;
     }
@@ -104,10 +123,6 @@ export class SchemaPatternRegExp extends RegExp {
  * fail at construction. A `patternProperties`
  * key decides which schema applies to a property, so it is never silently
  * skipped: one RE2 cannot express is rejected at conversion.
- *
- * No `u` flag is passed: existing tool schemas rely on identity escapes that
- * Unicode mode refuses, and the goal here is to fail on defects, not to
- * tighten which patterns are accepted.
  */
 export const compilePattern = (
   keyword: 'pattern' | 'patternProperties',
@@ -116,7 +131,10 @@ export const compilePattern = (
 ): SchemaPatternRegExp => {
   const path = keyword === 'pattern' ? refs.path : [...refs.path, 'patternProperties', pattern];
 
-  if (pattern.length > MAX_PATTERN_LENGTH) {
+  if (
+    pattern.length > MAX_PATTERN_LENGTH * 2 ||
+    (pattern.length > MAX_PATTERN_LENGTH && Array.from(pattern).length > MAX_PATTERN_LENGTH)
+  ) {
     throw new InvalidPatternError(
       keyword,
       pattern,
@@ -126,17 +144,20 @@ export const compilePattern = (
     );
   }
 
-  try {
-    const { flags, body } = splitFlagGroup(pattern);
-
-    new RegExp(body, flags);
-  } catch (cause) {
-    const detail = (cause as SyntaxError).message;
-
-    throw new InvalidPatternError(keyword, pattern, path, 'syntax', detail, { cause });
-  }
-
   const matcher = createPatternMatcher(pattern);
+
+  if (!matcher) {
+    try {
+      const { flags, body } = splitFlagGroup(pattern);
+
+      new RegExp(body, flags);
+    } catch (cause) {
+      // SAFETY: RegExp throws SyntaxError for invalid pattern or flag strings.
+      const detail = (cause as SyntaxError).message;
+
+      throw new InvalidPatternError(keyword, pattern, path, 'syntax', detail, { cause });
+    }
+  }
 
   if (
     !matcher ||
@@ -155,7 +176,7 @@ export const compilePattern = (
       path,
       'unsupported',
       !matcher
-        ? 'pattern requires unsafe backtracking'
+        ? 'unsupported pattern syntax or unsafe backtracking'
         : `native fallback requires maxLength at most ${MAX_BACKTRACKING_INPUT_LENGTH}`
     );
   }

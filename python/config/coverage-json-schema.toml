@@ -8,9 +8,11 @@ source_pkgs = [
   "composio.utils.schema_extensions",
   "composio.utils.schema_formats",
   "composio.utils.schema_patterns",
+  "composio.utils.schema_pattern_translation",
   "composio.utils.schema_policy",
   "composio.utils.schema_positions",
   "composio.utils.schema_references",
+  "composio.utils.schema_shapes",
   "composio.utils.shared",
   "composio.utils.strict_schema",
 ]

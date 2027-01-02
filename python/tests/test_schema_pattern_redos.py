@@ -414,8 +414,7 @@ def test_static_check_accepts_bounded_patterns(pattern: str) -> None:
     [
         "(a+)+",
         "(?=(a+)+)",
-        # sre folds `(a|b)` into a character class, which is linear; a
-        # multi-character alternation stays an alternation.
+        "(a|b)*",
         "(a|bc)*",
         r"(a)\1",
         "(?P<x>a)(?P=x)",
@@ -449,7 +448,7 @@ def test_lookaround_requires_explicit_supported_length_bound(bound: t.Any) -> No
     schema = {"type": "string", "pattern": "(?<=a)b"}
     if bound is not None:
         schema["maxLength"] = bound
-    with pytest.raises(InvalidSchemaError, match="requires explicit maxLength"):
+    with pytest.raises(InvalidSchemaError, match="maxLength"):
         _adapter(schema)
 
 

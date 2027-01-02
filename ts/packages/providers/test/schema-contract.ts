@@ -171,6 +171,8 @@ export const providerSchemaContract = (
           expect(message).toMatch(/pattern|lookaround|backtracking/i);
         } else if (testCase.error === 'invalid-composition') {
           expect(message).toContain(testCase.keyword);
+        } else if (testCase.error === 'invalid-keyword') {
+          expect(message).toContain(`Invalid JSON Schema ${testCase.keyword}: expected `);
         } else if (testCase.error === 'invalid-schema-map') {
           expect(message).toContain(`Invalid JSON Schema ${testCase.keyword}: expected an object`);
         } else if (testCase.error === 'ambiguous-reference') {

@@ -402,6 +402,93 @@
       },
       "error": "invalid-schema-map",
       "keyword": "properties"
+    },
+    {
+      "id": "invalid-value-enum",
+      "schema": { "enum": "red" },
+      "error": "invalid-keyword",
+      "keyword": "enum"
+    },
+    {
+      "id": "invalid-value-uniqueItems",
+      "schema": { "uniqueItems": 1 },
+      "error": "invalid-keyword",
+      "keyword": "uniqueItems"
+    },
+    {
+      "id": "invalid-value-minLength",
+      "schema": { "minLength": -1 },
+      "error": "invalid-keyword",
+      "keyword": "minLength"
+    },
+    {
+      "id": "invalid-value-minimum",
+      "schema": { "minimum": false },
+      "error": "invalid-keyword",
+      "keyword": "minimum"
+    },
+    {
+      "id": "invalid-value-exclusiveMaximum",
+      "schema": { "exclusiveMaximum": "1" },
+      "error": "invalid-keyword",
+      "keyword": "exclusiveMaximum"
+    },
+    {
+      "id": "invalid-value-multipleOf",
+      "schema": { "multipleOf": 0 },
+      "error": "invalid-keyword",
+      "keyword": "multipleOf"
+    },
+    {
+      "id": "invalid-value-format",
+      "schema": { "format": 23 },
+      "error": "invalid-keyword",
+      "keyword": "format"
+    },
+    {
+      "id": "invalid-value-dependentRequired",
+      "schema": {
+        "$schema": "https://json-schema.org/draft/2020-12/schema",
+        "dependentRequired": { "a": ["b", 3] }
+      },
+      "error": "invalid-keyword",
+      "keyword": "dependentRequired"
+    },
+    {
+      "id": "invalid-value-type",
+      "schema": { "type": ["number", 1] },
+      "error": "invalid-keyword",
+      "keyword": "type"
+    },
+    {
+      "id": "string-schema",
+      "schema": { "not": "bad" },
+      "error": "invalid-keyword",
+      "keyword": "not"
+    },
+    {
+      "id": "null-schema",
+      "schema": { "items": null },
+      "error": "invalid-keyword",
+      "keyword": "items"
+    },
+    {
+      "id": "non-schema-in-allOf",
+      "schema": { "allOf": [true, 3] },
+      "error": "invalid-keyword",
+      "keyword": "1"
+    },
+    {
+      "id": "non-schema-property",
+      "schema": { "properties": { "size": [] } },
+      "error": "invalid-keyword",
+      "keyword": "size"
+    },
+    {
+      "id": "non-schema-definition",
+      "schema": { "definitions": { "unused": null } },
+      "error": "invalid-keyword",
+      "keyword": "unused"
     }
   ]
 }

@@ -28,6 +28,15 @@ describe('schema position classification', () => {
 });
 
 describe('effective schema normalization', () => {
+  it.each(['text', null])('rejects a non-schema document %j', document => {
+    expect(() => prepareJsonSchemaObjectPolicy(document)).toThrow(
+      expect.objectContaining({
+        code: 'invalid-keyword',
+        message: expect.stringContaining('object or a boolean'),
+      })
+    );
+  });
+
   it.each([...loadObjectCases(), ...loadStrictCases()])(
     'normalizes $id without mutation and is idempotent',
     testCase => {
